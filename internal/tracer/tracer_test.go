@@ -23,9 +23,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -151,36 +151,18 @@ func Test_SetTraceHeaders(t *testing.T) {
 
 func Test_Start(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
-	tracer := newBridgeTracer(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
-	opentracing.SetGlobalTracer(tracer)
-	defer opentracing.SetGlobalTracer(opentracing.NoopTracer{})
-	parent := tracer.StartSpan("opentracing-parent")
-	ctx := opentracing.ContextWithSpan(context.Background(), parent)
-	ctx, child := Start(ctx, "otel-child")
-	grandchild, _ := opentracing.StartSpanFromContext(ctx, "opentracing-grandchild")
-	grandchild.Finish()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	ctx, root := Start(context.Background(), "root")
+	_, child := Start(ctx, "child")
 	child.End()
-	parent.Finish()
+	root.End()
 	spans := map[string]sdktrace.ReadOnlySpan{}
 	for _, span := range recorder.Ended() {
 		spans[span.Name()] = span
 	}
-	require.Len(t, spans, 3)
-	assert.Equal(t, spans["opentracing-parent"].SpanContext().SpanID(), spans["otel-child"].Parent().SpanID())
-	assert.Equal(t, spans["otel-child"].SpanContext().SpanID(), spans["opentracing-grandchild"].Parent().SpanID())
-
-	recorder = tracetest.NewSpanRecorder()
-	tracer = newBridgeTracer(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
-	opentracing.SetGlobalTracer(tracer)
-	ctx, root := Start(context.Background(), "otel-root")
-	child2, _ := opentracing.StartSpanFromContext(ctx, "opentracing-child")
-	child2.Finish()
-	root.End()
-	spans = map[string]sdktrace.ReadOnlySpan{}
-	for _, span := range recorder.Ended() {
-		spans[span.Name()] = span
-	}
 	require.Len(t, spans, 2)
-	assert.False(t, spans["otel-root"].Parent().IsValid())
-	assert.Equal(t, spans["otel-root"].SpanContext().SpanID(), spans["opentracing-child"].Parent().SpanID())
+	assert.False(t, spans["root"].Parent().IsValid())
+	assert.Equal(t, spans["root"].SpanContext().SpanID(), spans["child"].Parent().SpanID())
 }
