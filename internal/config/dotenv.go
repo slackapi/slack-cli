@@ -45,7 +45,6 @@ func (c *Config) LoadEnvironmentVariables() error {
 		c.AutoRequestAAAFlag = true
 	}
 
-	// Load SlackConfigDirEnv from environment variables
 	var configDir = strings.TrimSpace(c.os.Getenv(SlackConfigDirEnv))
 	if configDir != "" {
 		c.ConfigDirFlag = configDir
