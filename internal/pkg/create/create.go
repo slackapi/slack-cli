@@ -255,10 +255,13 @@ func getAvailableDir(ctx context.Context, dirPath string) (string, error) {
 // parentDirExists will check if the parent directory of dirPath exists
 func parentDirExists(dirPath string) (bool, error) {
 	parentDirPath := filepath.Dir(dirPath)
-	if _, err := os.Stat(parentDirPath); os.IsNotExist(err) {
+	info, err := os.Stat(parentDirPath)
+	if os.IsNotExist(err) {
 		return false, nil
+	} else if err != nil {
+		return false, err
 	}
-	return true, nil
+	return info.IsDir(), nil
 }
 
 // createApp will create the app directory using the default app template or a specified template URL.

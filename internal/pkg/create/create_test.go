@@ -306,6 +306,7 @@ func Test_generateGitZipFileURL(t *testing.T) {
 func Test_getAvailableDir(t *testing.T) {
 	tests := map[string]struct {
 		existing    []string
+		files       []string
 		dirName     string
 		expected    string
 		wantErr     bool
@@ -330,6 +331,12 @@ func Test_getAvailableDir(t *testing.T) {
 			wantErr:     true,
 			wantErrCode: slackerror.ErrAppDirectoryAccess,
 		},
+		"returns an error when the parent path is a file": {
+			files:       []string{"README.md"},
+			dirName:     filepath.Join("README.md", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
 		"returns an error when every numbered directory already exists": {
 			existing: func() []string {
 				dirs := []string{"my-app"}
@@ -347,6 +354,9 @@ func Test_getAvailableDir(t *testing.T) {
 			baseDir := t.TempDir()
 			for _, dir := range tc.existing {
 				require.NoError(t, os.Mkdir(filepath.Join(baseDir, dir), 0o755))
+			}
+			for _, file := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(baseDir, file), []byte{}, 0o644))
 			}
 			dirPath, err := getAvailableDir(t.Context(), filepath.Join(baseDir, tc.dirName))
 			if tc.wantErr {
