@@ -35,14 +35,14 @@ type ActivityResult struct {
 }
 
 type Activity struct {
-	TraceID       string                 `json:"trace_id,omitempty"`
-	Level         types.ActivityLevel    `json:"level,omitempty"`
-	EventType     types.EventType        `json:"event_type,omitempty"`
-	Source        string                 `json:"source,omitempty"`
-	ComponentType string                 `json:"component_type,omitempty"`
-	ComponentID   string                 `json:"component_id,omitempty"`
-	Payload       map[string]interface{} `json:"payload,omitempty"`
-	Created       int64                  `json:"created,omitempty"`
+	TraceID       string              `json:"trace_id,omitempty"`
+	Level         types.ActivityLevel `json:"level,omitempty"`
+	EventType     types.EventType     `json:"event_type,omitempty"`
+	Source        string              `json:"source,omitempty"`
+	ComponentType string              `json:"component_type,omitempty"`
+	ComponentID   string              `json:"component_id,omitempty"`
+	Payload       map[string]any      `json:"payload,omitempty"`
+	Created       int64               `json:"created,omitempty"`
 }
 
 func (a *Activity) CreatedPretty() string {
