@@ -16,6 +16,7 @@ package create
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,6 +25,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"syscall"
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
@@ -231,7 +233,7 @@ func getAvailableDir(ctx context.Context, dirPath string) (string, error) {
 
 	// Verify that the parent directory path exists (we will not create missing directories)
 	if exists, err := parentDirExists(dirPath); err != nil {
-		return "", err
+		return "", slackerror.New(slackerror.ErrAppDirectoryAccess).WithRootCause(err)
 	} else if !exists {
 		return "", slackerror.New(slackerror.ErrAppDirectoryAccess)
 	}
@@ -256,7 +258,7 @@ func getAvailableDir(ctx context.Context, dirPath string) (string, error) {
 func parentDirExists(dirPath string) (bool, error) {
 	parentDirPath := filepath.Dir(dirPath)
 	info, err := os.Stat(parentDirPath)
-	if os.IsNotExist(err) {
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, syscall.ENOTDIR) {
 		return false, nil
 	} else if err != nil {
 		return false, err

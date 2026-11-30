@@ -19,6 +19,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/config"
@@ -307,6 +308,7 @@ func Test_getAvailableDir(t *testing.T) {
 	tests := map[string]struct {
 		existing    []string
 		files       []string
+		locked      []string
 		dirName     string
 		expected    string
 		wantErr     bool
@@ -337,6 +339,18 @@ func Test_getAvailableDir(t *testing.T) {
 			wantErr:     true,
 			wantErrCode: slackerror.ErrAppDirectoryAccess,
 		},
+		"returns an error when the parent path is nested under a file": {
+			files:       []string{"README.md"},
+			dirName:     filepath.Join("README.md", "sub", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
+		"returns an error when the parent directory cannot be read": {
+			locked:      []string{"locked"},
+			dirName:     filepath.Join("locked", "sub", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
 		"returns an error when every numbered directory already exists": {
 			existing: func() []string {
 				dirs := []string{"my-app"}
@@ -357,6 +371,14 @@ func Test_getAvailableDir(t *testing.T) {
 			}
 			for _, file := range tc.files {
 				require.NoError(t, os.WriteFile(filepath.Join(baseDir, file), []byte{}, 0o644))
+			}
+			for _, dir := range tc.locked {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("directory permissions are not enforced here")
+				}
+				lockedDir := filepath.Join(baseDir, dir)
+				require.NoError(t, os.Mkdir(lockedDir, 0o000))
+				t.Cleanup(func() { _ = os.Chmod(lockedDir, 0o755) })
 			}
 			dirPath, err := getAvailableDir(t.Context(), filepath.Join(baseDir, tc.dirName))
 			if tc.wantErr {
