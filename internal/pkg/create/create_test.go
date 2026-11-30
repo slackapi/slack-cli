@@ -216,6 +216,13 @@ func Test_parentDirExists(t *testing.T) {
 	exists, err = parentDirExists(`..`)
 	assert.True(t, exists, "should exist")
 	assert.Nil(t, err, "should not return an error")
+
+	// Path nested under a file should not exist
+	filePath := filepath.Join(t.TempDir(), "README.md")
+	require.NoError(t, os.WriteFile(filePath, []byte{}, 0o644))
+	exists, err = parentDirExists(filepath.Join(filePath, "sub", "my-app"))
+	assert.False(t, exists, "should not exist")
+	assert.Nil(t, err, "should not return an error")
 }
 
 func Test_generateGitZipFileURL(t *testing.T) {
