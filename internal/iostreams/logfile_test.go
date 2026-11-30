@@ -208,7 +208,7 @@ func Test_IOStreams_InitLogFile(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			if tc.missingTraceID {
-				ctx = slackcontext.SetOpenTracingTraceID(ctx, "")
+				ctx = slackcontext.SetTraceID(ctx, "")
 			}
 			logsDir := t.TempDir()
 			oldLogFilePath := filepath.Join(logsDir, "slack-debug-20000101.log")
@@ -240,7 +240,7 @@ func Test_IOStreams_InitLogFile(t *testing.T) {
 			logFile, err := os.ReadFile(filepath.Join(logsDir, filename))
 			require.NoError(t, err)
 			sessionID, _ := slackcontext.SessionID(ctx)
-			traceID, _ := slackcontext.OpenTracingTraceID(ctx)
+			traceID, _ := slackcontext.TraceID(ctx)
 			assert.Contains(t, string(logFile), "------------------------------------")
 			assert.Contains(t, string(logFile), "SessionID: ["+sessionID+"]")
 			assert.Contains(t, string(logFile), "Slack-CLI-TraceID: ["+traceID+"]")
