@@ -265,7 +265,10 @@ func (r *LocalServer) stopDelegateProcess(ctx context.Context) {
 				done <- r.delegateCmd.Wait()
 			}()
 			select {
-			case <-done:
+			case err := <-done:
+				if err != nil {
+					r.clients.IO.PrintDebug(ctx, "Previous process exited with: %s", err)
+				}
 				r.clients.IO.PrintDebug(ctx, "Previous process stopped successfully")
 			case <-time.After(5 * time.Second):
 				r.clients.IO.PrintDebug(ctx, "Process did not exit in time, force killing")
@@ -411,7 +414,7 @@ func closeWatcherOnDone(ctx context.Context, w *watcher.Watcher) {
 	for {
 		select {
 		case <-w.Event:
-		case <-w.Error:
+		case <-w.Error: //nolint:errcheck // errors are drained while the watcher closes
 		case <-w.Closed:
 			return
 		}

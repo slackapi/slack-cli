@@ -448,7 +448,8 @@ func Test_sendWebSocketMessage(t *testing.T) {
 
 func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 	for name, tc := range map[string]struct {
-		delegateCmd func(t *testing.T) hooks.ShellCommand
+		delegateCmd   func(t *testing.T) hooks.ShellCommand
+		expectedDebug string
 	}{
 		"does nothing when no delegated process is running": {
 			delegateCmd: func(t *testing.T) hooks.ShellCommand {
@@ -466,6 +467,7 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 				require.NoError(t, cmd.Start())
 				return cmd
 			},
+			expectedDebug: "Previous process exited with: %s",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -477,6 +479,9 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 			server := LocalServer{clients: clients, delegateCmd: cmd}
 			server.stopDelegateProcess(ctx)
 			assert.Nil(t, server.delegateCmd)
+			if tc.expectedDebug != "" {
+				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, tc.expectedDebug, mock.Anything)
+			}
 			if cmd != nil && cmd.GetProcess() != nil {
 				assert.ErrorIs(t, cmd.GetProcess().Signal(os.Kill), os.ErrProcessDone)
 			}
