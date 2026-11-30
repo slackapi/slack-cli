@@ -23,6 +23,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/slackapi/slack-cli/internal/telemetry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
@@ -147,6 +148,17 @@ func Test_SetTraceHeaders(t *testing.T) {
 	noopHeader := http.Header{}
 	SetTraceHeaders(context.Background(), noopHeader)
 	assert.Empty(t, noopHeader)
+}
+
+func Test_SetupTracer(t *testing.T) {
+	t.Setenv(telemetry.EnvDisable, "1")
+	previous := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	closer := SetupTracer(false)
+	defer closer.Close()
+	_, span := Start(context.Background(), "root")
+	defer span.End()
+	assert.True(t, span.IsRecording())
 }
 
 func Test_Start(t *testing.T) {
