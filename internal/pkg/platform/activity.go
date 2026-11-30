@@ -388,7 +388,7 @@ func triggerExecutedToString(activity api.Activity) (result string) {
 	// Additional consideration for errors
 	switch activity.Level {
 	case types.INFO:
-		trigger, ok := activity.Payload["trigger"].(map[string]interface{})
+		trigger, ok := activity.Payload["trigger"].(map[string]any)
 		if ok {
 			caser := cases.Title(language.English)
 			msgs = append(msgs, fmt.Sprintf("%s trigger successfully started execution of function '%s'", caser.String(trigger["type"].(string)), activity.Payload["function_name"]))
