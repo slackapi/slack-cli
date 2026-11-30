@@ -25,12 +25,10 @@ import (
 	"time"
 
 	"github.com/go-logr/logr"
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/internal/telemetry"
 	"go.opentelemetry.io/contrib/propagators/b3"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
-	otelbridge "go.opentelemetry.io/otel/bridge/opentracing"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
 	"go.opentelemetry.io/otel/propagation"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -54,8 +52,7 @@ func SetupTracer(isDev bool) io.Closer {
 	if err != nil {
 		log.Fatalf("Could not initialize the trace exporter: %s", err.Error())
 	}
-	bridge := newBridgeTracer(provider)
-	opentracing.SetGlobalTracer(bridge)
+	otel.SetTracerProvider(provider)
 	return closerFunc(func() error {
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 		defer cancel()
@@ -143,16 +140,6 @@ type resourceSpan struct {
 }
 
 func (s resourceSpan) Resource() *resource.Resource { return s.resource }
-
-// newBridgeTracer returns an OpenTracing tracer that records spans with provider
-func newBridgeTracer(provider trace.TracerProvider) *otelbridge.BridgeTracer {
-	bridge := otelbridge.NewBridgeTracer()
-	// A wrapper tracer lets OpenTelemetry spans see OpenTracing parents in a context
-	bridge.SetOpenTelemetryTracer(otelbridge.NewWrapperTracer(bridge, provider.Tracer("slack-cli")))
-	bridge.SetTextMapPropagator(b3.New(b3.WithInjectEncoding(b3.B3MultipleHeader)))
-	otel.SetTracerProvider(otelbridge.NewTracerProvider(bridge, provider))
-	return bridge
-}
 
 // Start starts an OpenTelemetry span named name as a child of the span in ctx,
 // and returns a context that holds the new span. End the span when done.
