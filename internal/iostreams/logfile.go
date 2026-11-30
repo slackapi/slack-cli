@@ -57,6 +57,7 @@ func (io *IOStreams) InitLogFile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	defer errorLogFile.Close()
 
 	logger := log.New(errorLogFile, "INFO ", log.Ldate|log.Ltime|log.Lmicroseconds)
 
@@ -81,7 +82,7 @@ func (io *IOStreams) InitLogFile(ctx context.Context) error {
 	// Log the Slack-CLI version, User's OS, SessionID, TraceID
 	// But format data before writing them to the log file
 	formatAndWriteDataToLogFile(logger, map[string]string{
-		"Command":               goutils.RedactPII(strings.Join(os.Args[0:], " ")),
+		"Command":               goutils.RedactCommand(os.Args),
 		"SessionID":             sessionID,
 		"Slack-CLI-TraceID":     traceID,
 		"Slack-CLI Version":     cliVersion,
@@ -90,7 +91,6 @@ func (io *IOStreams) InitLogFile(ctx context.Context) error {
 		"Project ID":            io.config.ProjectID,
 	})
 
-	defer errorLogFile.Close()
 	return nil
 }
 
