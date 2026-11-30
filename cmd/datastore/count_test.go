@@ -237,9 +237,7 @@ func TestCountCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				manifestMock := &app.ManifestMockObject{}
 				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
-					AppManifest: types.AppManifest{
-						Datastores: map[string]types.ManifestDatastore{"numbers": {PrimaryKey: "n"}},
-					},
+					Datastores: map[string]types.ManifestDatastore{"numbers": {PrimaryKey: "n"}},
 				}, nil)
 				cm.AppClient.Manifest = manifestMock
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a datastore", mock.Anything, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
@@ -276,14 +274,12 @@ func TestCountCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				manifestMock := &app.ManifestMockObject{}
 				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
-					AppManifest: types.AppManifest{
-						Datastores: map[string]types.ManifestDatastore{
-							"numbers": {
-								PrimaryKey: "n",
-								Attributes: map[string]types.ManifestAttribute{
-									"n":     {Type: "number"},
-									"prime": {Type: "boolean"},
-								},
+					Datastores: map[string]types.ManifestDatastore{
+						"numbers": {
+							PrimaryKey: "n",
+							Attributes: map[string]types.ManifestAttribute{
+								"n":     {Type: "number"},
+								"prime": {Type: "boolean"},
 							},
 						},
 					},
