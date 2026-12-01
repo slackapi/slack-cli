@@ -153,8 +153,9 @@ func cleanupDeletedSandbox(ctx context.Context, clients *shared.ClientFactory, s
 		clients.IO.PrintWarning(ctx, "Failed to check credentials for the deleted sandbox %s: %s", sandboxID, err.Error())
 	}
 
-	// Removing apps writes the project's apps files, so skip it outside a project
-	if exists, _ := clients.SDKConfig.Exists(); !exists {
+	// Removing apps writes the project apps files in the working directory, so skip it outside the project root
+	exists, _ := clients.SDKConfig.Exists()
+	if wd, _ := clients.Os.Getwd(); !exists || wd != clients.SDKConfig.WorkingDirectory {
 		return cleaned
 	}
 	if removed, err := clients.AppClient().RemoveDeployed(ctx, sandboxID); err != nil {

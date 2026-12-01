@@ -17,6 +17,7 @@ package sandbox
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/shared"
@@ -145,6 +146,25 @@ func TestDeleteCommand(t *testing.T) {
 				deployed, err := cm.AppClient.GetDeployed(ctx, "T123")
 				require.NoError(t, err)
 				assert.Equal(t, "A123", deployed.AppID)
+			},
+		},
+		"keeps project files when in a project subdirectory": {
+			CmdArgs: []string{"--token", testToken, "--sandbox-id", "T123", "--force"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupDeleteMocks(t, cm, devAuth, "T123", []types.Sandbox{})
+				cm.Auth.On("AuthWithTeamID", mock.Anything, "T123").Return(types.SlackAuth{}, credentialsNotFound)
+				require.NoError(t, cm.AppClient.SaveDeployed(ctx, types.App{AppID: "A123", TeamID: "T123", TeamDomain: "my-sandbox"}))
+				require.NoError(t, cm.AppClient.SaveLocal(ctx, types.App{AppID: "A789", TeamID: "T123", TeamDomain: "my-sandbox", IsDev: true}))
+				// The working directory is a subdirectory of the project root
+				cf.SDKConfig.WorkingDirectory = filepath.Dir(slackdeps.MockWorkingDirectory)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				deployed, err := cm.AppClient.GetDeployed(ctx, "T123")
+				require.NoError(t, err)
+				assert.Equal(t, "A123", deployed.AppID)
+				local, err := cm.AppClient.GetLocal(ctx, "T123")
+				require.NoError(t, err)
+				assert.Equal(t, "A789", local.AppID)
 			},
 		},
 		"skips listing sandboxes when the deleted sandbox's own auth was used": {
