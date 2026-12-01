@@ -153,8 +153,16 @@ func Test_promptProjectSubdir(t *testing.T) {
 		subdirSet bool
 		selection iostreams.SelectPromptResponse
 		expected  string
+		output    string
 		prompted  bool
 	}{
+		"returns nothing when the subdir flag is set to empty and one subdirectory is a project": {
+			files: []string{
+				filepath.Join("app", "manifest.json"),
+			},
+			subdirSet: true,
+			expected:  "",
+		},
 		"returns nothing without a prompt when the subdir flag is set to empty": {
 			files: []string{
 				filepath.Join("claude-agent-sdk", "manifest.json"),
@@ -174,6 +182,7 @@ func Test_promptProjectSubdir(t *testing.T) {
 				filepath.Join("app", "manifest.json"),
 			},
 			expected: "app",
+			output:   "Using the app app, the only one in the template",
 		},
 		"returns the selected project subdirectory": {
 			files: []string{
@@ -203,6 +212,11 @@ func Test_promptProjectSubdir(t *testing.T) {
 			subdir, err := promptProjectSubdir(ctx, clients, "/template")
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, subdir)
+			if tc.output != "" {
+				assert.Contains(t, cm.GetCombinedOutput(), tc.output)
+			} else {
+				assert.NotContains(t, cm.GetCombinedOutput(), "the only one in the template")
+			}
 			if tc.prompted {
 				cm.IO.AssertCalled(t, "SelectPrompt", mock.Anything, "Select an app from the template:",
 					[]string{"claude-agent-sdk", "openai-agents-sdk"}, mock.Anything)

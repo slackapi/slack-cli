@@ -17,6 +17,7 @@ package create
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"path/filepath"
 	"strings"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/afero"
 	"github.com/spf13/pflag"
 )
@@ -97,12 +99,8 @@ func promptProjectSubdir(ctx context.Context, clients *shared.ClientFactory, dir
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 	}
-	switch len(subdirs) {
-	case 0:
+	if len(subdirs) == 0 {
 		return "", nil
-	case 1:
-		clients.IO.PrintDebug(ctx, "using the only app found in the template at '%s'", subdirs[0])
-		return subdirs[0], nil
 	}
 
 	var subdirFlag *pflag.Flag
@@ -112,6 +110,13 @@ func promptProjectSubdir(ctx context.Context, clients *shared.ClientFactory, dir
 	// An empty --subdir flag value uses the template root
 	if subdirFlag != nil && subdirFlag.Changed {
 		return "", nil
+	}
+	if len(subdirs) == 1 {
+		clients.IO.PrintInfo(ctx, false, "%s", style.Indent(fmt.Sprintf(
+			"Using the %s app, the only one in the template",
+			style.Highlight(subdirs[0]),
+		)))
+		return subdirs[0], nil
 	}
 	options := make([]iostreams.PromptOption, len(subdirs))
 	for i, subdir := range subdirs {
