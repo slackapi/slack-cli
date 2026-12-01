@@ -73,9 +73,13 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	}
 
 	// Parse the app name input into a directory path and display name
-	appPath, displayName, err := parseAppPath(createArgs.AppPath)
-	if err != nil {
-		return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+	createInWorkingDir := isWorkingDirPath(createArgs.AppPath)
+	appPath, displayName := ".", ""
+	if !createInWorkingDir {
+		appPath, displayName, err = parseAppPath(createArgs.AppPath)
+		if err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+		}
 	}
 
 	// --name flag overrides only the display name, preserving the path from the argument
@@ -85,7 +89,13 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 
 	// Get the project's full directory path
 	projectDirPath := ""
-	if filepath.IsLocal(appPath) {
+	if createInWorkingDir {
+		if err := checkEmptyDir(clients.Fs, workingDirPath); err != nil {
+			return "", err
+		}
+		projectDirPath = workingDirPath
+		appDirPath = "."
+	} else if filepath.IsLocal(appPath) {
 		projectDirPath = filepath.Join(workingDirPath, appPath)
 		projectDirPath, err = getAvailableDir(ctx, projectDirPath)
 		if err != nil {
@@ -109,6 +119,12 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 
 	// Update the app's directory name now that the unique directory is created
 	appDirName := filepath.Base(projectDirPath)
+	if createInWorkingDir && displayName != "" {
+		appDirName, err = getAppDirName(displayName)
+		if err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+		}
+	}
 
 	// Print a bunch of information about the progress of the command to traces
 	// and debugs and the standard output here
@@ -140,28 +156,51 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 		return "", err
 	}
 
+	// The template is written to a staging directory first when the project is
+	// created in the working directory, so cleanup after errors never removes
+	// the working directory itself
+	templateDirPath := projectDirPath
+	stagingDirPath := ""
+	if createInWorkingDir {
+		stagingDirPath, err = afero.TempDir(clients.Fs, workingDirPath, ".slack-create-")
+		if err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+		}
+		defer func() { _ = clients.Fs.RemoveAll(stagingDirPath) }()
+		templateDirPath = filepath.Join(stagingDirPath, appDirName)
+	}
+
 	if subdir != "" {
-		if err := createAppFromSubdir(ctx, projectDirPath, createArgs.Template, createArgs.GitBranch, subdir, clients.Fs); err != nil {
+		if err := createAppFromSubdir(ctx, templateDirPath, createArgs.Template, createArgs.GitBranch, subdir, clients.Fs); err != nil {
 			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 		}
 	} else {
-		if err := createApp(ctx, projectDirPath, createArgs.Template, createArgs.GitBranch, clients.Fs); err != nil {
+		if err := createApp(ctx, templateDirPath, createArgs.Template, createArgs.GitBranch, clients.Fs); err != nil {
 			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 		}
 		// A template with more than one app in subdirectories creates one of
 		// those apps. An explicit subdirectory, such as ".", skips this check.
 		if createArgs.Subdir == "" {
-			projectSubdir, err := promptProjectSubdir(ctx, clients, projectDirPath)
+			projectSubdir, err := promptProjectSubdir(ctx, clients, templateDirPath)
 			if err != nil {
-				_ = clients.Fs.RemoveAll(projectDirPath)
+				_ = clients.Fs.RemoveAll(templateDirPath)
 				return "", err
 			}
 			if projectSubdir != "" {
-				if err := extractSubdir(projectDirPath, projectSubdir, clients.Fs); err != nil {
-					_ = clients.Fs.RemoveAll(projectDirPath)
+				if err := extractSubdir(templateDirPath, projectSubdir, clients.Fs); err != nil {
+					_ = clients.Fs.RemoveAll(templateDirPath)
 					return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 				}
 			}
+		}
+	}
+
+	if createInWorkingDir {
+		if err := moveDirEntries(clients.Fs, templateDirPath, projectDirPath); err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
+		}
+		if err := clients.Fs.RemoveAll(stagingDirPath); err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 		}
 	}
 
@@ -174,9 +213,12 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 		_ = os.Chdir(workingDirPath)
 	}()
 
-	// Update default project files' app name, bot name, etc
-	if err := app.UpdateDefaultProjectFiles(clients.Fs, projectDirPath, appDirName, displayName); err != nil {
-		return "", slackerror.Wrap(err, slackerror.ErrProjectFileUpdate)
+	// Update default project files' app name, bot name, etc unless the project
+	// is created in the working directory without a name to keep the template's
+	if !createInWorkingDir || displayName != "" {
+		if err := app.UpdateDefaultProjectFiles(clients.Fs, projectDirPath, appDirName, displayName); err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrProjectFileUpdate)
+		}
 	}
 
 	// Install project dependencies to add CLI support and cache dev dependencies.
@@ -185,6 +227,46 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	clients.IO.PrintTrace(ctx, slacktrace.CreateDependenciesSuccess)
 
 	return appDirPath, nil
+}
+
+// isWorkingDirPath returns if the app path argument is the current directory
+func isWorkingDirPath(input string) bool {
+	return filepath.Clean(strings.TrimSpace(input)) == "."
+}
+
+// checkEmptyDir errors unless the directory exists and has no entries
+func checkEmptyDir(fs afero.Fs, dirPath string) error {
+	entries, err := afero.ReadDir(fs, dirPath)
+	if err != nil {
+		return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+	}
+	if len(entries) > 0 {
+		return slackerror.New(slackerror.ErrAppDirectoryAccess).
+			WithMessage("The current directory must be empty to create a project in it").
+			WithRemediation("Run this command from an empty directory or pass a name to create a new directory")
+	}
+	return nil
+}
+
+// moveDirEntries moves each entry of the source directory into the destination
+// and errors instead of replacing an entry that already exists
+func moveDirEntries(fs afero.Fs, srcDirPath string, dstDirPath string) error {
+	entries, err := afero.ReadDir(fs, srcDirPath)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		dstPath := filepath.Join(dstDirPath, entry.Name())
+		if exists, err := afero.Exists(fs, dstPath); err != nil {
+			return err
+		} else if exists {
+			return fmt.Errorf("the path %s already exists in the project directory", entry.Name())
+		}
+		if err := fs.Rename(filepath.Join(srcDirPath, entry.Name()), dstPath); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // multiDashRe matches consecutive dashes.

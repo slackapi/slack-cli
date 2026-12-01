@@ -724,3 +724,98 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 		})
 	}
 }
+
+func Test_checkEmptyDir(t *testing.T) {
+	tests := map[string]struct {
+		files         []string
+		expectedError string
+	}{
+		"returns no error for an empty directory": {},
+		"returns an error for a directory with files": {
+			files:         []string{"README.md"},
+			expectedError: "The current directory must be empty to create a project in it",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, fs.MkdirAll("/path/to/project", 0755))
+			for _, file := range tc.files {
+				require.NoError(t, afero.WriteFile(fs, filepath.Join("/path/to/project", file), []byte{}, 0644))
+			}
+			err := checkEmptyDir(fs, "/path/to/project")
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+func Test_isWorkingDirPath(t *testing.T) {
+	tests := map[string]struct {
+		input    string
+		expected bool
+	}{
+		"dot is the working directory": {
+			input:    ".",
+			expected: true,
+		},
+		"dot with a trailing separator is the working directory": {
+			input:    "./",
+			expected: true,
+		},
+		"a name is not the working directory": {
+			input:    "my-app",
+			expected: false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, isWorkingDirPath(tc.input))
+		})
+	}
+}
+
+func Test_moveDirEntries(t *testing.T) {
+	tests := map[string]struct {
+		existingFiles []string
+		expectedError string
+	}{
+		"moves each entry into the destination": {},
+		"returns an error instead of replacing an existing entry": {
+			existingFiles: []string{"manifest.json"},
+			expectedError: "the path manifest.json already exists in the project directory",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, fs.MkdirAll("/path/to/project/.slack-create-123/app/.slack", 0755))
+			require.NoError(t, afero.WriteFile(fs, "/path/to/project/.slack-create-123/app/.slack/hooks.json", []byte(`{}`), 0644))
+			require.NoError(t, afero.WriteFile(fs, "/path/to/project/.slack-create-123/app/manifest.json", []byte(`{}`), 0644))
+			for _, file := range tc.existingFiles {
+				require.NoError(t, afero.WriteFile(fs, filepath.Join("/path/to/project", file), []byte("existing"), 0644))
+			}
+
+			err := moveDirEntries(fs, "/path/to/project/.slack-create-123/app", "/path/to/project")
+
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+				data, err := afero.ReadFile(fs, "/path/to/project/manifest.json")
+				require.NoError(t, err)
+				assert.Equal(t, "existing", string(data))
+				return
+			}
+			require.NoError(t, err)
+			for _, file := range []string{".slack/hooks.json", "manifest.json"} {
+				exists, err := afero.Exists(fs, filepath.Join("/path/to/project", file))
+				require.NoError(t, err)
+				assert.True(t, exists, file)
+			}
+		})
+	}
+}
