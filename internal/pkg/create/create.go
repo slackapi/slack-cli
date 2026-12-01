@@ -231,7 +231,8 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 
 // isWorkingDirPath returns if the app path argument is the current directory
 func isWorkingDirPath(input string) bool {
-	return filepath.Clean(strings.TrimSpace(input)) == "."
+	trimmed := strings.TrimSpace(input)
+	return trimmed != "" && filepath.Clean(trimmed) == "."
 }
 
 // checkEmptyDir errors unless the directory exists and has no entries

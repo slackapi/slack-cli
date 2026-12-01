@@ -771,6 +771,10 @@ func Test_isWorkingDirPath(t *testing.T) {
 			input:    "my-app",
 			expected: false,
 		},
+		"only spaces is not the working directory": {
+			input:    "   ",
+			expected: false,
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
