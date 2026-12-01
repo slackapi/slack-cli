@@ -148,6 +148,21 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 		if err := createApp(ctx, projectDirPath, createArgs.Template, createArgs.GitBranch, clients.Fs); err != nil {
 			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 		}
+		// A template with more than one app in subdirectories creates one of
+		// those apps. An explicit subdirectory, such as ".", skips this check.
+		if createArgs.Subdir == "" {
+			projectSubdir, err := promptProjectSubdir(ctx, clients, projectDirPath)
+			if err != nil {
+				_ = clients.Fs.RemoveAll(projectDirPath)
+				return "", err
+			}
+			if projectSubdir != "" {
+				if err := extractSubdir(projectDirPath, projectSubdir, clients.Fs); err != nil {
+					_ = clients.Fs.RemoveAll(projectDirPath)
+					return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
+				}
+			}
+		}
 	}
 
 	// Change into the project directory to configure defaults and dependencies
