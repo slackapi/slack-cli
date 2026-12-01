@@ -243,10 +243,24 @@ func checkEmptyDir(fs afero.Fs, dirPath string) error {
 	}
 	if len(entries) > 0 {
 		return slackerror.New(slackerror.ErrAppDirectoryAccess).
-			WithMessage("The current directory must be empty to create a project in it").
+			WithMessage("The current directory must be empty to create a project in it but has %s", formatDirEntryNames(entries)).
 			WithRemediation("Run this command from an empty directory or pass a name to create a new directory")
 	}
 	return nil
+}
+
+// formatDirEntryNames lists the first few entry names and counts the rest
+func formatDirEntryNames(entries []os.FileInfo) string {
+	const shownEntriesMax = 5
+	names := make([]string, 0, shownEntriesMax)
+	for _, entry := range entries[:min(len(entries), shownEntriesMax)] {
+		names = append(names, entry.Name())
+	}
+	formatted := strings.Join(names, ", ")
+	if hidden := len(entries) - len(names); hidden > 0 {
+		formatted = fmt.Sprintf("%s, and %d more", formatted, hidden)
+	}
+	return formatted
 }
 
 // moveDirEntries moves each entry of the source directory into the destination

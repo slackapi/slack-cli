@@ -731,9 +731,13 @@ func Test_checkEmptyDir(t *testing.T) {
 		expectedError string
 	}{
 		"returns no error for an empty directory": {},
-		"returns an error for a directory with files": {
-			files:         []string{"README.md"},
-			expectedError: "The current directory must be empty to create a project in it",
+		"returns an error that names the entries in the directory": {
+			files:         []string{".git", ".slack-create-123"},
+			expectedError: "The current directory must be empty to create a project in it but has .git, .slack-create-123",
+		},
+		"returns an error that counts entries past the first five": {
+			files:         []string{"a", "b", "c", "d", "e", "f", "g"},
+			expectedError: "but has a, b, c, d, e, and 2 more",
 		},
 	}
 	for name, tc := range tests {
