@@ -29,13 +29,22 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// writeFiles creates each file, and its parent directories, under dirPath
+// writeFiles creates each file, and its parent directories, under dirPath.
+// A "manifest.json" file holds a Slack app manifest and other files hold "{}".
 func writeFiles(t *testing.T, fs afero.Fs, dirPath string, files []string) {
 	for _, file := range files {
-		filePath := filepath.Join(dirPath, file)
-		require.NoError(t, fs.MkdirAll(filepath.Dir(filePath), 0755))
-		require.NoError(t, afero.WriteFile(fs, filePath, []byte("{}"), 0644))
+		content := "{}"
+		if filepath.Base(file) == "manifest.json" {
+			content = `{"display_information":{"name":"app"}}`
+		}
+		writeFile(t, fs, filepath.Join(dirPath, file), content)
 	}
+}
+
+// writeFile creates a file with content, and its parent directories
+func writeFile(t *testing.T, fs afero.Fs, filePath string, content string) {
+	require.NoError(t, fs.MkdirAll(filepath.Dir(filePath), 0755))
+	require.NoError(t, afero.WriteFile(fs, filePath, []byte(content), 0644))
 }
 
 func Test_extractSubdir(t *testing.T) {
@@ -70,8 +79,20 @@ func Test_extractSubdir(t *testing.T) {
 func Test_findProjectSubdirs(t *testing.T) {
 	tests := map[string]struct {
 		files    []string
+		other    map[string]string
 		expected []string
 	}{
+		"skips a manifest.json that is not a Slack app manifest": {
+			files: []string{
+				filepath.Join("app", "manifest.json"),
+			},
+			other: map[string]string{
+				"manifest.json":                          `{"name":"web app","icons":[]}`,
+				filepath.Join("public", "manifest.json"): `{"name":"web app","icons":[]}`,
+				filepath.Join("broken", "manifest.json"): `not json`,
+			},
+			expected: []string{"app"},
+		},
 		"returns nothing when the root is a project": {
 			files: []string{
 				"manifest.json",
@@ -116,6 +137,9 @@ func Test_findProjectSubdirs(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			writeFiles(t, fs, "/template", tc.files)
+			for file, content := range tc.other {
+				writeFile(t, fs, filepath.Join("/template", file), content)
+			}
 			subdirs, err := findProjectSubdirs(fs, "/template")
 			require.NoError(t, err)
 			assert.Equal(t, tc.expected, subdirs)
@@ -126,10 +150,19 @@ func Test_findProjectSubdirs(t *testing.T) {
 func Test_promptProjectSubdir(t *testing.T) {
 	tests := map[string]struct {
 		files     []string
+		subdirSet bool
 		selection iostreams.SelectPromptResponse
 		expected  string
 		prompted  bool
 	}{
+		"returns nothing without a prompt when the subdir flag is set to empty": {
+			files: []string{
+				filepath.Join("claude-agent-sdk", "manifest.json"),
+				filepath.Join("openai-agents-sdk", "manifest.json"),
+			},
+			subdirSet: true,
+			expected:  "",
+		},
 		"returns nothing when the root is a project": {
 			files: []string{
 				"manifest.json",
@@ -162,6 +195,9 @@ func Test_promptProjectSubdir(t *testing.T) {
 			clients := shared.NewClientFactory(cm.MockClientFactory())
 			clients.Config.Flags = pflag.NewFlagSet("test", pflag.ContinueOnError)
 			clients.Config.Flags.String("subdir", "", "")
+			if tc.subdirSet {
+				require.NoError(t, clients.Config.Flags.Set("subdir", ""))
+			}
 			writeFiles(t, clients.Fs, "/template", tc.files)
 
 			subdir, err := promptProjectSubdir(ctx, clients, "/template")

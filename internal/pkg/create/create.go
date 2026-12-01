@@ -158,6 +158,7 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 			}
 			if projectSubdir != "" {
 				if err := extractSubdir(projectDirPath, projectSubdir, clients.Fs); err != nil {
+					_ = clients.Fs.RemoveAll(projectDirPath)
 					return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 				}
 			}

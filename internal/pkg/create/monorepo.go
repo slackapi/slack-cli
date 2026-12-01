@@ -16,6 +16,7 @@ package create
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 
@@ -27,12 +28,13 @@ import (
 	"github.com/spf13/pflag"
 )
 
-// projectMarkerFiles are files that mark a directory as the root of a Slack project.
+// projectMarkerFiles are files that mark a directory as the root of a Slack
+// project. A "manifest.json" file is checked separately, since other tools
+// use the same file name.
 var projectMarkerFiles = []string{
 	filepath.Join(".slack", "hooks.json"),
 	filepath.Join(".slack", "slack.json"),
 	"manifest.js",
-	"manifest.json",
 	"manifest.ts",
 	"slack.json",
 }
@@ -44,7 +46,23 @@ func isProjectDir(fs afero.Fs, dirPath string) bool {
 			return true
 		}
 	}
-	return false
+	return isSlackManifestFile(fs, filepath.Join(dirPath, "manifest.json"))
+}
+
+// isSlackManifestFile returns true if the file is an app manifest with the
+// "display_information" that every Slack app manifest requires. This skips
+// other files of the same name, such as a web app manifest.
+func isSlackManifestFile(fs afero.Fs, filePath string) bool {
+	data, err := afero.ReadFile(fs, filePath)
+	if err != nil {
+		return false
+	}
+	var manifest map[string]json.RawMessage
+	if err := json.Unmarshal(data, &manifest); err != nil {
+		return false
+	}
+	_, ok := manifest["display_information"]
+	return ok
 }
 
 // findProjectSubdirs returns the names of direct subdirectories that contain a
@@ -90,6 +108,10 @@ func promptProjectSubdir(ctx context.Context, clients *shared.ClientFactory, dir
 	var subdirFlag *pflag.Flag
 	if clients.Config.Flags != nil {
 		subdirFlag = clients.Config.Flags.Lookup("subdir")
+	}
+	// An empty --subdir flag value uses the template root
+	if subdirFlag != nil && subdirFlag.Changed {
+		return "", nil
 	}
 	options := make([]iostreams.PromptOption, len(subdirs))
 	for i, subdir := range subdirs {
