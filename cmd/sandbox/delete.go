@@ -36,10 +36,7 @@ func NewDeleteCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "delete [flags]",
 		Short: "Delete a developer sandbox",
-		Long: `Permanently delete a sandbox and all of its data
-
-Saved credentials for the sandbox and any apps for the sandbox in project files
-are also removed`,
+		Long:  `Permanently delete a sandbox and all of its data`,
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
 			{Command: "sandbox delete --sandbox-id E0123456", Meaning: "Delete a sandbox identified by its team ID"},
 		}),
@@ -122,9 +119,7 @@ func runDeleteCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 		Secondary: secondary,
 	}))
 
-	// The auth used for the delete belongs to the deleted sandbox, so its token
-	// was revoked with the sandbox. Skip listing the remaining sandboxes, which
-	// is only extra information and would fail with the revoked token.
+	// The sandbox's own token was revoked with the sandbox, so listing would fail
 	if auth.TeamID == sandboxID {
 		clients.IO.PrintDebug(ctx, "skipping the sandbox list because the auth for the deleted sandbox %s was used", sandboxID)
 		return nil
@@ -138,16 +133,12 @@ func runDeleteCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	return nil
 }
 
-// cleanupDeletedSandbox removes local references to a deleted sandbox: the saved
-// credentials for the sandbox team and any project apps installed to that team.
-// Deleting the team on the backend already revokes its tokens and deletes its
-// apps, so this only clears the local files the CLI reads to find logins and
-// apps. The sandbox is already deleted at this point, so failures are reported
-// as warnings instead of errors. Returns descriptions of the cleanup performed.
+// cleanupDeletedSandbox removes the saved login and project apps for a deleted
+// sandbox. The backend already revoked its tokens, so nothing is revoked here.
+// The sandbox is gone either way, so failures are warnings, not errors.
 func cleanupDeletedSandbox(ctx context.Context, clients *shared.ClientFactory, sandboxID string) []string {
 	var cleaned []string
 
-	// Remove the saved sandbox credentials. Tokens are revoked by the backend.
 	sandboxAuth, err := clients.Auth().AuthWithTeamID(ctx, sandboxID)
 	switch {
 	case err == nil:
@@ -162,8 +153,7 @@ func cleanupDeletedSandbox(ctx context.Context, clients *shared.ClientFactory, s
 		clients.IO.PrintWarning(ctx, "Failed to check credentials for the deleted sandbox %s: %s", sandboxID, err.Error())
 	}
 
-	// Remove any project apps saved for the sandbox team. Only run within a project
-	// to avoid creating project files elsewhere.
+	// Removing apps writes the project's apps files, so skip it outside a project
 	if exists, _ := clients.SDKConfig.Exists(); !exists {
 		return cleaned
 	}

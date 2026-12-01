@@ -174,8 +174,8 @@ func setupDeleteAuth(t *testing.T, cm *shared.ClientsMock, auth types.SlackAuth)
 	cm.AddDefaultMocks()
 }
 
-// setupDeleteMocks mocks a successful delete of sandboxID with auth, followed by
-// listing the remaining sandboxes. Cases mock AuthWithTeamID for the cleanup.
+// setupDeleteMocks mocks a successful delete and the sandbox list that follows.
+// Each case mocks AuthWithTeamID, since that decides what the cleanup does.
 func setupDeleteMocks(t *testing.T, cm *shared.ClientsMock, auth types.SlackAuth, sandboxID string, remaining []types.Sandbox) {
 	t.Helper()
 	setupDeleteAuth(t, cm, auth)
