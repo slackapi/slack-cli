@@ -448,7 +448,8 @@ func Test_sendWebSocketMessage(t *testing.T) {
 
 func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 	for name, tc := range map[string]struct {
-		delegateCmd func(t *testing.T) hooks.ShellCommand
+		delegateCmd   func(t *testing.T) hooks.ShellCommand
+		expectedDebug string
 	}{
 		"does nothing when no delegated process is running": {
 			delegateCmd: func(t *testing.T) hooks.ShellCommand {
@@ -466,6 +467,7 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 				require.NoError(t, cmd.Start())
 				return cmd
 			},
+			expectedDebug: "Previous process exited with: %s",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -477,6 +479,9 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 			server := LocalServer{clients: clients, delegateCmd: cmd}
 			server.stopDelegateProcess(ctx)
 			assert.Nil(t, server.delegateCmd)
+			if tc.expectedDebug != "" {
+				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, tc.expectedDebug, mock.Anything)
+			}
 			if cmd != nil && cmd.GetProcess() != nil {
 				assert.ErrorIs(t, cmd.GetProcess().Signal(os.Kill), os.ErrProcessDone)
 			}
@@ -507,6 +512,56 @@ func Test_LocalServer_watchAppEvents(t *testing.T) {
 				server.watchAppEvents(ctx, w)
 				assert.NotContains(t, clientsMock.GetStdoutOutput(), tc.unexpected)
 			}
+		})
+	}
+}
+
+func Test_LocalServer_WatchActivityLogs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token         string
+		minLevel      string
+		expectedLevel string
+		expectedErr   error
+	}{
+		"requests logs at the info level when no level is given": {
+			token:         "xoxp-example",
+			minLevel:      " ",
+			expectedLevel: ActivityMinLevelDefault,
+		},
+		"requests logs at the given level": {
+			token:         "xoxp-example",
+			minLevel:      "error",
+			expectedLevel: "error",
+		},
+		"returns an error when the context has no token": {
+			expectedErr: slackerror.New(slackerror.ErrAuthToken),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
+			ctx = context.WithValue(ctx, config.ContextToken, tc.token)
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{}, nil)
+			clientsMock.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).Return(api.ActivityResult{}, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			server := LocalServer{
+				clients:            clients,
+				localHostedContext: LocalHostedContext{AppID: "A0123", TeamID: "T0123"},
+			}
+			// Cancel the context so the log tail returns after the first request
+			cancel()
+			err := server.WatchActivityLogs(ctx, tc.minLevel)
+			if tc.expectedErr != nil {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedErr.Error())
+				clientsMock.API.AssertNotCalled(t, "Activity", mock.Anything, mock.Anything, mock.Anything)
+				return
+			}
+			require.NoError(t, err)
+			clientsMock.API.AssertCalled(t, "Activity", mock.Anything, tc.token, mock.MatchedBy(func(req types.ActivityRequest) bool {
+				return req.AppID == "A0123" && req.MinimumLogLevel == tc.expectedLevel && req.Limit == ActivityLimitDefault
+			}))
 		})
 	}
 }

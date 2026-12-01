@@ -40,16 +40,14 @@ func setupDatastoreMocks() *shared.ClientsMock {
 
 	manifestMock := &app.ManifestMockObject{}
 	manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
-		AppManifest: types.AppManifest{
-			DisplayInformation: types.DisplayInformation{Name: "Datastorage"},
-			Datastores: map[string]types.ManifestDatastore{
-				"Todos": {
-					PrimaryKey: "task_id",
-					Attributes: map[string]types.ManifestAttribute{
-						"task_id": {Type: "string"},
-						"task":    {Type: "string"},
-						"status":  {Type: "string"},
-					},
+		DisplayInformation: types.DisplayInformation{Name: "Datastorage"},
+		Datastores: map[string]types.ManifestDatastore{
+			"Todos": {
+				PrimaryKey: "task_id",
+				Attributes: map[string]types.ManifestAttribute{
+					"task_id": {Type: "string"},
+					"task":    {Type: "string"},
+					"status":  {Type: "string"},
 				},
 			},
 		},
