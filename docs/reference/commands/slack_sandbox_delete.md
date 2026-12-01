@@ -6,6 +6,9 @@ Delete a developer sandbox
 
 Permanently delete a sandbox and all of its data
 
+Saved credentials for the sandbox and any apps for the sandbox in project files
+are also removed
+
 ```
 slack sandbox delete [flags]
 ```
