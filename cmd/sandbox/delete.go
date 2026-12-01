@@ -145,10 +145,10 @@ func cleanupDeletedSandbox(ctx context.Context, clients *shared.ClientFactory, s
 		if _, err := clients.Auth().DeleteAuth(ctx, sandboxAuth); err != nil {
 			clients.IO.PrintWarning(ctx, "Failed to log out of the deleted sandbox %s: %s", sandboxID, err.Error())
 		} else {
-			cleaned = append(cleaned, fmt.Sprintf("Logged out of the sandbox %s", sandboxAuth.TeamDomain))
+			cleaned = append(cleaned, "Logged out of the sandbox")
 		}
 	case slackerror.Is(err, slackerror.ErrCredentialsNotFound):
-		clients.IO.PrintDebug(ctx, "no saved credentials found for deleted sandbox %s", sandboxID)
+		// Not logged in to the sandbox, so there's nothing to remove
 	default:
 		clients.IO.PrintWarning(ctx, "Failed to check credentials for the deleted sandbox %s: %s", sandboxID, err.Error())
 	}
@@ -158,14 +158,14 @@ func cleanupDeletedSandbox(ctx context.Context, clients *shared.ClientFactory, s
 		return cleaned
 	}
 	if removed, err := clients.AppClient().RemoveDeployed(ctx, sandboxID); err != nil {
-		clients.IO.PrintWarning(ctx, "Failed to remove the deployed app for the deleted sandbox %s from project files: %s", sandboxID, err.Error())
+		clients.IO.PrintWarning(ctx, "Failed to remove the deployed app for deleted sandbox %s from project files: %s", sandboxID, err.Error())
 	} else if !removed.IsNew() {
-		cleaned = append(cleaned, fmt.Sprintf("Removed the app %s from project files", removed.AppID))
+		cleaned = append(cleaned, fmt.Sprintf("Removed app %s from project files", removed.AppID))
 	}
 	if removed, err := clients.AppClient().RemoveLocal(ctx, sandboxID); err != nil {
-		clients.IO.PrintWarning(ctx, "Failed to remove the local app for the deleted sandbox %s from project files: %s", sandboxID, err.Error())
+		clients.IO.PrintWarning(ctx, "Failed to remove the local app for deleted sandbox %s from project files: %s", sandboxID, err.Error())
 	} else if !removed.IsNew() {
-		cleaned = append(cleaned, fmt.Sprintf("Removed the local app %s from project files", removed.AppID))
+		cleaned = append(cleaned, fmt.Sprintf("Removed local app %s from project files", removed.AppID))
 	}
 
 	return cleaned

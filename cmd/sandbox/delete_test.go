@@ -85,7 +85,7 @@ func TestDeleteCommand(t *testing.T) {
 				cm.Auth.On("AuthWithTeamID", mock.Anything, "T123").Return(sandboxAuth, nil)
 				cm.Auth.On("DeleteAuth", mock.Anything, sandboxAuth).Return(sandboxAuth, nil)
 			},
-			ExpectedStdoutOutputs: []string{"Logged out of the sandbox my-sandbox"},
+			ExpectedStdoutOutputs: []string{"Logged out of the sandbox"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.Auth.AssertNotCalled(t, "RevokeToken", mock.Anything, mock.Anything)
 			},
@@ -118,8 +118,8 @@ func TestDeleteCommand(t *testing.T) {
 				require.NoError(t, cm.AppClient.SaveLocal(ctx, types.App{AppID: "A789", TeamID: "T123", TeamDomain: "my-sandbox", IsDev: true}))
 			},
 			ExpectedStdoutOutputs: []string{
-				"Removed the app A123 from project files",
-				"Removed the local app A789 from project files",
+				"Removed app A123 from project files",
+				"Removed local app A789 from project files",
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				deployed, err := cm.AppClient.GetDeployed(ctx, "T123")
