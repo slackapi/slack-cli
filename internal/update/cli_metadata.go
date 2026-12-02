@@ -82,7 +82,7 @@ func (md *Metadata) latestCLIReleaseInfo(url string) (*LatestCLIRelease, error) 
 }
 
 // httpClientRequest will make an HTTP request and unmarshal the response to data.
-func (md *Metadata) httpClientRequest(method string, host string, data interface{}) error {
+func (md *Metadata) httpClientRequest(method string, host string, data any) error {
 	if md.httpClient == nil {
 		md.httpClient = &http.Client{}
 	}
