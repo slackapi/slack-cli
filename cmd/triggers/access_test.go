@@ -15,6 +15,7 @@
 package triggers
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"testing"
@@ -24,8 +25,11 @@ import (
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
+	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
@@ -595,6 +599,58 @@ func TestTriggersAccessCommand_AppSelection(t *testing.T) {
 		cmd.PreRunE = func(cmd *cobra.Command, args []string) error { return nil }
 		return cmd
 	})
+}
+
+func Test_printCurrentAuthorizedEntities(t *testing.T) {
+	tests := map[string]struct {
+		accessType      types.Permission
+		accessList      []string
+		usersInfoErr    error
+		expectedOutputs []string
+		expectedErr     error
+	}{
+		"prints that everyone in the workspace can run the trigger": {
+			accessType:      types.PermissionEveryone,
+			expectedOutputs: []string{"Trigger 'Ft123' can be found and run by everyone in the workspace"},
+		},
+		"prints each app collaborator with access": {
+			accessType:      types.PermissionAppCollaborators,
+			accessList:      []string{"U123"},
+			expectedOutputs: []string{"Access is currently granted to app collaborator:", "Alice", "@alice", "U123"},
+		},
+		"prints nobody when no named entities have access": {
+			accessType:      types.PermissionNamedEntities,
+			expectedOutputs: []string{"Access is currently granted:", "nobody"},
+		},
+		"returns the error when looking up an app collaborator fails": {
+			accessType:   types.PermissionAppCollaborators,
+			accessList:   []string{"U123"},
+			usersInfoErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:  slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("UsersInfo", mock.Anything, "xoxp-example", "U123").
+				Return(&types.UserInfo{ID: "U123", RealName: "Alice", Profile: types.UserProfile{DisplayName: "alice"}}, tc.usersInfoErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			cmd.SetOut(&bytes.Buffer{})
+			accessFlags.triggerID = "Ft123"
+			defer func() { accessFlags.triggerID = "" }()
+
+			err := printCurrentAuthorizedEntities(cmd, clients, "xoxp-example", types.App{}, tc.accessList, tc.accessType)
+			assert.Equal(t, tc.expectedErr, err)
+			output := clientsMock.GetStdoutOutput()
+			for _, expected := range tc.expectedOutputs {
+				assert.Contains(t, output, expected)
+			}
+		})
+	}
 }
 
 func setupMockAccessAppSelection(selectedApp prompts.SelectedApp) func() {
