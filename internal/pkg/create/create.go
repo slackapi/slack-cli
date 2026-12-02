@@ -90,6 +90,9 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	// Get the project's full directory path
 	projectDirPath := ""
 	if createInWorkingDir {
+		if err := removeStagingDirs(clients.Fs, workingDirPath); err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+		}
 		if err := checkEmptyDir(clients.Fs, workingDirPath); err != nil {
 			return "", err
 		}
@@ -120,9 +123,10 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	// Update the app's directory name now that the unique directory is created
 	appDirName := filepath.Base(projectDirPath)
 	if createInWorkingDir && displayName != "" {
-		appDirName, err = getAppDirName(displayName)
-		if err != nil {
-			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+		if packageName, err := getAppDirName(displayName); err == nil {
+			appDirName = packageName
+		} else if packageName, err := getAppDirName(appDirName); err == nil {
+			appDirName = packageName
 		}
 	}
 
@@ -162,7 +166,7 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	templateDirPath := projectDirPath
 	stagingDirPath := ""
 	if createInWorkingDir {
-		stagingDirPath, err = afero.TempDir(clients.Fs, workingDirPath, ".slack-create-")
+		stagingDirPath, err = afero.TempDir(clients.Fs, workingDirPath, stagingDirPrefix)
 		if err != nil {
 			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
@@ -200,7 +204,7 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
 		}
 		if err := clients.Fs.RemoveAll(stagingDirPath); err != nil {
-			return "", slackerror.Wrap(err, slackerror.ErrAppCreate)
+			clients.IO.PrintDebug(ctx, "failed to remove the staging directory '%s': %s", stagingDirPath, err)
 		}
 	}
 
@@ -235,11 +239,38 @@ func isWorkingDirPath(input string) bool {
 	return trimmed != "" && filepath.Clean(trimmed) == "."
 }
 
-// checkEmptyDir errors unless the directory exists and has no entries
-func checkEmptyDir(fs afero.Fs, dirPath string) error {
+// stagingDirPrefix starts the name of the directory a template is written to
+// before it is moved into the working directory
+const stagingDirPrefix = ".slack-create-"
+
+// removeStagingDirs removes staging directories left by an interrupted create
+func removeStagingDirs(fs afero.Fs, dirPath string) error {
 	entries, err := afero.ReadDir(fs, dirPath)
 	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), stagingDirPrefix) {
+			if err := fs.RemoveAll(filepath.Join(dirPath, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// checkEmptyDir errors unless the directory exists and has no entries other
+// than a .git directory, which a template never contains
+func checkEmptyDir(fs afero.Fs, dirPath string) error {
+	allEntries, err := afero.ReadDir(fs, dirPath)
+	if err != nil {
 		return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
+	}
+	entries := make([]os.FileInfo, 0, len(allEntries))
+	for _, entry := range allEntries {
+		if entry.Name() != ".git" {
+			entries = append(entries, entry)
+		}
 	}
 	if len(entries) > 0 {
 		return slackerror.New(slackerror.ErrAppDirectoryAccess).

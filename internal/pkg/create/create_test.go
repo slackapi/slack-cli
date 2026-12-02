@@ -732,9 +732,12 @@ func Test_checkEmptyDir(t *testing.T) {
 		expectedError string
 	}{
 		"returns no error for an empty directory": {},
+		"returns no error for a directory with only a git directory": {
+			files: []string{".git"},
+		},
 		"returns an error that names the entries in the directory": {
-			files:         []string{".git", ".slack-create-123"},
-			expectedError: "The current directory must be empty to create a project in it but has .git, .slack-create-123",
+			files:         []string{".env", ".git", "README.md"},
+			expectedError: "The current directory must be empty to create a project in it but has .env, README.md",
 		},
 		"returns an error that counts entries past the first five": {
 			files:         []string{"a", "b", "c", "d", "e", "f", "g"},
@@ -832,6 +835,7 @@ func Test_moveDirEntries(t *testing.T) {
 func TestCreate_workingDirectory(t *testing.T) {
 	tests := map[string]struct {
 		displayName          string
+		existingDirs         []string
 		existingFiles        []string
 		missingTemplate      bool
 		expectError          bool
@@ -844,6 +848,18 @@ func TestCreate_workingDirectory(t *testing.T) {
 			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
 			expectedManifestName: `"name": "Tails"`,
 			expectedPackageName:  `"name": "js.bolt.tails"`,
+		},
+		"creates the project beside a git directory and removes a stale staging directory": {
+			existingDirs:         []string{".git", ".slack-create-123/app"},
+			expectedFiles:        []string{".git", ".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "Tails"`,
+			expectedPackageName:  `"name": "js.bolt.tails"`,
+		},
+		"renames the project with a name flag that has no package name": {
+			displayName:          "🤖",
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "🤖"`,
+			expectedPackageName:  `"name": "project"`,
 		},
 		"renames the project with the name flag": {
 			displayName:          "My App",
@@ -873,6 +889,9 @@ func TestCreate_workingDirectory(t *testing.T) {
 			}
 			workingDirPath := filepath.Join(t.TempDir(), "project")
 			require.NoError(t, os.MkdirAll(workingDirPath, 0755))
+			for _, dir := range tc.existingDirs {
+				require.NoError(t, os.MkdirAll(filepath.Join(workingDirPath, dir), 0755))
+			}
 			for _, file := range tc.existingFiles {
 				require.NoError(t, os.WriteFile(filepath.Join(workingDirPath, file), []byte("existing"), 0644))
 			}
@@ -909,7 +928,8 @@ func TestCreate_workingDirectory(t *testing.T) {
 				assert.Empty(t, entries)
 			}
 			for _, file := range tc.expectedFiles {
-				assert.FileExists(t, filepath.Join(workingDirPath, file))
+				_, err := os.Stat(filepath.Join(workingDirPath, file))
+				assert.NoError(t, err, file)
 			}
 			if tc.expectedManifestName != "" {
 				manifest, err := os.ReadFile(filepath.Join(workingDirPath, "manifest.json"))
