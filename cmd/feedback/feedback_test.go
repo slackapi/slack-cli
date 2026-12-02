@@ -18,12 +18,15 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
@@ -289,7 +292,162 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			ExpectedOutputs: []string{
 				"feedback@slack.com",
 				"https://docs.slack.dev/developer-support",
+				"Deprecation of --name",
 			},
+		},
+		"prints every feedback option with --force": {
+			CmdArgs: []string{"--force"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedOutputs: []string{
+				"https://github.com/slackapi/slack-cli/issues",
+				"https://docs.slack.dev/developer-support?",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.IO.AssertNotCalled(t, "SelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				cm.Browser.AssertNotCalled(t, "OpenURL", mock.Anything)
+			},
+		},
+		"prints a feedback option without prompts with --name and --force": {
+			CmdArgs: []string{"--name", "slack-cli", "--force"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedOutputs: []string{"https://github.com/slackapi/slack-cli/issues"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"supports the deprecated --no-prompt flag": {
+			CmdArgs: []string{"--no-prompt"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedOutputs: []string{
+				"Deprecation of --no-prompt",
+				"--force",
+				"https://github.com/slackapi/slack-cli/issues",
+				"https://docs.slack.dev/developer-support?",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"sends a message with the only login": {
+			CmdArgs: []string{"--message", "  Deploys are fast!  "},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.API.On("SendFeedback", mock.Anything, "xoxp-001", api.FeedbackRequest{Message: "Deploys are fast!", Type: "comment", Fields: map[string]string{}}).Return(nil)
+			},
+			ExpectedOutputs: []string{"Feedback Sent", leadMessage},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertCalled(t, "SendFeedback", mock.Anything, "xoxp-001", api.FeedbackRequest{Message: "Deploys are fast!", Type: "comment", Fields: map[string]string{}})
+				cm.Browser.AssertNotCalled(t, "OpenURL", mock.Anything)
+			},
+		},
+		"sends a message with fields using the token flag": {
+			CmdArgs: []string{"--message", "Run is slow", "--type", "Issue", "--field", "command=run", "--field", "notes=a=b", "--field", "empty=", "--token", "xoxp-flag"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("AuthWithToken", mock.Anything, "xoxp-flag").Return(types.SlackAuth{Token: "xoxp-flag"}, nil)
+				cm.API.On("SendFeedback", mock.Anything, "xoxp-flag", api.FeedbackRequest{
+					Message: "Run is slow",
+					Type:    "issue",
+					Fields: map[string]string{
+						"command": "run",
+						"notes":   "a=b",
+						"empty":   "",
+					},
+				}).Return(nil)
+			},
+			ExpectedOutputs: []string{"Feedback Sent"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Auth.AssertNotCalled(t, "Auths", mock.Anything)
+				cm.API.AssertNumberOfCalls(t, "SendFeedback", 1)
+			},
+		},
+		"errors when sending a message without a login": {
+			CmdArgs: []string{"--message", "Hello"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, nil)
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrNotAuthed},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"errors when the message is empty": {
+			CmdArgs:              []string{"--message", "   "},
+			ExpectedErrorStrings: []string{slackerror.ErrMissingFlag},
+		},
+		"errors when the message is too long": {
+			CmdArgs:              []string{"--message", strings.Repeat("a", feedbackMessageLenMax+1)},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
+		},
+		"errors when a field is not a key and value": {
+			CmdArgs:              []string{"--message", "Hello", "--field", "command"},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
+		},
+		"errors when a field name is invalid": {
+			CmdArgs:              []string{"--message", "Hello", "--field", "Bad-Name=value"},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFieldName},
+		},
+		"errors when a field value is too long": {
+			CmdArgs:              []string{"--message", "Hello", "--field", "notes=" + strings.Repeat("a", feedbackFieldValueLenMax+1)},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
+		},
+		"errors when a field is repeated": {
+			CmdArgs:              []string{"--message", "Hello", "--field", "a=1", "--field", "a=2"},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
+		},
+		"errors when there are too many fields": {
+			CmdArgs: func() []string {
+				args := []string{"--message", "Hello"}
+				for i := 0; i <= feedbackFieldsMax; i++ {
+					args = append(args, "--field", fmt.Sprintf("field_%d=value", i))
+				}
+				return args
+			}(),
+			ExpectedErrorStrings: []string{slackerror.ErrTooManyFields},
+		},
+		"errors when the type is invalid": {
+			CmdArgs:              []string{"--message", "Hello", "--type", "question"},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag, "issue, idea, praise, comment"},
+		},
+		"errors when the type field is set with a field flag": {
+			CmdArgs:              []string{"--message", "Hello", "--field", "type=idea"},
+			ExpectedErrorStrings: []string{slackerror.ErrInvalidFieldName, "reserved"},
+		},
+		"errors when the type is used without a message": {
+			CmdArgs:              []string{"--type", "idea"},
+			ExpectedErrorStrings: []string{slackerror.ErrMissingFlag},
+		},
+		"errors when fields are used without a message": {
+			CmdArgs:              []string{"--field", "command=run"},
+			ExpectedErrorStrings: []string{slackerror.ErrMissingFlag},
+		},
+		"errors when the message and name flags are used together": {
+			CmdArgs:              []string{"--message", "Hello", "--name", "slack-cli"},
+			ExpectedErrorStrings: []string{slackerror.ErrMismatchedFlags},
+		},
+		"returns api errors from sending the message": {
+			CmdArgs: []string{"--message", "Hello"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.API.On("SendFeedback", mock.Anything, mock.Anything, mock.Anything).
+					Return(slackerror.NewAPIError(slackerror.ErrFeedbackNotSent, "", nil, "developer.feedback"))
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrFeedbackNotSent},
+		},
+		"explains the daily limit of messages": {
+			CmdArgs: []string{"--message", "Hello"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.API.On("SendFeedback", mock.Anything, mock.Anything, mock.Anything).
+					Return(slackerror.NewAPIError(slackerror.ErrRatelimited, "", nil, "developer.feedback"))
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrRatelimited, "daily limit"},
 		},
 	}, func(cf *shared.ClientFactory) *cobra.Command {
 		cmd := NewFeedbackCommand(cf)
