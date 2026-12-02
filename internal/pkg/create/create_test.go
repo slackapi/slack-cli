@@ -20,6 +20,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/config"
@@ -823,6 +824,102 @@ func Test_moveDirEntries(t *testing.T) {
 				exists, err := afero.Exists(fs, filepath.Join("/path/to/project", file))
 				require.NoError(t, err)
 				assert.True(t, exists, file)
+			}
+		})
+	}
+}
+
+func TestCreate_workingDirectory(t *testing.T) {
+	tests := map[string]struct {
+		displayName          string
+		existingFiles        []string
+		missingTemplate      bool
+		expectError          bool
+		expectedError        string
+		expectedFiles        []string
+		expectedManifestName string
+		expectedPackageName  string
+	}{
+		"creates the project in the current directory and keeps the template names": {
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "Tails"`,
+			expectedPackageName:  `"name": "js.bolt.tails"`,
+		},
+		"renames the project with the name flag": {
+			displayName:          "My App",
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "My App"`,
+			expectedPackageName:  `"name": "my-app"`,
+		},
+		"returns an error without changes when the current directory has files": {
+			existingFiles: []string{"README.md"},
+			expectError:   true,
+			expectedError: "The current directory must be empty to create a project in it but has README.md",
+			expectedFiles: []string{"README.md"},
+		},
+		"leaves the current directory empty when the template fails to copy": {
+			missingTemplate: true,
+			expectError:     true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			templateDirPath := filepath.Join(t.TempDir(), "template")
+			if !tc.missingTemplate {
+				require.NoError(t, os.MkdirAll(filepath.Join(templateDirPath, ".slack"), 0755))
+				require.NoError(t, os.WriteFile(filepath.Join(templateDirPath, ".slack", "hooks.json"), []byte(`{}`), 0644))
+				require.NoError(t, os.WriteFile(filepath.Join(templateDirPath, "manifest.json"), []byte("{\n  \"display_information\": {\n    \"name\": \"Tails\"\n  }\n}\n"), 0644))
+				require.NoError(t, os.WriteFile(filepath.Join(templateDirPath, "package.json"), []byte("{\n  \"name\": \"js.bolt.tails\"\n}\n"), 0644))
+			}
+			workingDirPath := filepath.Join(t.TempDir(), "project")
+			require.NoError(t, os.MkdirAll(workingDirPath, 0755))
+			for _, file := range tc.existingFiles {
+				require.NoError(t, os.WriteFile(filepath.Join(workingDirPath, file), []byte("existing"), 0644))
+			}
+			t.Chdir(workingDirPath)
+
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
+				c.Fs = afero.NewOsFs()
+			})
+			createArgs := CreateArgs{
+				AppPath:     ".",
+				DisplayName: tc.displayName,
+				Template:    Template{path: templateDirPath, isLocal: true},
+			}
+
+			appDirPath, err := Create(ctx, clients, createArgs)
+
+			if tc.expectError {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, ".", appDirPath)
+			}
+			entries, err := os.ReadDir(workingDirPath)
+			require.NoError(t, err)
+			for _, entry := range entries {
+				assert.False(t, strings.HasPrefix(entry.Name(), ".slack-create-"), entry.Name())
+			}
+			if len(tc.expectedFiles) == 0 {
+				assert.Empty(t, entries)
+			}
+			for _, file := range tc.expectedFiles {
+				assert.FileExists(t, filepath.Join(workingDirPath, file))
+			}
+			if tc.expectedManifestName != "" {
+				manifest, err := os.ReadFile(filepath.Join(workingDirPath, "manifest.json"))
+				require.NoError(t, err)
+				assert.Contains(t, string(manifest), tc.expectedManifestName)
+			}
+			if tc.expectedPackageName != "" {
+				pkg, err := os.ReadFile(filepath.Join(workingDirPath, "package.json"))
+				require.NoError(t, err)
+				assert.Contains(t, string(pkg), tc.expectedPackageName)
 			}
 		})
 	}
