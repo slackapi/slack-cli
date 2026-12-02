@@ -20,7 +20,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -159,14 +158,12 @@ func runCreateCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 		return err
 	}
 
+	// Log in to the new sandbox
 	loggedIn := false
-	if clients.Config.WithExperimentOn(experiment.SandboxSignup) {
-		// Log in to the new sandbox
-		if err := loginAndSaveSandboxAuth(ctx, clients, clients.API(), auth.Token, teamID); err != nil {
-			clients.IO.PrintWarning(ctx, "Error logging in to the new sandbox: %s", err.Error())
-		} else {
-			loggedIn = true
-		}
+	if err := loginAndSaveSandboxAuth(ctx, clients, clients.API(), auth.Token, teamID); err != nil {
+		clients.IO.PrintWarning(ctx, "Error logging in to the new sandbox: %s", err.Error())
+	} else {
+		loggedIn = true
 	}
 
 	printCreateSuccess(cmd, clients, name, teamID, sandboxURL, loggedIn)
