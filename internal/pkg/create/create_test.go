@@ -728,12 +728,16 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 
 func Test_checkEmptyDir(t *testing.T) {
 	tests := map[string]struct {
+		dirs          []string
 		files         []string
 		expectedError string
 	}{
 		"returns no error for an empty directory": {},
 		"returns no error for a directory with only a git directory": {
 			files: []string{".git"},
+		},
+		"returns no error for a directory with only a staging directory": {
+			dirs: []string{".slack-create-123"},
 		},
 		"returns an error that names the entries in the directory": {
 			files:         []string{".env", ".git", "README.md"},
@@ -748,6 +752,9 @@ func Test_checkEmptyDir(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			fs := afero.NewMemMapFs()
 			require.NoError(t, fs.MkdirAll("/path/to/project", 0755))
+			for _, dir := range tc.dirs {
+				require.NoError(t, fs.MkdirAll(filepath.Join("/path/to/project", dir), 0755))
+			}
 			for _, file := range tc.files {
 				require.NoError(t, afero.WriteFile(fs, filepath.Join("/path/to/project", file), []byte{}, 0644))
 			}
@@ -868,10 +875,11 @@ func TestCreate_workingDirectory(t *testing.T) {
 			expectedPackageName:  `"name": "my-app"`,
 		},
 		"returns an error without changes when the current directory has files": {
+			existingDirs:  []string{".slack-create-123/app"},
 			existingFiles: []string{"README.md"},
 			expectError:   true,
 			expectedError: "The current directory must be empty to create a project in it but has README.md",
-			expectedFiles: []string{"README.md"},
+			expectedFiles: []string{".slack-create-123/app", "README.md"},
 		},
 		"leaves the current directory empty when the template fails to copy": {
 			missingTemplate: true,
@@ -921,8 +929,14 @@ func TestCreate_workingDirectory(t *testing.T) {
 			}
 			entries, err := os.ReadDir(workingDirPath)
 			require.NoError(t, err)
+			expectedEntries := map[string]bool{}
+			for _, file := range tc.expectedFiles {
+				expectedEntries[strings.Split(file, "/")[0]] = true
+			}
 			for _, entry := range entries {
-				assert.False(t, strings.HasPrefix(entry.Name(), ".slack-create-"), entry.Name())
+				if !expectedEntries[entry.Name()] {
+					assert.False(t, strings.HasPrefix(entry.Name(), ".slack-create-"), entry.Name())
+				}
 			}
 			if len(tc.expectedFiles) == 0 {
 				assert.Empty(t, entries)

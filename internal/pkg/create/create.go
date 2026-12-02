@@ -90,11 +90,11 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	// Get the project's full directory path
 	projectDirPath := ""
 	if createInWorkingDir {
-		if err := removeStagingDirs(clients.Fs, workingDirPath); err != nil {
-			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
-		}
 		if err := checkEmptyDir(clients.Fs, workingDirPath); err != nil {
 			return "", err
+		}
+		if err := removeStagingDirs(clients.Fs, workingDirPath); err != nil {
+			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
 		projectDirPath = workingDirPath
 		appDirPath = "."
@@ -250,7 +250,7 @@ func removeStagingDirs(fs afero.Fs, dirPath string) error {
 		return err
 	}
 	for _, entry := range entries {
-		if entry.IsDir() && strings.HasPrefix(entry.Name(), stagingDirPrefix) {
+		if isStagingDir(entry) {
 			if err := fs.RemoveAll(filepath.Join(dirPath, entry.Name())); err != nil {
 				return err
 			}
@@ -259,8 +259,15 @@ func removeStagingDirs(fs afero.Fs, dirPath string) error {
 	return nil
 }
 
+// isStagingDir returns if the entry is a staging directory left by an
+// interrupted create
+func isStagingDir(entry os.FileInfo) bool {
+	return entry.IsDir() && strings.HasPrefix(entry.Name(), stagingDirPrefix)
+}
+
 // checkEmptyDir errors unless the directory exists and has no entries other
-// than a .git directory, which a template never contains
+// than a .git directory, which a template never contains, and staging
+// directories left by an interrupted create
 func checkEmptyDir(fs afero.Fs, dirPath string) error {
 	allEntries, err := afero.ReadDir(fs, dirPath)
 	if err != nil {
@@ -268,7 +275,7 @@ func checkEmptyDir(fs afero.Fs, dirPath string) error {
 	}
 	entries := make([]os.FileInfo, 0, len(allEntries))
 	for _, entry := range allEntries {
-		if entry.Name() != ".git" {
+		if entry.Name() != ".git" && !isStagingDir(entry) {
 			entries = append(entries, entry)
 		}
 	}
