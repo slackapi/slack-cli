@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
-	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -47,18 +46,6 @@ func TestSignupCommand(t *testing.T) {
 	errTosNotAccepted := slackerror.NewAPIError(slackerror.ErrTosNotAccepted, "", nil, "developer.account.createVerified")
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
-		"errors when the sandbox-signup experiment is off": {
-			CmdArgs: []string{"--token", testToken, "--accept-terms=" + testTermsVersion},
-			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.AddDefaultMocks()
-				cf.Config.LoadExperiments(ctx, cf.IO.PrintDebug)
-			},
-			ExpectedErrorStrings: []string{"experiment_required", "--experiment sandbox-signup"},
-			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				cm.Auth.AssertNotCalled(t, "AuthWithToken", mock.Anything, mock.Anything)
-				cm.API.AssertNotCalled(t, "Signup", mock.Anything, mock.Anything, mock.Anything)
-			},
-		},
 		"creates an account with details provided via flag": {
 			CmdArgs: []string{
 				"--token", testToken,
@@ -76,7 +63,7 @@ func TestSignupCommand(t *testing.T) {
 					Profile:  types.UserProfile{Email: "ada@example.com"},
 				}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(&api.SignupResponse{DeveloperID: "D123"}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{
 				"Name: Ada Lovelace",
@@ -107,7 +94,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(&api.SignupResponse{DeveloperID: "D123"}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{
 				"Terms of Service",
@@ -151,7 +138,7 @@ func TestSignupCommand(t *testing.T) {
 					Return(testTermsResponse, errTosNotAccepted)
 				cm.API.On("Signup", mock.Anything, "xoxp-two", api.SignupRequest{FirstName: "Grace", LastName: "Brewster Hopper", AcceptTermsOfServiceVersion: testTermsVersion}).
 					Return(&api.SignupResponse{DeveloperID: "D456"}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{
 				"Terms of Service",
@@ -182,7 +169,7 @@ func TestSignupCommand(t *testing.T) {
 					Profile:  types.UserProfile{Email: "grace@example.com"},
 				}, nil)
 				cm.API.On("Signup", mock.Anything, "xoxp-two", mock.Anything).Return(&api.SignupResponse{}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Name: Grace Hopper", "Email: grace@example.com"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -202,7 +189,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
 					{Token: "xoxp-one", TeamID: "T1", TeamDomain: "one", UserID: "U1"},
 				}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{slackerror.ErrCredentialsNotFound},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -221,7 +208,7 @@ func TestSignupCommand(t *testing.T) {
 					Profile:  types.UserProfile{Email: "grace@example.com"},
 				}, nil)
 				cm.API.On("Signup", mock.Anything, "xoxp-one", mock.Anything).Return(&api.SignupResponse{}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Name: Grace Hopper", "Email: grace@example.com"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -243,7 +230,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.IO.On("InputPrompt", mock.Anything, "Enter your first name", mock.Anything).Return("Alan", nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter your last name", mock.Anything).Return("Turing", nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(&api.SignupResponse{}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Name: Alan Turing"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -262,7 +249,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(testTermsResponse, errTosNotAccepted)
 				cm.IO.On("ConfirmPrompt", mock.Anything, "Do you agree to these terms?", mock.Anything).Return(false, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedError: slackerror.New(slackerror.ErrProcessInterrupted),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -285,7 +272,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.API.On("Signup", mock.Anything, testToken, api.SignupRequest{FirstName: "Ada", LastName: "Lovelace", AcceptTermsOfServiceVersion: testTermsVersion}).
 					Return(&api.SignupResponse{}, nil)
 				cm.IO.On("ConfirmPrompt", mock.Anything, "Do you agree to these terms?", mock.Anything).Return(true, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{
 				"Updated Developer Agreement",
@@ -304,7 +291,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(testTermsResponse, errTosNotAccepted)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{
 				"missing_flag",
@@ -324,7 +311,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(testTermsResponse, errTosNotAccepted)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{"missing_flag", "--accept-terms=" + testTermsVersion},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -339,7 +326,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(testTermsResponse, errTosNotAccepted)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{
 				slackerror.ErrTosNotAccepted,
@@ -362,7 +349,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(&api.SignupResponse{}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Welcome to the Slack Developer Program!"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -381,7 +368,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(testTermsResponse, errTosNotAccepted)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{
 				"--accept-terms (" + developerProgramTermsOfServiceVersion + ")",
@@ -399,7 +386,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).Return(&api.SignupResponse{}, nil)
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Welcome to the Slack Developer Program!"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -419,7 +406,7 @@ func TestSignupCommand(t *testing.T) {
 				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{}, nil)
 				cm.API.On("Signup", mock.Anything, testToken, mock.Anything).
 					Return(nil, slackerror.NewAPIError(slackerror.ErrEmailAlreadyInUse, "", nil, "developer.account.createVerified"))
-				enableSandboxSignupExperiment(ctx, cm, cf)
+				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{
 				"email_already_in_use",
@@ -432,16 +419,9 @@ func TestSignupCommand(t *testing.T) {
 	})
 }
 
-func TestSignupCommandHidden(t *testing.T) {
+func TestSignupCommandVisible(t *testing.T) {
 	clients := shared.NewClientFactory(shared.NewClientsMock().MockClientFactory())
-	assert.True(t, NewSignupCommand(clients).Hidden)
-}
-
-// enableSandboxSignupExperiment turns on the experiment that gates the signup command
-func enableSandboxSignupExperiment(ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-	cm.AddDefaultMocks()
-	cf.Config.ExperimentsFlag = []string{string(experiment.SandboxSignup)}
-	cf.Config.LoadExperiments(ctx, cf.IO.PrintDebug)
+	assert.False(t, NewSignupCommand(clients).Hidden)
 }
 
 func TestSplitName(t *testing.T) {
