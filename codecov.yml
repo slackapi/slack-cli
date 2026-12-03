@@ -18,13 +18,17 @@ coverage:
       default:
         # basic
         target: auto
-        threshold: 2%
+        threshold: 0.5%
        # advanced settings
         if_ci_failed: error #success, failure, error, ignore
         informational: false
         only_pulls: false
-    patch: off  # turn on after project code coverage is higher
+    patch:
+      default:
+        target: 80%
+        informational: false
 ignore:
   - "test/**"       # ignore everything in test/ directory
   - "**/*_mock.go"   # ignore all mock files
   - "**/*_test.go"   # ignore all test files
+  - "**/*_fake.go"   # ignore all fake files
