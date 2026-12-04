@@ -279,6 +279,95 @@ func Test_Client_ListAppApprovalRequests_CommonErrors(t *testing.T) {
 	})
 }
 
+func Test_Client_handleAppRequestPendingState(t *testing.T) {
+	tests := map[string]struct {
+		autoRequestAAA        bool
+		cancelPromptResponse  bool
+		cancelPromptErr       error
+		requestPromptResponse bool
+		cancelResponse        string
+		expectedState         types.InstallState
+		expectedCreateCalls   int
+		expectedCancelCalls   int
+		expectedErr           string
+	}{
+		"keeps the pending request when the developer does not cancel it": {
+			cancelPromptResponse: false,
+			expectedState:        types.InstallRequestPending,
+		},
+		"returns the error when the cancel prompt fails": {
+			cancelPromptErr: slackerror.New(slackerror.ErrPrompt),
+			expectedErr:     slackerror.ErrPrompt,
+		},
+		"cancels the request and sends a new one when requests are automatic": {
+			autoRequestAAA:       true,
+			cancelPromptResponse: true,
+			cancelResponse:       `{"ok":true}`,
+			expectedState:        types.InstallRequestPending,
+			expectedCancelCalls:  1,
+			expectedCreateCalls:  1,
+		},
+		"cancels the request without a new one when the developer declines": {
+			cancelPromptResponse:  true,
+			requestPromptResponse: false,
+			cancelResponse:        `{"ok":true}`,
+			expectedState:         types.InstallRequestCancelled,
+			expectedCancelCalls:   1,
+		},
+		"returns the API error when the cancel request fails": {
+			cancelPromptResponse: true,
+			cancelResponse:       `{"ok":false,"error":"invalid_app_id"}`,
+			expectedErr:          "invalid_app_id",
+			expectedCancelCalls:  1,
+		},
+		"returns an error when the cancel response is not JSON": {
+			cancelPromptResponse: true,
+			cancelResponse:       `not json`,
+			expectedErr:          errHTTPResponseInvalid.Code,
+			expectedCancelCalls:  1,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			cancelCalls, createCalls := 0, 0
+			handlerFunc := func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case strings.Contains(r.URL.Path, appApprovalRequestCancelMethod):
+					cancelCalls++
+					_, err := fmt.Fprintln(w, tc.cancelResponse)
+					require.NoError(t, err)
+				case strings.Contains(r.URL.Path, appApprovalRequestCreateMethod):
+					createCalls++
+					_, err := fmt.Fprintln(w, `{"ok":true}`)
+					require.NoError(t, err)
+				}
+			}
+			ts := httptest.NewServer(http.HandlerFunc(handlerFunc))
+			defer ts.Close()
+			iostreamMock := iostreams.NewIOStreamsMock(&config.Config{}, &slackdeps.FsMock{}, &slackdeps.OsMock{})
+			iostreamMock.On("PrintDebug", mock.Anything, mock.Anything, mock.Anything).Return()
+			iostreamMock.On("PrintTrace", mock.Anything, mock.Anything, mock.Anything).Return()
+			iostreamMock.On("ConfirmPrompt", mock.Anything, "Cancel the current request to install this app?", mock.Anything).
+				Return(tc.cancelPromptResponse, tc.cancelPromptErr)
+			iostreamMock.On("ConfirmPrompt", mock.Anything, "Request approval to install this app?", mock.Anything).
+				Return(tc.requestPromptResponse, nil)
+			c := NewClient(&http.Client{}, ts.URL, iostreamMock)
+
+			state, err := c.handleAppRequestPendingState(ctx, iostreamMock, slackerror.ErrAppApprovalRequestPending, "token", "A1234", "T1234", "", nil, "", tc.autoRequestAAA)
+			if tc.expectedErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedErr)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.expectedState, state)
+			}
+			assert.Equal(t, tc.expectedCancelCalls, cancelCalls)
+			assert.Equal(t, tc.expectedCreateCalls, createCalls)
+		})
+	}
+}
+
 func TestClient_UpdateApp_OK(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	c, teardown := NewFakeClient(t, FakeClientParams{
