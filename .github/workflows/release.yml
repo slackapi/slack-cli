@@ -79,15 +79,14 @@ jobs:
 
           ### Testing
 
-          - [ ] Confirm unit tests and E2E tests are passing on the [main](https://github.com/slackapi/slack-cli/commits/main) branch.
-          - [ ] Confirm unit tests and E2E tests are passing on this PR.
-          - [ ] Confirm the [dev-build](https://github.com/slackapi/slack-cli/releases/tag/dev-build) includes all commits since last release.
+          - [ ] Confirm the [E2E tests](https://app.circleci.com/pipelines/github/slackapi/platform-devxp-test?branch=main) are passing on the main branch.
+          - [ ] Review the \`CHANGELOG.md\` entries for the changes since the last release.
           - [ ] Review open issues or PRs on the "[Next Release](https://github.com/slackapi/slack-cli/milestones)" milestone.
           - [ ] Confirm the new version matches the expected next version.
 
           ### Reviewers
 
-          After merging, create a [GitHub Release](https://github.com/${GITHUB_REPOSITORY}/releases/new?tag=v${RELEASE_VERSION}&title=v${RELEASE_VERSION}) to tag the new version.
+          After merging, the Release workflow tags \`v${RELEASE_VERSION}\` and publishes its [GitHub release](https://github.com/${GITHUB_REPOSITORY}/releases/tag/v${RELEASE_VERSION}) with these changes, which starts the production build.
 
           ### Requirements
 
@@ -105,6 +104,19 @@ jobs:
             fi
           done
           gh pr edit "$PR_NUMBER" "${args[@]}"
+
+      - name: Publish the release
+        if: steps.changesets.outputs.has-changesets == 'false'
+        env:
+          GH_TOKEN: ${{ steps.credentials.outputs.token }}
+        run: |
+          version=$(jq -r .version package.json)
+          if gh release view "v${version}" >/dev/null 2>&1; then
+            echo "v${version} is already released"
+            exit 0
+          fi
+          awk '/^## /{if(n++)exit}n' CHANGELOG.md | tail -n +3 > "${RUNNER_TEMP}/release-notes.md"
+          gh release create "v${version}" --target "${GITHUB_SHA}" --title "v${version}" --notes-file "${RUNNER_TEMP}/release-notes.md" --latest
 
   notify:
     name: Notify
