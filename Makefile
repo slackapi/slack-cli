@@ -79,7 +79,6 @@ docs: build-ci
 	rm -rf ./docs/reference/commands ./docs/reference/errors.md
 	./bin/slack docgen ./docs/reference --skip-update
 
-# Update versions and docs for a release candidate
 # Usage: `make rc RELEASE_VERSION=3.7.0-example`
 .PHONY: rc
 rc:
