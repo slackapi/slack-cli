@@ -194,6 +194,7 @@ func Test_LocalServer_StartDelegate(t *testing.T) {
 		expectedArgs  []string
 		expectedEnv   []string
 		expectCommand bool
+		defaultExec   bool
 	}{
 		"runs the start hook with the app tokens in the environment": {
 			startHook:     hooks.HookScript{Name: "start", Command: "npm run start --silent"},
@@ -213,6 +214,11 @@ func Test_LocalServer_StartDelegate(t *testing.T) {
 		"returns an error when the start hook is not found": {
 			startHook:   hooks.HookScript{Name: "start", Command: ""},
 			expectedErr: slackerror.ErrSDKHookNotFound,
+		},
+		"returns an error when the start hook is not found without a shell runner set": {
+			startHook:   hooks.HookScript{Name: "start", Command: ""},
+			expectedErr: slackerror.ErrSDKHookNotFound,
+			defaultExec: true,
 		},
 		"returns an error when the start hook exits with an error": {
 			startHook:     hooks.HookScript{Name: "start", Command: "deno task start"},
@@ -238,6 +244,9 @@ func Test_LocalServer_StartDelegate(t *testing.T) {
 				localHostedContext: LocalHostedContext{BotAccessToken: "xoxb-123"},
 				appFilePath:        tc.appFilePath,
 				shellExec:          shellExec,
+			}
+			if tc.defaultExec {
+				server.shellExec = nil
 			}
 			err := server.StartDelegate(ctx)
 			if tc.expectedErr != "" {
