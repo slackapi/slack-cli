@@ -807,7 +807,7 @@ Steps to triage a pull request:
         API Docs release notes
       - Learn about labels in the [Issue management section](#issue-management)
    2. A semver label
-      - Semver labels are used to determine the next release's version
+      - Semver labels match the bump level of the pull request's changesets, which decide the next release's version
       - Example: `semver:major`, `semver:minor`, or `semver:patch`
       - Learn more about semver in the [Versioning section](#versioning)
 4. **Milestone**:

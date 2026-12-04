@@ -32,7 +32,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-          ref: main
           token: ${{ steps.credentials.outputs.token }}
 
       - name: Set up Go
