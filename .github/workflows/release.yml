@@ -48,14 +48,21 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Decide next version
+        id: version
+        run: |
+          npx changeset status --output="${RUNNER_TEMP}/status.json"
+          echo "next=$(jq -r '.releases[0].newVersion // empty' "${RUNNER_TEMP}/status.json")" >> "$GITHUB_OUTPUT"
+          echo "semver=$(jq -r '.releases[0].type // empty' "${RUNNER_TEMP}/status.json")" >> "$GITHUB_OUTPUT"
+
       - name: Update release PR
         id: changesets
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          commit-message: "chore: release"
+          commit-message: "chore: release slack-cli v${{ steps.version.outputs.next }}"
           github-token: ${{ steps.credentials.outputs.token }}
           pr-draft: create
-          pr-title: "chore: release"
+          pr-title: "chore: release slack-cli v${{ steps.version.outputs.next }}"
           version-script: bash scripts/changeset-version.sh
 
       - name: Request a review on a new release PR
@@ -69,25 +76,14 @@ jobs:
             gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/requested_reviewers" -f "team_reviewers[]=slack-cli-team" --silent
           fi
 
-      - name: Describe, label and title the release PR
+      - name: Describe and label the release PR
         if: steps.changesets.outputs.pr-number != ''
         env:
           GH_TOKEN: ${{ steps.credentials.outputs.token }}
           PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
+          RELEASE_VERSION: ${{ steps.version.outputs.next }}
+          SEMVER: ${{ steps.version.outputs.semver }}
         run: |
-          current=$(git show "${GITHUB_SHA}:package.json" | jq -r .version)
-          head=$(gh pr view "$PR_NUMBER" --json headRefName -q .headRefName)
-          next=$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=${head}" -q .content | base64 -d | jq -r .version)
-          IFS=. read -r cur_major cur_minor _ <<< "$current"
-          IFS=. read -r next_major next_minor _ <<< "$next"
-          if [ "$next_major" != "$cur_major" ]; then
-            bump=major
-          elif [ "$next_minor" != "$cur_minor" ]; then
-            bump=minor
-          else
-            bump=patch
-          fi
-          echo "Version ${current} -> ${next} (${bump})"
           changes=$(gh pr view "$PR_NUMBER" --json body -q .body)
           body=$(cat <<EOF
           ${changes}
@@ -102,7 +98,7 @@ jobs:
 
           ### Reviewers
 
-          After merging, create a [GitHub Release](https://github.com/${GITHUB_REPOSITORY}/releases/new?tag=v${next}&title=v${next}) to tag the new version.
+          After merging, create a [GitHub Release](https://github.com/${GITHUB_REPOSITORY}/releases/new?tag=v${RELEASE_VERSION}&title=v${RELEASE_VERSION}) to tag the new version.
 
           ### Requirements
 
@@ -110,9 +106,9 @@ jobs:
           - [x] I've read and agree to the [Code of Conduct](https://slackhq.github.io/code-of-conduct).
           EOF
           )
-          args=(--title "chore: release slack-cli v${next}" --body "$body" --milestone "Next Release" --add-label release --add-label "semver:${bump}")
+          args=(--body "$body" --milestone "Next Release" --add-label release --add-label "semver:${SEMVER}")
           for label in $(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name | select(startswith("semver:"))'); do
-            if [ "$label" != "semver:${bump}" ]; then
+            if [ "$label" != "semver:${SEMVER}" ]; then
               args+=(--remove-label "$label")
             fi
           done
