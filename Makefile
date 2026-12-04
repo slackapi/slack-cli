@@ -79,14 +79,20 @@ docs: build-ci
 	rm -rf ./docs/reference/commands ./docs/reference/errors.md
 	./bin/slack docgen ./docs/reference --skip-update
 
-# Create a release candidate commit with updated docs
-# Usage: `make rc RELEASE_VERSION=3.7.0-example`
+# Usage: `make rc RELEASE_VERSION=4.15.0`
 .PHONY: rc
 rc:
 	git diff --quiet --cached
 	git diff --quiet
 	@if echo "$(RELEASE_VERSION)" | grep -q '^v'; then \
 		echo "Error: Release version should not begin with a version prefix."; \
+		exit 1; \
+	fi
+	@printf "$(FONT_BOLD)Versioning Changesets$(FONT_RESET)\n"
+	npx changeset version
+	npm install --package-lock-only
+	@if [ "$$(node -p "require('./package.json').version")" != "$(RELEASE_VERSION)" ]; then \
+		echo "Error: Release version does not match the package.json version from changesets."; \
 		exit 1; \
 	fi
 	@printf "$(FONT_BOLD)Building CLI and Updating Docs$(FONT_RESET)\n"
@@ -101,9 +107,3 @@ rc:
 	@printf "$(FONT_BOLD)Removing Backups$(FONT_RESET)\n"
 	rm docs/guides/installing-the-slack-cli-for-mac-and-linux.md.bak
 	rm docs/guides/installing-the-slack-cli-for-windows.md.bak
-	@printf "$(FONT_BOLD)Git Add$(FONT_RESET)\n"
-	git add docs/reference
-	git add docs/guides/installing-the-slack-cli-for-mac-and-linux.md
-	git add docs/guides/installing-the-slack-cli-for-windows.md
-	@printf "$(FONT_BOLD)Git Commit$(FONT_RESET)\n"
-	git commit -m "chore: release slack-cli v$(RELEASE_VERSION)"
