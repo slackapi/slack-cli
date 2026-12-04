@@ -569,6 +569,36 @@ func Test_AppManifest_AppSettings_IncomingWebhooks(t *testing.T) {
 	}
 }
 
+func Test_AppManifest_OAuthConfig_PKCEEnabled(t *testing.T) {
+	truth := true
+	tests := map[string]struct {
+		oauthConfig       *OAuthConfig
+		expectedPKCEValue *bool
+		expectedJSON      string
+	}{
+		"undefined setting has no value": {
+			oauthConfig:       &OAuthConfig{},
+			expectedPKCEValue: nil,
+			expectedJSON:      `{}`,
+		},
+		"defined setting has a value": {
+			oauthConfig:       &OAuthConfig{PKCEEnabled: &truth},
+			expectedPKCEValue: &truth,
+			expectedJSON:      `{"pkce_enabled":true}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			actualJSON, err := json.Marshal(tc.oauthConfig)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedJSON, string(actualJSON))
+			var decoded OAuthConfig
+			require.NoError(t, json.Unmarshal(actualJSON, &decoded))
+			assert.Equal(t, tc.expectedPKCEValue, decoded.PKCEEnabled)
+		})
+	}
+}
+
 func Test_AppManifest_OAuthConfig_Scopes(t *testing.T) {
 	tests := map[string]struct {
 		oauthConfig  *OAuthConfig
