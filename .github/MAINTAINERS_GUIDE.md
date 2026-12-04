@@ -802,6 +802,7 @@ Steps to triage a pull request:
    1. One of the following main labels to describe the type of pull request:
       - Main labels always have a description that starts with `M-T:`
         - Example: `enhancement`, `bug`, `discussion`, `documentation`, `code health`
+        - Note: The main labels are used to organize the automated CHANGELOG
       - The `changelog` label denotes changes to document in the public Slack
         API Docs release notes
       - Learn about labels in the [Issue management section](#issue-management)
