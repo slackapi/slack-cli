@@ -79,7 +79,7 @@ docs: build-ci
 	rm -rf ./docs/reference/commands ./docs/reference/errors.md
 	./bin/slack docgen ./docs/reference --skip-update
 
-# Usage: `make rc RELEASE_VERSION=3.7.0-example`
+# Usage: `make rc RELEASE_VERSION=4.15.0`
 .PHONY: rc
 rc:
 	git diff --quiet --cached
