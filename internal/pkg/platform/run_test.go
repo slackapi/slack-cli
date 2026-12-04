@@ -35,15 +35,14 @@ func Test_Run(t *testing.T) {
 	teamName := "team"
 	userID := "U123"
 	tests := map[string]struct {
-		sessionErr     error
-		startHook      hooks.HookScript
-		installState   types.InstallState
-		installErr     error
-		dotenv         string
-		expectedState  types.InstallState
-		expectedErr    string
-		expectInstall  bool
-		expectedUserID string
+		sessionErr    error
+		startHook     hooks.HookScript
+		installState  types.InstallState
+		installErr    error
+		dotenv        string
+		expectedState types.InstallState
+		expectedErr   string
+		expectInstall bool
 	}{
 		"errors when the auth session is not valid": {
 			sessionErr:  slackerror.New(slackerror.ErrInvalidAuth),
