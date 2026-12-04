@@ -20,7 +20,6 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/api"
-	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -68,18 +67,7 @@ Learn more at {{LinkText "https://api.slack.com/developer-program"}}`,
 			{Command: "sandbox signup", Meaning: "Sign up for the Developer Program"},
 			{Command: "sandbox signup --team T0123456 --postal-code 90210 --country US --newsletter", Meaning: "Sign up, authenticated as your user on the given team with the provided details"},
 		}),
-		Args:   cobra.NoArgs,
-		Hidden: true,
-		PreRunE: func(cmd *cobra.Command, args []string) error {
-			if !clients.Config.WithExperimentOn(experiment.SandboxSignup) {
-				return slackerror.New(slackerror.ErrExperimentRequired).
-					WithRemediation("Enable the %s experiment with %s",
-						style.Highlight(string(experiment.SandboxSignup)),
-						style.CommandText("--experiment sandbox-signup"),
-					)
-			}
-			return nil
-		},
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSignupCommand(cmd, clients)
 		},

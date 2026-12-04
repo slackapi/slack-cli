@@ -52,6 +52,7 @@ func TestCreateCommand(t *testing.T) {
 					Return("T123", "https://test-box.slack.com", nil)
 				cm.API.On("UsersInfo", mock.Anything, mock.Anything, mock.Anything).Return(&types.UserInfo{Profile: types.UserProfile{}}, nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"T123", "https://test-box.slack.com", "Sandbox Created"},
@@ -74,6 +75,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "My Test Box", "", "pass", "", "", 0, "", int64(0), false, false).
 					Return("T789", "https://my-test-box.slack.com", nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -94,6 +96,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "pwfree-box", "pwfree-box", "", "", "", 0, "", int64(0), false, true).
 					Return("T456", "https://pwfree-box.slack.com", nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"T456", "https://pwfree-box.slack.com", "Sandbox Created"},
@@ -117,6 +120,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "tmp-box", "tmp-box", "pass", "", "", 0, "", mock.MatchedBy(func(v int64) bool { return v > 0 }), false, false).
 					Return("T111", "https://tmp-box.slack.com", nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -138,6 +142,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "err-box", "err-box", "pass", "", "", 0, "", int64(0), false, false).
 					Return("", "", errors.New("api_error"))
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{"api_error"},
@@ -158,6 +163,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "tpl-box", "tpl-box", "pass", "", "", 1, "", int64(0), false, false).
 					Return("T333", "https://tpl-box.slack.com", nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"T333", "https://tpl-box.slack.com", "Sandbox Created"},
@@ -181,6 +187,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "partner-box", "partner-box", "pass", "", "", 0, "", int64(0), true, false).
 					Return("T555", "https://partner-box.slack.com", nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"T555", "https://partner-box.slack.com", "Sandbox Created"},
@@ -202,6 +209,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
 				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{"Invalid template"},
@@ -225,6 +233,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "date-box", "date-box", "pass", "", "", 0, "", archiveEpoch, false, false).
 					Return("T222", "https://date-box.slack.com", nil)
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -246,6 +255,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
 				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{"Cannot use both --archive-ttl and --archive-date"},
@@ -267,6 +277,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
 				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
 
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{"Invalid TTL"},
@@ -274,7 +285,7 @@ func TestCreateCommand(t *testing.T) {
 				cm.API.AssertNotCalled(t, "CreateSandbox", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
-		"logs in to the new sandbox when the sandbox-signup experiment is on": {
+		"logs in to the new sandbox": {
 			CmdArgs: []string{
 				"--token", "xoxb-test-token",
 				"--name", "test-box",
@@ -282,8 +293,6 @@ func TestCreateCommand(t *testing.T) {
 				"--password", "mypass",
 			},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				setupCreateMocks(t, ctx, cm, "test-box", "test-box", "mypass", int64(0), false)
-				setupTestSandboxLogin(t)
 				cm.API.On("SandboxLogin", mock.Anything, "xoxb-test-token", "T222").Return(&api.SandboxLoginResult{
 					SandboxTeamID: "E222",
 					SandboxDomain: "test-box",
@@ -292,9 +301,9 @@ func TestCreateCommand(t *testing.T) {
 					RefreshToken:  "xoxe-refresh",
 					ExpiresAt:     1700000000,
 				}, nil)
+				setupCreateMocks(t, ctx, cm, "test-box", "test-box", "mypass", int64(0), false)
 				cm.Auth.On("SetAuth", mock.Anything, mock.Anything).Return(types.SlackAuth{}, "", nil)
 				cm.Auth.On("IsAPIHostSlackProd", mock.Anything).Return(true)
-				enableSandboxSignupExperiment(ctx, cm, cf)
 			},
 			ExpectedStdoutOutputs: []string{"Sandbox Created", "T222", "You're logged in and can start developing with slack run"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -319,15 +328,13 @@ func TestCreateCommand(t *testing.T) {
 				"--password", "mypass",
 			},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				setupCreateMocks(t, ctx, cm, "test-box", "test-box", "mypass", int64(0), false)
-				setupTestSandboxLogin(t)
 				cm.API.On("SandboxLogin", mock.Anything, "xoxb-test-token", "T222").
 					Return(nil, slackerror.New(slackerror.ErrSandboxNotFound)).Once()
 				cm.API.On("SandboxLogin", mock.Anything, "xoxb-test-token", "T222").
 					Return(&api.SandboxLoginResult{SandboxTeamID: "T222", AccessToken: "xoxe.xoxp-sandbox"}, nil).Once()
+				setupCreateMocks(t, ctx, cm, "test-box", "test-box", "mypass", int64(0), false)
 				cm.Auth.On("SetAuth", mock.Anything, mock.Anything).Return(types.SlackAuth{}, "", nil)
 				cm.Auth.On("IsAPIHostSlackProd", mock.Anything).Return(true)
-				enableSandboxSignupExperiment(ctx, cm, cf)
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNumberOfCalls(t, "SandboxLogin", 2)
@@ -336,7 +343,7 @@ func TestCreateCommand(t *testing.T) {
 				}))
 			},
 		},
-		"skips the sandbox login when the sandbox-signup experiment is off": {
+		"warns when the sandbox login is not enabled for the user": {
 			CmdArgs: []string{
 				"--token", "xoxb-test-token",
 				"--name", "test-box",
@@ -348,7 +355,7 @@ func TestCreateCommand(t *testing.T) {
 			},
 			ExpectedStdoutOutputs: []string{"Sandbox Created", "T222"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				cm.API.AssertNotCalled(t, "SandboxLogin", mock.Anything, mock.Anything, mock.Anything)
+				cm.API.AssertNumberOfCalls(t, "SandboxLogin", 1)
 				cm.Auth.AssertNotCalled(t, "SetAuth", mock.Anything, mock.Anything)
 				assert.NotContains(t, cm.GetStdoutOutput(), "You're logged in")
 			},
@@ -376,7 +383,17 @@ func setupCreateMocks(t *testing.T, ctx context.Context, cm *shared.ClientsMock,
 	cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
 	cm.API.On("CreateSandbox", mock.Anything, testToken, name, domain, password, "", "", 0, "", archiveEpoch, partner, false).
 		Return("T222", "https://"+domain+".slack.com", nil)
+	mockSandboxLoginNotEnabled(t, cm)
 	cm.AddDefaultMocks()
+}
+
+// mockSandboxLoginNotEnabled returns a feature_not_enabled error from the sandbox login after create.
+// Mocks for a successful login must be added before this one, since the first matching mock is used.
+func mockSandboxLoginNotEnabled(t *testing.T, cm *shared.ClientsMock) {
+	t.Helper()
+	setupTestSandboxLogin(t)
+	cm.API.On("SandboxLogin", mock.Anything, mock.Anything, mock.Anything).
+		Return(nil, slackerror.New(slackerror.ErrAPIFeatureNotEnabled))
 }
 
 func setupCreateAuthOnly(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -385,6 +402,7 @@ func setupCreateAuthOnly(t *testing.T, ctx context.Context, cm *shared.ClientsMo
 	cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken}, nil)
 	cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
 	cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
+	mockSandboxLoginNotEnabled(t, cm)
 	cm.AddDefaultMocks()
 }
 
@@ -551,6 +569,7 @@ func Test_getTemplateID(t *testing.T) {
 				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "tpl-box", "tpl-box", "pass", "", "", 1, "", int64(0), false, false).
 					Return("T333", "https://tpl-box.slack.com", nil)
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Sandbox Created"},
@@ -573,6 +592,7 @@ func Test_getTemplateID(t *testing.T) {
 				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
 				cm.API.On("CreateSandbox", mock.Anything, testToken, "tpl-box", "tpl-box", "pass", "", "", 1, "", int64(0), false, false).
 					Return("T333", "https://tpl-box.slack.com", nil)
+				mockSandboxLoginNotEnabled(t, cm)
 				cm.AddDefaultMocks()
 			},
 			ExpectedStdoutOutputs: []string{"Sandbox Created"},
