@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -107,6 +108,58 @@ func TestFunctionDistributionCommand(t *testing.T) {
 				// print access
 				clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{{UserName: "user 1", ID: "U01"}}, nil).Once()
+
+				clientsMock.AddDefaultMocks()
+				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+		"prompt to grant distribution to several users": {
+			CmdArgs: []string{"--users", "", "--name", "F1234"},
+			ExpectedOutputs: []string{
+				"Function access granted to the provided users",
+			},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Who would you like to have access to your function?", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose an action", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+				clientsMock.IO.On("InputPrompt", mock.Anything, mock.Anything, mock.Anything).
+					Return("U02,U03", nil)
+				clientsMock.API.On("FunctionDistributionAddUsers", mock.Anything, mock.Anything, mock.Anything, "U02,U03").
+					Return(nil).Once()
+
+				clientsMock.AddDefaultMocks()
+				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+		"prompt to revoke distribution from one user": {
+			CmdArgs: []string{"--users", "", "--name", "F1234"},
+			ExpectedOutputs: []string{
+				"Function access revoked for the provided user\n",
+			},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{{UserName: "user 2", ID: "U02"}}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Who would you like to have access to your function?", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose an action", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 1}, nil)
+				clientsMock.IO.On("InputPrompt", mock.Anything, mock.Anything, mock.Anything).
+					Return("U02", nil)
+				clientsMock.API.On("FunctionDistributionRemoveUsers", mock.Anything, mock.Anything, mock.Anything, "U02").
+					Return(nil).Once()
 
 				clientsMock.AddDefaultMocks()
 				appSelectTeardown = setupMockAppSelection(installedProdApp)
