@@ -126,6 +126,7 @@ type OAuthConfig struct {
 	RedirectURLs           []string        `json:"redirect_urls,omitempty" yaml:"redirect_urls,flow,omitempty"`
 	Scopes                 *ManifestScopes `json:"scopes,omitempty" yaml:"scopes,flow,omitempty"`
 	TokenManagementEnabled *bool           `json:"token_management_enabled,omitempty" yaml:"token_management_enabled,omitempty"`
+	PKCEEnabled            *bool           `json:"pkce_enabled,omitempty" yaml:"pkce_enabled,omitempty"`
 }
 
 type AppSettings struct {
