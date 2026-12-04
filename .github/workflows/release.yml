@@ -14,7 +14,7 @@ concurrency: ${{ github.workflow }}-${{ github.ref }}
 jobs:
   rc:
     name: RC
-    if: github.event_name != 'release'
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -31,7 +31,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          persist-credentials: true
+          persist-credentials: false
           ref: main
           token: ${{ steps.credentials.outputs.token }}
 
@@ -40,88 +40,58 @@ jobs:
         with:
           go-version-file: go.mod
 
-      - name: Decide next version
-        id: version
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Update release PR
+        id: changesets
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          commit-message: "chore: release"
+          github-token: ${{ steps.credentials.outputs.token }}
+          pr-draft: create
+          pr-title: "chore: release"
+          version-script: bash scripts/changeset-version.sh
+
+      - name: Request a review on a new release PR
+        if: steps.changesets.outputs.pr-number != ''
         env:
           GH_TOKEN: ${{ steps.credentials.outputs.token }}
+          PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
         run: |
-          # Get the latest release tag
-          LATEST_TAG=$(git describe --tags --match 'v*.*.*' --abbrev=0)
-
-          # Get PR numbers since latest tag
-          PR_NUMBERS=$(git log "${LATEST_TAG}..HEAD" --oneline | grep -oP '#\K[0-9]+' || true)
-
-          if [ -z "$PR_NUMBERS" ]; then
-            echo "No new PRs since $LATEST_TAG"
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            exit 0
+          labels=$(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name')
+          if ! grep -qx release <<< "$labels"; then
+            gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/requested_reviewers" -f "team_reviewers[]=slack-cli-team" --silent
           fi
 
-          # Search for highest semver label
-          SEMVER="patch"
-          for PR in $PR_NUMBERS; do
-            LABELS=$(gh pr view "$PR" --json labels --jq '.labels[].name' 2>/dev/null || true)
-            if echo "$LABELS" | grep -q "semver:major"; then
-              SEMVER="major"
-              break
-            elif echo "$LABELS" | grep -q "semver:minor"; then
-              SEMVER="minor"
-            fi
-          done
-
-          # Parse current version
-          VERSION="${LATEST_TAG#v}"
-          MAJOR=$(echo "$VERSION" | cut -d. -f1)
-          MINOR=$(echo "$VERSION" | cut -d. -f2)
-          PATCH=$(echo "$VERSION" | cut -d. -f3)
-
-          # Compute next version
-          case "$SEMVER" in
-            major)
-              NEXT_VERSION="$((MAJOR + 1)).0.0"
-              ;;
-            minor)
-              NEXT_VERSION="${MAJOR}.$((MINOR + 1)).0"
-              ;;
-            patch)
-              NEXT_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
-              ;;
-          esac
-
-          # Skip if docs already reference this version
-          if grep -q "Using slack v${NEXT_VERSION}" docs/guides/installing-the-slack-cli-for-mac-and-linux.md; then
-            echo "Docs already at v$NEXT_VERSION, nothing to release"
-            echo "has_changes=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          echo "has_changes=true" >> "$GITHUB_OUTPUT"
-          echo "next=$NEXT_VERSION" >> "$GITHUB_OUTPUT"
-          echo "semver=$SEMVER" >> "$GITHUB_OUTPUT"
-          echo "Bumping $LATEST_TAG to v$NEXT_VERSION"
-
-      - name: Generate release commit
-        if: steps.version.outputs.has_changes == 'true'
-        env:
-          RELEASE_VERSION: ${{ steps.version.outputs.next }}
-        run: |
-          git config user.name "slack-cli-releaser[bot]"
-          git config user.email "122933866+slack-cli-releaser[bot]@users.noreply.github.com"
-          make rc RELEASE_VERSION="$RELEASE_VERSION"
-          git push origin "HEAD:refs/heads/rc" --force
-
-      - name: Create or update release PR
-        if: steps.version.outputs.has_changes == 'true'
+      - name: Describe, label and title the release PR
+        if: steps.changesets.outputs.pr-number != ''
         env:
           GH_TOKEN: ${{ steps.credentials.outputs.token }}
-          RELEASE_VERSION: ${{ steps.version.outputs.next }}
-          SEMVER: ${{ steps.version.outputs.semver }}
+          PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
         run: |
-          PR_TITLE="chore: release slack-cli v${RELEASE_VERSION}"
-          PR_BODY=$(cat <<EOF
-          ### Summary
-
-          Release v${RELEASE_VERSION}.
+          current=$(git show "${GITHUB_SHA}:package.json" | jq -r .version)
+          head=$(gh pr view "$PR_NUMBER" --json headRefName -q .headRefName)
+          next=$(gh api "repos/${GITHUB_REPOSITORY}/contents/package.json?ref=${head}" -q .content | base64 -d | jq -r .version)
+          IFS=. read -r cur_major cur_minor _ <<< "$current"
+          IFS=. read -r next_major next_minor _ <<< "$next"
+          if [ "$next_major" != "$cur_major" ]; then
+            bump=major
+          elif [ "$next_minor" != "$cur_minor" ]; then
+            bump=minor
+          else
+            bump=patch
+          fi
+          echo "Version ${current} -> ${next} (${bump})"
+          changes=$(gh pr view "$PR_NUMBER" --json body -q .body)
+          body=$(cat <<EOF
+          ${changes}
 
           ### Testing
 
@@ -133,7 +103,7 @@ jobs:
 
           ### Reviewers
 
-          After merging, create a [GitHub Release](https://github.com/${{ github.repository }}/releases/new?tag=v${RELEASE_VERSION}&title=v${RELEASE_VERSION}) to tag the new version.
+          After merging, create a [GitHub Release](https://github.com/${GITHUB_REPOSITORY}/releases/new?tag=v${next}&title=v${next}) to tag the new version.
 
           ### Requirements
 
@@ -141,18 +111,13 @@ jobs:
           - [x] I've read and agree to the [Code of Conduct](https://slackhq.github.io/code-of-conduct).
           EOF
           )
-
-          # Check if a PR from rc already exists
-          EXISTING_PR=$(gh pr list --head rc --base main --json number --jq '.[0].number' 2>/dev/null || true)
-
-          if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --remove-label "semver:patch" --remove-label "semver:minor" --remove-label "semver:major" 2>/dev/null || true
-            gh pr edit "$EXISTING_PR" --title "$PR_TITLE" --body "$PR_BODY" --milestone "Next Release" --add-label "release" --add-label "semver:${SEMVER}"
-            echo "Updated PR #$EXISTING_PR"
-          else
-            gh pr create --draft --head rc --base main --title "$PR_TITLE" --body "$PR_BODY" --milestone "Next Release" --label "release" --label "semver:${SEMVER}" --reviewer "slackapi/slack-cli-team"
-            echo "Created new release PR"
-          fi
+          args=(--title "chore: release slack-cli v${next}" --body "$body" --milestone "Next Release" --add-label release --add-label "semver:${bump}")
+          for label in $(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name | select(startswith("semver:"))'); do
+            if [ "$label" != "semver:${bump}" ]; then
+              args+=(--remove-label "$label")
+            fi
+          done
+          gh pr edit "$PR_NUMBER" "${args[@]}"
 
   notify:
     name: Notify

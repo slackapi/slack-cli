@@ -35,3 +35,13 @@ updates:
     labels:
       - "build"
       - "semver:patch"
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "daily"
+    cooldown:
+      default-days: 7
+    versioning-strategy: increase
+    labels:
+      - "build"
+      - "semver:patch"

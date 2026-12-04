@@ -186,6 +186,8 @@ LDFLAGS=-X 'github.com/slackapi/slack-cli/internal/version.Version=`git describe
 - `semver:minor` - New features (once experiments are removed)
 - `semver:major` - Breaking changes
 
+User-facing changes include a changeset in `.changeset/` with the bump level from these rules. See the [maintainers guide](.github/MAINTAINERS_GUIDE.md#updating-changesets) for the format. Merging changesets to `main` opens or updates the release PR.
+
 ## Deprecation Process
 
 When deprecating features, commands, or flags:
