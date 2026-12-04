@@ -60,9 +60,11 @@ jobs:
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           commit-message: "chore: release slack-cli v${{ steps.version.outputs.next }}"
+          create-github-releases: true
           github-token: ${{ steps.credentials.outputs.token }}
           pr-draft: create
           pr-title: "chore: release slack-cli v${{ steps.version.outputs.next }}"
+          publish-script: npx changeset publish
           version-script: make rc RELEASE_VERSION=${{ steps.version.outputs.next }}
 
       - name: Describe and label the release PR
@@ -104,19 +106,6 @@ jobs:
             fi
           done
           gh pr edit "$PR_NUMBER" "${args[@]}"
-
-      - name: Publish the release
-        if: steps.changesets.outputs.has-changesets == 'false'
-        env:
-          GH_TOKEN: ${{ steps.credentials.outputs.token }}
-        run: |
-          version=$(jq -r .version package.json)
-          if gh release view "v${version}" >/dev/null 2>&1; then
-            echo "v${version} is already released"
-            exit 0
-          fi
-          awk '/^## /{if(n++)exit}n' CHANGELOG.md | tail -n +3 > "${RUNNER_TEMP}/release-notes.md"
-          gh release create "v${version}" --target "${GITHUB_SHA}" --title "v${version}" --notes-file "${RUNNER_TEMP}/release-notes.md" --latest
 
   notify:
     name: Notify
