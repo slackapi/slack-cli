@@ -15,16 +15,118 @@
 package platform
 
 import (
+	"context"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
+
+func Test_Run(t *testing.T) {
+	teamID := "T123"
+	teamName := "team"
+	userID := "U123"
+	tests := map[string]struct {
+		sessionErr     error
+		startHook      hooks.HookScript
+		installState   types.InstallState
+		installErr     error
+		dotenv         string
+		expectedState  types.InstallState
+		expectedErr    string
+		expectInstall  bool
+		expectedUserID string
+	}{
+		"errors when the auth session is not valid": {
+			sessionErr:  slackerror.New(slackerror.ErrInvalidAuth),
+			expectedErr: slackerror.ErrLocalAppRun,
+		},
+		"errors when the project has no start hook": {
+			expectedErr: slackerror.ErrSDKHookNotFound,
+		},
+		"errors when the local app install fails": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installErr:    slackerror.New(slackerror.ErrAppInstall),
+			expectedErr:   slackerror.ErrLocalAppRun,
+			expectInstall: true,
+		},
+		"returns without starting the app when the install request is pending": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallRequestPending,
+			expectedState: types.InstallSuccess,
+			expectInstall: true,
+		},
+		"returns without starting the app when the install request is cancelled": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallRequestCancelled,
+			expectedState: types.InstallSuccess,
+			expectInstall: true,
+		},
+		"returns without starting the app when the install request is not sent": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallRequestNotSent,
+			expectedState: types.InstallSuccess,
+			expectInstall: true,
+		},
+		"errors when the local .env file cannot be parsed": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallSuccess,
+			dotenv:        `KEY="unclosed`,
+			expectedErr:   slackerror.ErrLocalAppRun,
+			expectInstall: true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-123").Return(api.AuthSession{
+				TeamID:   &teamID,
+				TeamName: &teamName,
+				UserID:   &userID,
+			}, tc.sessionErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.SDKConfig = hooks.NewSDKConfigMock()
+			})
+			clients.SDKConfig.Hooks.Start = tc.startHook
+			if tc.dotenv != "" {
+				require.NoError(t, afero.WriteFile(clients.Fs, ".env", []byte(tc.dotenv), 0o600))
+			}
+			installed := false
+			originalInstallLocalAppFunc := installLocalAppFunc
+			installLocalAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ string, _ types.SlackAuth, app types.App) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+				installed = true
+				return app, api.DeveloperAppInstallResult{}, tc.installState, tc.installErr
+			}
+			t.Cleanup(func() { installLocalAppFunc = originalInstallLocalAppFunc })
+
+			state, err := Run(ctx, clients, RunArgs{
+				App:  types.App{AppID: "A123"},
+				Auth: types.SlackAuth{Token: "xoxp-123"},
+			})
+
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.expectedState, state)
+			assert.Equal(t, tc.expectInstall, installed)
+			if tc.sessionErr == nil {
+				assert.Equal(t, teamID, clients.Config.TeamFlag)
+			}
+		})
+	}
+}
 
 func Test_deleteAppOnTerminate(t *testing.T) {
 	tests := map[string]struct {
