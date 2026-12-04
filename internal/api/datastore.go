@@ -60,9 +60,9 @@ func (c *Client) AppsDatastorePut(ctx context.Context, token string, request typ
 	defer span.End()
 
 	args := struct {
-		Datastore string                 `json:"datastore,omitempty"`
-		AppID     string                 `json:"app_id,omitempty"`
-		Item      map[string]interface{} `json:"item,omitempty"`
+		Datastore string         `json:"datastore,omitempty"`
+		AppID     string         `json:"app_id,omitempty"`
+		Item      map[string]any `json:"item,omitempty"`
 	}{
 		request.Datastore,
 		request.App,
@@ -102,9 +102,9 @@ func (c *Client) AppsDatastoreBulkPut(ctx context.Context, token string, request
 	defer span.End()
 
 	args := struct {
-		Datastore string                   `json:"datastore,omitempty"`
-		AppID     string                   `json:"app_id,omitempty"`
-		Items     []map[string]interface{} `json:"items,omitempty"`
+		Datastore string           `json:"datastore,omitempty"`
+		AppID     string           `json:"app_id,omitempty"`
+		Items     []map[string]any `json:"items,omitempty"`
 	}{
 		request.Datastore,
 		request.App,
@@ -148,9 +148,9 @@ func (c *Client) AppsDatastoreUpdate(ctx context.Context, token string, request 
 	defer span.End()
 
 	args := struct {
-		Datastore string                 `json:"datastore,omitempty"`
-		AppID     string                 `json:"app_id,omitempty"`
-		Item      map[string]interface{} `json:"item,omitempty"`
+		Datastore string         `json:"datastore,omitempty"`
+		AppID     string         `json:"app_id,omitempty"`
+		Item      map[string]any `json:"item,omitempty"`
 	}{
 		request.Datastore,
 		request.App,
