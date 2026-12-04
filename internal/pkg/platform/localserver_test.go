@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -164,6 +165,96 @@ func Test_LocalServer_Start(t *testing.T) {
 			}
 
 			tc.Test(t, ctx, clientsMock, &server, conn)
+		})
+	}
+}
+
+// fakeShellExec records the start hook command and returns the mock command
+type fakeShellExec struct {
+	cmd  *hooks.MockCommand
+	env  []string
+	name string
+	args []string
+}
+
+func (e *fakeShellExec) Command(env []string, stdout io.Writer, stderr io.Writer, stdin io.Reader, name string, arg ...string) hooks.ShellCommand {
+	e.env = env
+	e.name = name
+	e.args = arg
+	return e.cmd
+}
+
+func Test_LocalServer_StartDelegate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		startHook     hooks.HookScript
+		appFilePath   string
+		cmdErr        error
+		expectedErr   string
+		expectedName  string
+		expectedArgs  []string
+		expectedEnv   []string
+		expectCommand bool
+	}{
+		"runs the start hook with the app tokens in the environment": {
+			startHook:     hooks.HookScript{Name: "start", Command: "npm run start --silent"},
+			expectedName:  "npm",
+			expectedArgs:  []string{"run", "start", "--silent"},
+			expectedEnv:   []string{"SLACK_CLI_XAPP=xapp-123", "SLACK_CLI_XOXB=xoxb-123"},
+			expectCommand: true,
+		},
+		"sets the app path in the environment when one is configured": {
+			startHook:     hooks.HookScript{Name: "start", Command: "python3 app.py"},
+			appFilePath:   "src/app.py",
+			expectedName:  "python3",
+			expectedArgs:  []string{"app.py"},
+			expectedEnv:   []string{"SLACK_APP_PATH=src/app.py", "SLACK_CLI_CUSTOM_FILE_PATH=src/app.py"},
+			expectCommand: true,
+		},
+		"returns an error when the start hook is not found": {
+			startHook:   hooks.HookScript{Name: "start", Command: ""},
+			expectedErr: slackerror.ErrSDKHookNotFound,
+		},
+		"returns an error when the start hook exits with an error": {
+			startHook:     hooks.HookScript{Name: "start", Command: "deno task start"},
+			cmdErr:        fmt.Errorf("start failed"),
+			expectedErr:   slackerror.ErrSDKHookInvocationFailed,
+			expectedName:  "deno",
+			expectedArgs:  []string{"task", "start"},
+			expectCommand: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.SDKConfig = hooks.NewSDKConfigMock()
+			})
+			clients.SDKConfig.Hooks.Start = tc.startHook
+			shellExec := &fakeShellExec{cmd: &hooks.MockCommand{Err: tc.cmdErr}}
+			server := LocalServer{
+				clients:            clients,
+				token:              "xapp-123",
+				localHostedContext: LocalHostedContext{BotAccessToken: "xoxb-123"},
+				appFilePath:        tc.appFilePath,
+				shellExec:          shellExec,
+			}
+			err := server.StartDelegate(ctx)
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tc.expectCommand {
+				assert.Equal(t, tc.expectedName, shellExec.name)
+				assert.Equal(t, tc.expectedArgs, shellExec.args)
+				for _, env := range tc.expectedEnv {
+					assert.Contains(t, shellExec.env, env)
+				}
+				assert.Equal(t, shellExec.cmd, server.delegateCmd)
+			} else {
+				assert.Empty(t, shellExec.name)
+			}
 		})
 	}
 }
