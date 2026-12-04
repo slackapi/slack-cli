@@ -65,17 +65,6 @@ jobs:
           pr-title: "chore: release slack-cli v${{ steps.version.outputs.next }}"
           version-script: make rc RELEASE_VERSION=${{ steps.version.outputs.next }}
 
-      - name: Request a review on a new release PR
-        if: steps.changesets.outputs.pr-number != ''
-        env:
-          GH_TOKEN: ${{ steps.credentials.outputs.token }}
-          PR_NUMBER: ${{ steps.changesets.outputs.pr-number }}
-        run: |
-          labels=$(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name')
-          if ! grep -qx release <<< "$labels"; then
-            gh api --method POST "repos/${GITHUB_REPOSITORY}/pulls/${PR_NUMBER}/requested_reviewers" -f "team_reviewers[]=slack-cli-team" --silent
-          fi
-
       - name: Describe and label the release PR
         if: steps.changesets.outputs.pr-number != ''
         env:
