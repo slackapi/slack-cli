@@ -46,7 +46,7 @@ jobs:
           package-manager-cache: false
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
 
       - name: Decide next version
         id: version
@@ -84,7 +84,7 @@ jobs:
           RELEASE_VERSION: ${{ steps.version.outputs.next }}
           SEMVER: ${{ steps.version.outputs.semver }}
         run: |
-          changes=$(gh pr view "$PR_NUMBER" --json body -q .body)
+          changes=$(gh pr view "$PR_NUMBER" --json body -q .body | sed -e '/^This PR was opened by the \[Changesets release\]/d' -e '/./,$!d')
           body=$(cat <<EOF
           ${changes}
 
@@ -106,7 +106,10 @@ jobs:
           - [x] I've read and agree to the [Code of Conduct](https://slackhq.github.io/code-of-conduct).
           EOF
           )
-          args=(--body "$body" --milestone "Next Release" --add-label release --add-label "semver:${SEMVER}")
+          args=(--body "$body" --milestone "Next Release" --add-label release)
+          case "$SEMVER" in
+            major|minor|patch) args+=(--add-label "semver:${SEMVER}") ;;
+          esac
           for label in $(gh pr view "$PR_NUMBER" --json labels -q '.labels[].name | select(startswith("semver:"))'); do
             if [ "$label" != "semver:${SEMVER}" ]; then
               args+=(--remove-label "$label")

@@ -52,7 +52,7 @@ For your contribution to be accepted:
 - [x] The changes must be approved by code review.
 - [x] Commits should be atomic and messages must be descriptive. Related issues
       should be mentioned by Issue number.
-- [x] User-facing changes include a changeset (run `npx changeset add`). See [Updating changesets](./MAINTAINERS_GUIDE.md#updating-changesets) for the format.
+- [x] User-facing changes include a changeset (run `npx @changesets/cli add`). See [Updating changesets](./MAINTAINERS_GUIDE.md#updating-changesets) for the format.
 
 If the contribution doesn't meet the above criteria, you may fail our automated
 checks or a maintainer will discuss it with you. You can continue to improve a
