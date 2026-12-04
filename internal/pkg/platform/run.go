@@ -32,6 +32,9 @@ import (
 	"github.com/slackapi/slack-cli/internal/tracer"
 )
 
+// installLocalAppFunc installs the local app for Run, and tests can replace it
+var installLocalAppFunc = apps.InstallLocalApp
+
 // RunArgs are the arguments passed into the Run function
 type RunArgs struct {
 	Activity            bool
@@ -79,7 +82,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	}
 
 	// Update local install
-	installedApp, localInstallResult, installState, err := apps.InstallLocalApp(ctx, clients, runArgs.OrgGrantWorkspaceID, runArgs.Auth, runArgs.App)
+	installedApp, localInstallResult, installState, err := installLocalAppFunc(ctx, clients, runArgs.OrgGrantWorkspaceID, runArgs.Auth, runArgs.App)
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrLocalAppRun)
 	}
