@@ -481,6 +481,33 @@ for download with the installation scripts. Check out
 
 Internal runbooks detail the process for official releases of stable versions.
 
+### Updating changesets
+
+This project uses [Changesets](https://github.com/changesets/changesets) to track changes and automate the release pull request.
+
+Each changeset describes a change to the CLI and its [semver][semver] impact, and a new changeset should be added when updating the CLI with some change that affects developers:
+
+```zsh
+npm ci
+npx changeset add
+```
+
+Alternatively, hand-write a file named `.changeset/<anything>.md`, with this format:
+
+```md
+---
+"slack-cli": minor
+---
+
+The `slack example` command now does something new
+```
+
+The frontmatter key is always `"slack-cli"`; the value is the [semver][semver] bump level, like `patch`, `minor`, or `major`, following the [versioning](#versioning) rules. The body becomes the changelog entry, so write it for a reader of the release notes.
+
+Updates to documentation, tests, or CI might not require new entries.
+
+When a PR containing changesets is merged to `main`, a draft release PR is opened or updated using [changesets/action](https://github.com/changesets/action) which consumes the pending changesets, bumps the version in `package.json`, updates the `CHANGELOG.md`, and regenerates the docs with `make rc` in preparation to release.
+
 ### Updating
 
 The code this project relies upon have occasional updates that can be pulled in
@@ -780,7 +807,7 @@ Steps to triage a pull request:
         API Docs release notes
       - Learn about labels in the [Issue management section](#issue-management)
    2. A semver label
-      - Semver labels are used to determine the next release's version
+      - Semver labels match the bump level of the pull request's changesets, which decide the next release's version
       - Example: `semver:major`, `semver:minor`, or `semver:patch`
       - Learn more about semver in the [Versioning section](#versioning)
 4. **Milestone**:
