@@ -63,7 +63,7 @@ jobs:
           github-token: ${{ steps.credentials.outputs.token }}
           pr-draft: create
           pr-title: "chore: release slack-cli v${{ steps.version.outputs.next }}"
-          version-script: bash scripts/changeset-version.sh
+          version-script: make rc RELEASE_VERSION=${{ steps.version.outputs.next }}
 
       - name: Request a review on a new release PR
         if: steps.changesets.outputs.pr-number != ''

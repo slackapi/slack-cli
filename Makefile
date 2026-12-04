@@ -79,7 +79,7 @@ docs: build-ci
 	rm -rf ./docs/reference/commands ./docs/reference/errors.md
 	./bin/slack docgen ./docs/reference --skip-update
 
-# Update docs for a release candidate
+# Update versions and docs for a release candidate
 # Usage: `make rc RELEASE_VERSION=3.7.0-example`
 .PHONY: rc
 rc:
@@ -87,6 +87,9 @@ rc:
 		echo "Error: Release version should not begin with a version prefix."; \
 		exit 1; \
 	fi
+	@printf "$(FONT_BOLD)Versioning Changesets$(FONT_RESET)\n"
+	npx changeset version
+	npm install --package-lock-only
 	@printf "$(FONT_BOLD)Building CLI and Updating Docs$(FONT_RESET)\n"
 	$(MAKE) docs LDFLAGS="-X 'github.com/slackapi/slack-cli/internal/version.Version=v$(RELEASE_VERSION)'"
 	sed -i.bak -E "s#slack_cli_[0-9]+\.[0-9]+\.[0-9]+_macOS_arm64\.tar\.gz#slack_cli_$(RELEASE_VERSION)_macOS_arm64.tar.gz#" docs/guides/installing-the-slack-cli-for-mac-and-linux.md
