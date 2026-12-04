@@ -4,7 +4,15 @@ Share feedback about your experience or project
 
 ## Description
 
-Help us make the Slack Platform better with your feedback
+Help us make the Slack Platform better with your feedback.
+
+Send a message to the Slack Platform team from the command line with the
+--message flag. Sending a message requires a login and can include a --type
+and extra details with --field flags. Messages are read by the Slack team but
+don't receive replies.
+
+Without a message, choose a feedback option to open in the browser for help,
+questions, or to report issues on GitHub.
 
 ```
 slack feedback [flags]
@@ -13,12 +21,10 @@ slack feedback [flags]
 ## Flags
 
 ```
-  -h, --help          help for feedback
-      --name string   name of the feedback:
-                         slack-cli
-                         slack-platform
-                      
-      --no-prompt     run command without prompts
+      --field stringArray   add a "key=value" detail to the message (up to 20)
+  -h, --help                help for feedback
+      --message string      send a feedback message of up to 10000 characters
+      --type string         type of the message: issue, idea, praise, comment (default "comment")
 ```
 
 ## Global flags
@@ -40,9 +46,14 @@ slack feedback [flags]
 ## Examples
 
 ```
-# Choose to give feedback on part of the Slack Platform
+# Send a feedback message
+$ slack feedback --message "Deploys are fast!" --type praise
+
+# Send a feedback message with extra details
+$ slack feedback --message "Run is slow" --type issue --field command=run
+
+# Choose a feedback option to open in the browser
 $ slack feedback
-$ slack feedback --name slack-cli  # Give feedback on the Slack CLI
 ```
 
 ## See also

@@ -18,12 +18,19 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
@@ -32,6 +39,38 @@ import (
 
 var surveyNameFlag string
 var noPromptFlag bool
+var messageFlag string
+var fieldFlags []string
+var typeFlag string
+
+// Feedback types describe the intent of a feedback message to help sort incoming messages
+const (
+	FeedbackTypeComment = "comment"
+	FeedbackTypeIdea    = "idea"
+	FeedbackTypeIssue   = "issue"
+	FeedbackTypePraise  = "praise"
+)
+
+// feedbackTypes are the supported feedback types in the order shown in help text
+var feedbackTypes = []string{
+	FeedbackTypeIssue,
+	FeedbackTypeIdea,
+	FeedbackTypePraise,
+	FeedbackTypeComment,
+}
+
+// feedbackTypeFieldName is a field name that's rejected to avoid confusion with the --type flag
+const feedbackTypeFieldName = "type"
+
+// Limits on the feedback sent with the developer.feedback API method
+const (
+	feedbackFieldsMax          = 20
+	feedbackFieldValueLenMax   = 2000
+	feedbackMessageLenMax      = 10000
+	feedbackFieldNamePatternRe = `^[a-z0-9_]{1,64}$`
+)
+
+var feedbackFieldNamePattern = regexp.MustCompile(feedbackFieldNamePatternRe)
 
 type SlackSurvey struct {
 	// Name is the survey identifier
@@ -100,7 +139,7 @@ var SurveyStore = map[string]SlackSurvey{
 				Emoji: "love_letter",
 				Text:  "We would love to know how things are going",
 				Secondary: []string{
-					"Share your experience with " + style.Commandf(fmt.Sprintf("feedback --name %s", SlackCLIFeedback), false),
+					"Share your experience with " + style.Commandf("feedback", false),
 				},
 			}))
 			return false, nil
@@ -201,10 +240,21 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 		Use:     "feedback",
 		Aliases: []string{},
 		Short:   "Share feedback about your experience or project",
-		Long:    "Help us make the Slack Platform better with your feedback",
+		Long: strings.Join([]string{
+			"Help us make the Slack Platform better with your feedback.",
+			"",
+			"Send a message to the Slack Platform team from the command line with the",
+			"--message flag. Sending a message requires a login and can include a --type",
+			"and extra details with --field flags. Messages are read by the Slack team but",
+			"don't receive replies.",
+			"",
+			"Without a message, choose a feedback option to open in the browser for help,",
+			"questions, or to report issues on GitHub.",
+		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
-			{Command: "feedback", Meaning: "Choose to give feedback on part of the Slack Platform"},
-			{Command: fmt.Sprintf("feedback --name %s", SlackCLIFeedback), Meaning: "Give feedback on the Slack CLI"},
+			{Command: `feedback --message "Deploys are fast!" --type praise`, Meaning: "Send a feedback message"},
+			{Command: `feedback --message "Run is slow" --type issue --field command=run`, Meaning: "Send a feedback message with extra details"},
+			{Command: "feedback", Meaning: "Choose a feedback option to open in the browser"},
 		}),
 		PreRun: func(cmd *cobra.Command, args []string) {
 			clients.Config.SetFlags(cmd)
@@ -227,14 +277,36 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 		Secondary: surveyNames,
 	})
 	cmd.Flags().StringVar(&surveyNameFlag, "name", "", nameFlagDescription)
+	_ = cmd.Flags().MarkHidden("name")
 
 	cmd.Flags().BoolVar(&noPromptFlag, "no-prompt", false, "run command without prompts")
+	_ = cmd.Flags().MarkHidden("no-prompt")
+
+	cmd.Flags().StringVar(&messageFlag, "message", "", fmt.Sprintf("send a feedback message of up to %d characters", feedbackMessageLenMax))
+	cmd.Flags().StringArrayVar(&fieldFlags, "field", []string{}, fmt.Sprintf("add a \"key=value\" detail to the message (up to %d)", feedbackFieldsMax))
+	cmd.Flags().StringVar(&typeFlag, "type", FeedbackTypeComment, fmt.Sprintf("type of the message: %s", strings.Join(feedbackTypes, ", ")))
 
 	return cmd
 }
 
-// runFeedbackCommand will open the user's browser to the feedback survey webpage.
+// runFeedbackCommand will send a feedback message or open the user's browser to the feedback survey webpage.
 func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command) error {
+	printDeprecatedFlagWarnings(cmd)
+
+	if cmd.Flags().Changed("message") {
+		if cmd.Flags().Changed("name") {
+			return slackerror.New(slackerror.ErrMismatchedFlags).
+				WithMessage("The --message and --name flags cannot be used together").
+				WithRemediation("Send a message with %s", style.Highlight(`--message "<text>"`))
+		}
+		return sendFeedbackMessage(ctx, clients, messageFlag, typeFlag, fieldFlags)
+	}
+	if len(fieldFlags) > 0 || cmd.Flags().Changed("type") {
+		return slackerror.New(slackerror.ErrMissingFlag).
+			WithMessage("The --field and --type flags require a --message flag").
+			WithRemediation("Include the feedback message with %s", style.Highlight(`--message "<text>"`))
+	}
+
 	if len(SurveyStore) == 0 {
 		clients.IO.PrintInfo(ctx, false, "No feedback options currently available; please try again later")
 		return nil
@@ -247,10 +319,6 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 			WithMessage("Invalid feedback name provided: %s", surveyNameFlag)
 	}
 
-	if surveyNameFlag == "" && noPromptFlag {
-		return slackerror.New(slackerror.ErrFeedbackNameRequired)
-	}
-
 	clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
 		Emoji: "love_letter",
 		Text:  leadMessage,
@@ -260,9 +328,21 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 
 	surveyName := surveyNameFlag
 	if surveyName == "" {
-		if len(surveyNames) == 1 {
+		switch {
+		case len(surveyNames) == 1:
 			surveyName = surveyNames[0]
-		} else {
+		case skipPrompts(clients):
+			// Show every feedback option since none can be chosen without a prompt
+			for i, name := range surveyNames {
+				if i > 0 {
+					clients.IO.PrintInfo(ctx, false, "")
+				}
+				if err := executeSurvey(ctx, clients, SurveyStore[name]); err != nil {
+					return err
+				}
+			}
+			return nil
+		default:
 			surveyName, err = chooseSurveyPrompt(ctx, clients, surveyNames, surveyPromptOptions)
 			if err != nil {
 				return err
@@ -276,6 +356,37 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 	}
 
 	return nil
+}
+
+// skipPrompts returns true if the feedback command should run without prompts
+func skipPrompts(clients *shared.ClientFactory) bool {
+	return clients.Config.ForceFlag || noPromptFlag
+}
+
+// printDeprecatedFlagWarnings prints a warning for each deprecated flag that is used
+//
+// DEPRECATED(semver:major): Remove the --name and --no-prompt flags
+func printDeprecatedFlagWarnings(cmd *cobra.Command) {
+	if cmd.Flags().Changed("name") {
+		cmd.PrintErrf("%s", style.Sectionf(style.TextSection{
+			Emoji: "construction",
+			Text:  "Deprecation of --name",
+			Secondary: []string{
+				"The --name flag is deprecated and will be removed in a future release",
+				fmt.Sprintf("Send a message with %s or choose a feedback option with %s", style.Commandf(`feedback --message "<text>"`, false), style.Commandf("feedback", false)),
+			},
+		}))
+	}
+	if cmd.Flags().Changed("no-prompt") {
+		cmd.PrintErrf("%s", style.Sectionf(style.TextSection{
+			Emoji: "construction",
+			Text:  "Deprecation of --no-prompt",
+			Secondary: []string{
+				"The --no-prompt flag is deprecated and will be removed in a future release",
+				fmt.Sprintf("Run without prompts using %s", style.Highlight("--force")),
+			},
+		}))
+	}
 }
 
 // initSurveyOpts prepares prompt options based on the survey store
@@ -334,7 +445,7 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 
 	var err error
 	var ok bool
-	if !noPromptFlag {
+	if !skipPrompts(clients) {
 		ok, err = clients.IO.ConfirmPrompt(ctx, "Open in browser?", iostreams.ConfirmPromptConfig{
 			Default: true,
 		})
@@ -360,6 +471,123 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 
 	// Record completion
 	return s.SetCompletedAtTimestamp(ctx, clients, s.Name)
+}
+
+// sendFeedbackMessage sends the feedback message and fields with the developer.feedback API method
+func sendFeedbackMessage(ctx context.Context, clients *shared.ClientFactory, message string, feedbackType string, fieldArgs []string) error {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return slackerror.New(slackerror.ErrMissingFlag).
+			WithMessage("The feedback message cannot be empty").
+			WithRemediation("Include the feedback message with %s", style.Highlight(`--message "<text>"`))
+	}
+	if utf8.RuneCountInString(message) > feedbackMessageLenMax {
+		return slackerror.New(slackerror.ErrInvalidFlag).
+			WithMessage("The feedback message must be %d characters or fewer", feedbackMessageLenMax)
+	}
+	feedbackType = strings.ToLower(strings.TrimSpace(feedbackType))
+	if !slices.Contains(feedbackTypes, feedbackType) {
+		return slackerror.New(slackerror.ErrInvalidFlag).
+			WithMessage("The feedback type is invalid: %s", feedbackType).
+			WithRemediation("Choose a --type of %s", strings.Join(feedbackTypes, ", "))
+	}
+	fields, err := parseFeedbackFields(fieldArgs)
+	if err != nil {
+		return err
+	}
+
+	auth, err := getFeedbackAuth(ctx, clients)
+	if err != nil {
+		return err
+	}
+
+	err = clients.API().SendFeedback(ctx, auth.Token, api.FeedbackRequest{
+		Message: message,
+		Type:    feedbackType,
+		Fields:  fields,
+	})
+	if err != nil {
+		slackErr := slackerror.ToSlackError(err)
+		switch slackErr.Code {
+		case slackerror.ErrRatelimited:
+			return slackErr.
+				WithMessage("The daily limit of feedback messages was reached").
+				WithRemediation("Try again tomorrow, or share feedback another way with %s", style.Commandf("feedback", false))
+		case slackerror.ErrInvalidAuth:
+			return slackErr.
+				WithMessage("Feedback must be sent with a Slack CLI login token").
+				WithRemediation("Log in with %s, or share feedback another way with %s", style.Commandf("login", false), style.Commandf("feedback", false))
+		}
+		return slackErr
+	}
+
+	clients.IO.PrintInfo(ctx, false, "\n%s", style.Sectionf(style.TextSection{
+		Emoji: "love_letter",
+		Text:  "Feedback Sent",
+		Secondary: []string{
+			leadMessage,
+			"Messages are read by the Slack team but don't receive replies",
+		},
+	}))
+	return nil
+}
+
+// parseFeedbackFields converts "key=value" arguments into the fields sent with feedback.
+// A "type" field is rejected since the --type flag sets the type of feedback.
+func parseFeedbackFields(fieldArgs []string) (map[string]string, error) {
+	fields := map[string]string{}
+	for _, arg := range fieldArgs {
+		key, value, ok := strings.Cut(arg, "=")
+		if !ok {
+			return nil, slackerror.New(slackerror.ErrInvalidFlag).
+				WithMessage("The --field flag must be formatted as \"key=value\": %s", arg)
+		}
+		if !feedbackFieldNamePattern.MatchString(key) {
+			return nil, slackerror.New(slackerror.ErrInvalidFieldName).
+				WithMessage("The feedback field name is invalid: %s", key)
+		}
+		if key == feedbackTypeFieldName {
+			return nil, slackerror.New(slackerror.ErrInvalidFieldName).
+				WithMessage("The feedback field name is reserved: %s", key).
+				WithRemediation("Set the type of feedback with the --type flag")
+		}
+		if _, exists := fields[key]; exists {
+			return nil, slackerror.New(slackerror.ErrInvalidFlag).
+				WithMessage("The feedback field was provided more than once: %s", key)
+		}
+		if utf8.RuneCountInString(value) > feedbackFieldValueLenMax {
+			return nil, slackerror.New(slackerror.ErrInvalidFlag).
+				WithMessage("The value of the feedback field %s must be %d characters or fewer", key, feedbackFieldValueLenMax)
+		}
+		fields[key] = value
+	}
+	if len(fields) > feedbackFieldsMax {
+		return nil, slackerror.New(slackerror.ErrTooManyFields).
+			WithMessage("At most %d feedback fields can be provided but %d were given", feedbackFieldsMax, len(fields))
+	}
+	return fields, nil
+}
+
+// getFeedbackAuth returns the login used to send feedback from the --token or
+// --team flags, the only login, or a selection prompt between logins
+func getFeedbackAuth(ctx context.Context, clients *shared.ClientFactory) (*types.SlackAuth, error) {
+	if clients.Config.TokenFlag != "" {
+		auth, err := clients.Auth().AuthWithToken(ctx, clients.Config.TokenFlag)
+		if err != nil {
+			return nil, err
+		}
+		return &auth, nil
+	}
+	auths, err := clients.Auth().Auths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(auths) == 0 {
+		return nil, slackerror.New(slackerror.ErrNotAuthed).
+			WithMessage("You must be logged in to send a feedback message").
+			WithRemediation("Log in with %s, or share feedback without logging in with %s", style.Commandf("login", false), style.Commandf("feedback", false))
+	}
+	return prompts.PromptTeamSlackAuth(ctx, clients, "Select a team to send feedback from", nil)
 }
 
 // chooseSurveyPrompt prompts the user to select a survey
