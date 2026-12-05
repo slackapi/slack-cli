@@ -1,0 +1,5 @@
+---
+"slack-cli": minor
+---
+
+`slack init` no longer asks "Do you want to add an existing app?". Pass `--app` with an app ID to link an existing app while initializing, and add `--team` and `--environment` to skip the remaining prompts: `slack init --app A0123456789 --team T0123456789 --environment local`. Without `--app`, the next steps point to `slack app link`.
