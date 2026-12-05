@@ -16,16 +16,22 @@ package platform
 
 import (
 	"archive/zip"
+	"context"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/config"
+	"github.com/slackapi/slack-cli/internal/runtime/deno"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -90,6 +96,123 @@ func Test_bundleArchive(t *testing.T) {
 				actual[filepath.ToSlash(file.Name)] = string(content)
 			}
 			assert.Equal(t, tc.files, actual)
+		})
+	}
+}
+
+func Test_deployApp(t *testing.T) {
+	tests := map[string]struct {
+		app             types.App
+		runtimeMissing  bool
+		packageErr      error
+		s3ParamsErr     error
+		uploadS3Err     error
+		uploadAppErr    error
+		isSlackDev      bool
+		expectedErr     string
+		expectPackage   bool
+		expectUploadApp bool
+		expectVariable  bool
+		expectedOutputs []string
+	}{
+		"errors when the app was not created": {
+			app:         types.App{},
+			expectedErr: "app was not created",
+		},
+		"errors when the project runtime is not supported": {
+			app:            types.App{AppID: "A123"},
+			runtimeMissing: true,
+			expectedErr:    slackerror.ErrRuntimeNotSupported,
+		},
+		"errors when the project fails to package": {
+			app:           types.App{AppID: "A123"},
+			packageErr:    errors.New("disk full"),
+			expectedErr:   "error packaging project: disk full",
+			expectPackage: true,
+		},
+		"errors when the upload params cannot be generated": {
+			app:           types.App{AppID: "A123"},
+			s3ParamsErr:   errors.New("no params"),
+			expectedErr:   "no params",
+			expectPackage: true,
+		},
+		"errors when the package fails to upload": {
+			app:           types.App{AppID: "A123"},
+			uploadS3Err:   errors.New("no bucket"),
+			expectedErr:   "no bucket",
+			expectPackage: true,
+		},
+		"errors when the app fails to upload": {
+			app:             types.App{AppID: "A123"},
+			uploadAppErr:    errors.New("bad zip"),
+			expectedErr:     "error uploading app: bad zip",
+			expectPackage:   true,
+			expectUploadApp: true,
+		},
+		"deploys the app and prints the success message": {
+			app:             types.App{AppID: "A123"},
+			expectPackage:   true,
+			expectUploadApp: true,
+			expectedOutputs: []string{"App packaged and ready to deploy", "Successfully deployed the app!"},
+		},
+		"sets the api url variable when deploying to a development host": {
+			app:             types.App{AppID: "A123"},
+			isSlackDev:      true,
+			expectPackage:   true,
+			expectUploadApp: true,
+			expectVariable:  true,
+			expectedOutputs: []string{"Successfully deployed the app!"},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			ctx = config.SetContextToken(ctx, "xoxp-123")
+			clientsMock := shared.NewClientsMock()
+			s3Params := api.GenerateS3PresignedPostResult{URL: "https://s3.example.com"}
+			clientsMock.API.On("GetPresignedS3PostParams", mock.Anything, "xoxp-123", "A123").Return(s3Params, tc.s3ParamsErr)
+			clientsMock.API.On("UploadPackageToS3", mock.Anything, mock.Anything, "A123", s3Params, mock.Anything).Return("package.zip", tc.uploadS3Err)
+			clientsMock.API.On("UploadApp", mock.Anything, "xoxp-123", "deno", "A123", "package.zip").Return(tc.uploadAppErr)
+			clientsMock.API.On("AddVariable", mock.Anything, "xoxp-123", "A123", "SLACK_API_URL", mock.Anything).Return(nil)
+			clientsMock.Auth.On("IsAPIHostSlackDev", mock.Anything).Return(tc.isSlackDev)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				if !tc.runtimeMissing {
+					cf.Runtime = deno.New()
+				}
+			})
+			clients.Config.APIHostResolved = "https://dev1234.slack.com"
+			packaged := false
+			originalPackageArchiveFunc := packageArchiveFunc
+			packageArchiveFunc = func(_ context.Context, _ *shared.ClientFactory, _ string, appID string) (packageResult, error) {
+				packaged = true
+				assert.Equal(t, "A123", appID)
+				return packageResult{Filename: filepath.Join(t.TempDir(), "package.zip"), Size: 1000}, tc.packageErr
+			}
+			t.Cleanup(func() { packageArchiveFunc = originalPackageArchiveFunc })
+
+			err := deployApp(ctx, clients, tc.app, types.SlackYaml{}, api.AuthSession{})
+
+			if tc.expectedErr != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedErr)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.expectPackage, packaged)
+			if tc.expectUploadApp {
+				clientsMock.API.AssertCalled(t, "UploadApp", mock.Anything, "xoxp-123", "deno", "A123", "package.zip")
+			} else {
+				clientsMock.API.AssertNotCalled(t, "UploadApp", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			}
+			if tc.expectVariable {
+				clientsMock.API.AssertCalled(t, "AddVariable", mock.Anything, "xoxp-123", "A123", "SLACK_API_URL", "https://dev1234.slack.com/api/")
+			} else {
+				clientsMock.API.AssertNotCalled(t, "AddVariable", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			}
+			for _, expected := range tc.expectedOutputs {
+				assert.Contains(t, clientsMock.GetCombinedOutput(), expected)
+			}
 		})
 	}
 }
