@@ -319,8 +319,9 @@ jobs:
     parameters:
       s3-target-path:
         type: string
-      file-name:
+      file-names:
         type: string
+        description: "Space-separated file names in the artifact directory to upload. Each one can be a glob pattern."
       artifact_dir:
         type: string
         default: "/tmp/circleci-workspace/artifacts"
@@ -335,19 +336,22 @@ jobs:
       - run:
           name: "Upload binaries to S3 bucket"
           command: |
-            export JOB_PARAMS=$(
-                jq -n \
-                    --arg j S3_UPLOAD \
-                    --arg ad << parameters.artifact_dir >> \
-                    --arg p << parameters.s3-target-path >> \
-                    --arg fn << parameters.file-name >> \
-                    '{JOB_NAME: $j, ARTIFACTS_DIR: $ad, S3_TARGET_PATH: $p, FILE_NAME: $fn}'
-            )
             if [ -n "${CIRCLE_TAG}" ]; then export GIT_REF=$CIRCLE_TAG; else export GIT_REF=$CIRCLE_BRANCH; fi
-            sudo /Library/circleci/runner-entrypoint.sh $GIT_REF "$JOB_PARAMS"
+            set -f
+            status=0
+            for file_name in << parameters.file-names >>; do
+              export JOB_PARAMS=$(
+                  jq -n \
+                      --arg j S3_UPLOAD \
+                      --arg ad << parameters.artifact_dir >> \
+                      --arg p << parameters.s3-target-path >> \
+                      --arg fn "$file_name" \
+                      '{JOB_NAME: $j, ARTIFACTS_DIR: $ad, S3_TARGET_PATH: $p, FILE_NAME: $fn}'
+              )
+              sudo /Library/circleci/runner-entrypoint.sh $GIT_REF "$JOB_PARAMS" || status=1
+            done
+            exit $status
           no_output_timeout: 45m
-      - store_artifacts:
-          path: << parameters.artifact_dir >>
       - notify-slack-on-fail
       - notify-slack-on-pass
 
@@ -381,30 +385,13 @@ workflows:
           context: slack-cli-release
           release_ref: dev-build
       - s3-upload:
-          name: dev-upload-to-s3-install-dev-sh
+          name: dev-upload-to-s3
           s3-target-path: slack-cli
-          file-name: "install-dev.sh"
-          requires:
-            - create-github-release-and-artifacts
-          context: slack-cli-release
-      - s3-upload:
-          name: dev-upload-to-s3-install-windows-dev-ps1
-          s3-target-path: slack-cli
-          file-name: "install-windows-dev.ps1"
-          requires:
-            - create-github-release-and-artifacts
-          context: slack-cli-release
-      - s3-upload:
-          name: dev-upload-to-s3-dev-macos-linux
-          s3-target-path: slack-cli
-          file-name: "slack_cli_dev_*.tar.gz"
-          requires:
-            - create-github-release-and-artifacts
-          context: slack-cli-release
-      - s3-upload:
-          name: dev-upload-to-s3-dev-windows
-          s3-target-path: slack-cli
-          file-name: "slack_cli_dev_windows_64-bit.zip"
+          file-names: >-
+            install-dev.sh
+            install-windows-dev.ps1
+            slack_cli_dev_*.tar.gz
+            slack_cli_dev_windows_64-bit.zip
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -435,7 +422,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-linux-feature-build
           s3-target-path: slack-cli
-          file-name: "slack_cli_*feature_linux_*.tar.gz"
+          file-names: "slack_cli_*feature_linux_*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -443,7 +430,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-macOS-feature-build
           s3-target-path: slack-cli
-          file-name: "slack_cli_*feature_macOS_*.tar.gz"
+          file-names: "slack_cli_*feature_macOS_*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -451,7 +438,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-windows-feature-build
           s3-target-path: slack-cli
-          file-name: "slack_cli_*feature_windows_64-bit.zip"
+          file-names: "slack_cli_*feature_windows_64-bit.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -483,7 +470,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-macos&linux
           s3-target-path: slack-cli
-          file-name: "slack_cli_*.tar.gz"
+          file-names: "slack_cli_*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -491,7 +478,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-autoupdate-macos
           s3-target-path: slack-cli
-          file-name: "slack_cli_*_macOS_*.zip"
+          file-names: "slack_cli_*_macOS_*.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -499,7 +486,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-windows
           s3-target-path: slack-cli
-          file-name: "slack_cli_*_windows_64-bit.zip"
+          file-names: "slack_cli_*_windows_64-bit.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -507,7 +494,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-autoupdate-zip
           s3-target-path: cli
-          file-name: "slack_cli_*.zip"
+          file-names: "slack_cli_*.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -515,7 +502,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-autoupdate-targz
           s3-target-path: cli
-          file-name: "slack_cli_[0-9]*.tar.gz"
+          file-names: "slack_cli_[0-9]*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -523,7 +510,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-install-sh
           s3-target-path: slack-cli
-          file-name: "install.sh"
+          file-names: "install.sh"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -531,7 +518,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-install-windows-ps1
           s3-target-path: slack-cli
-          file-name: "install-windows.ps1"
+          file-names: "install-windows.ps1"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
