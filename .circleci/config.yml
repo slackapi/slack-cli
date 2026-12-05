@@ -338,6 +338,7 @@ jobs:
           command: |
             if [ -n "${CIRCLE_TAG}" ]; then export GIT_REF=$CIRCLE_TAG; else export GIT_REF=$CIRCLE_BRANCH; fi
             set -f
+            status=0
             for file_name in << parameters.file-names >>; do
               export JOB_PARAMS=$(
                   jq -n \
@@ -347,8 +348,9 @@ jobs:
                       --arg fn "$file_name" \
                       '{JOB_NAME: $j, ARTIFACTS_DIR: $ad, S3_TARGET_PATH: $p, FILE_NAME: $fn}'
               )
-              sudo /Library/circleci/runner-entrypoint.sh $GIT_REF "$JOB_PARAMS"
+              sudo /Library/circleci/runner-entrypoint.sh $GIT_REF "$JOB_PARAMS" || status=1
             done
+            exit $status
           no_output_timeout: 45m
       - notify-slack-on-fail
       - notify-slack-on-pass
