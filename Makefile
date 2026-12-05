@@ -90,7 +90,7 @@ rc:
 	fi
 	@printf "$(FONT_BOLD)Versioning Changesets$(FONT_RESET)\n"
 	npx changeset version
-	npm install --package-lock-only
+	npm install --package-lock-only --ignore-scripts
 	@if [ "$$(node -p "require('./package.json').version")" != "$(RELEASE_VERSION)" ]; then \
 		echo "Error: Release version does not match the package.json version from changesets."; \
 		exit 1; \

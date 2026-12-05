@@ -60,9 +60,11 @@ jobs:
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           commit-message: "chore: release slack-cli v${{ steps.version.outputs.next }}"
+          create-github-releases: true
           github-token: ${{ steps.credentials.outputs.token }}
           pr-draft: create
           pr-title: "chore: release slack-cli v${{ steps.version.outputs.next }}"
+          publish-script: npx changeset publish
           version-script: make rc RELEASE_VERSION=${{ steps.version.outputs.next }}
 
       - name: Describe and label the release PR

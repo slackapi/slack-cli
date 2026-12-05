@@ -506,7 +506,7 @@ The frontmatter key is always `"slack-cli"`; the value is the [semver][semver] b
 
 Updates to documentation, tests, or CI might not require new entries.
 
-When a PR containing changesets is merged to `main`, a draft release PR is opened or updated using [changesets/action](https://github.com/changesets/action) which consumes the pending changesets, bumps the version in `package.json`, updates the `CHANGELOG.md`, and regenerates the docs with `make rc` in preparation to release.
+When a PR containing changesets is merged to `main`, a draft release PR is opened or updated using [changesets/action](https://github.com/changesets/action) which consumes the pending changesets, bumps the version in `package.json`, updates the `CHANGELOG.md`, and regenerates the docs with `make rc` in preparation to release. Merging the release PR tags the version and publishes its GitHub release with the new `CHANGELOG.md` section, which starts the production build.
 
 ### Updating
 
