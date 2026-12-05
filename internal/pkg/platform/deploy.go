@@ -34,6 +34,9 @@ import (
 	"github.com/slackapi/slack-cli/internal/tracer"
 )
 
+// packageArchiveFunc packages the project for deployApp, and tests can replace it
+var packageArchiveFunc = packageArchive
+
 // Deploy will package and upload an app to the Slack Platform
 func Deploy(ctx context.Context, clients *shared.ClientFactory, showTriggers bool, app types.App) error {
 	ctx, span := tracer.Start(ctx, "cmd.deploy")
@@ -136,7 +139,7 @@ func deployApp(ctx context.Context, clients *shared.ClientFactory, app types.App
 
 	packageSpinner.Update("Packaging app for deployment", "").Start()
 
-	result, err = packageArchive(ctx, clients, projDir, app.AppID)
+	result, err = packageArchiveFunc(ctx, clients, projDir, app.AppID)
 	if err != nil {
 		return fmt.Errorf("error packaging project: %s", err)
 	}
