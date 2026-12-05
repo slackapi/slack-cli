@@ -1,7 +1,3 @@
-### Changelog
-
-<!-- Add a note with features or fixes that change the user experience for release notes -->
-
 ### Summary
 
 <!-- Describe the goal of this PR. Mention any related issue numbers. -->
