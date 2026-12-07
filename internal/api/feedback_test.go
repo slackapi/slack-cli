@@ -29,9 +29,9 @@ func Test_Client_SendFeedback(t *testing.T) {
 		response        string
 		expectedError   string
 	}{
-		"sends the text without a type or fields": {
-			request:         FeedbackRequest{Message: "Love the CLI"},
-			expectedRequest: `{"message":"Love the CLI"}`,
+		"sends the text and type without fields": {
+			request:         FeedbackRequest{Message: "Love the CLI", Type: "praise"},
+			expectedRequest: `{"message":"Love the CLI","type":"praise"}`,
 			response:        `{"ok":true}`,
 		},
 		"sends the text with a type and fields": {
@@ -46,6 +46,7 @@ func Test_Client_SendFeedback(t *testing.T) {
 		"returns the api error": {
 			request: FeedbackRequest{
 				Message: "Hello",
+				Type:    "comment",
 				Fields:  map[string]string{"Bad-Name": "value"},
 			},
 			response:      `{"ok":false,"error":"invalid_field_name"}`,

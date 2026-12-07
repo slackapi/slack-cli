@@ -65,8 +65,8 @@ const feedbackTypeFieldName = "type"
 // Limits on the feedback sent with the developer.feedback API method
 const (
 	feedbackFieldsMax          = 20
-	feedbackFieldValueLenMax   = 2000
-	feedbackMessageLenMax      = 10000
+	feedbackFieldValueLenMax   = 500
+	feedbackMessageLenMax      = 3000
 	feedbackFieldNamePatternRe = `^[a-z0-9_]{1,64}$`
 )
 

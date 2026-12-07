@@ -23,7 +23,7 @@ slack feedback [flags]
 ```
       --field stringArray   add a "key=value" detail to the message (up to 20)
   -h, --help                help for feedback
-      --message string      send a feedback message of up to 10000 characters
+      --message string      send a feedback message of up to 3000 characters
       --type string         type of the message: issue, idea, praise, comment (default "comment")
 ```
 

@@ -32,7 +32,7 @@ type FeedbackRequest struct {
 	// Message is the feedback message
 	Message string `json:"message"`
 	// Type is the kind of feedback: comment, issue, idea, or praise
-	Type string `json:"type,omitempty"`
+	Type string `json:"type"`
 	// Fields are optional details included with the feedback
 	Fields map[string]string `json:"fields,omitempty"`
 }
