@@ -732,6 +732,17 @@ func Test_AppManifest_MCPServers(t *testing.T) {
 			}},
 			expectedJSON: `{"display_information":{"name":""},"mcp_servers":{"acme":{"url":"https://mcp.acme.com/mcp","auth_provider_key":"acme","auth_type":"manual_auth"}}}`,
 		},
+		"mcp_servers with description and icon_emoji": {
+			manifest: AppManifest{MCPServers: map[string]MCPServer{
+				"acme": {
+					URL:         "https://mcp.acme.com/mcp",
+					AuthType:    "no_auth",
+					Description: "Query dashboards and metrics",
+					IconEmoji:   ":bar_chart:",
+				},
+			}},
+			expectedJSON: `{"display_information":{"name":""},"mcp_servers":{"acme":{"url":"https://mcp.acme.com/mcp","auth_type":"no_auth","description":"Query dashboards and metrics","icon_emoji":":bar_chart:"}}}`,
+		},
 		"multiple mcp_servers": {
 			manifest: AppManifest{MCPServers: map[string]MCPServer{
 				"acme":  {URL: "https://mcp.acme.com/mcp", AuthType: "dynamic_client_registration"},

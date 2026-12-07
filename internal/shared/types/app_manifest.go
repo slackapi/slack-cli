@@ -193,6 +193,8 @@ type MCPServer struct {
 	URL             string `json:"url" yaml:"url"`
 	AuthProviderKey string `json:"auth_provider_key,omitempty" yaml:"auth_provider_key,omitempty"`
 	AuthType        string `json:"auth_type,omitempty" yaml:"auth_type,omitempty"`
+	Description     string `json:"description,omitempty" yaml:"description,omitempty"`
+	IconEmoji       string `json:"icon_emoji,omitempty" yaml:"icon_emoji,omitempty"`
 }
 
 type RawJSON struct {
