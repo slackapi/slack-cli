@@ -305,6 +305,8 @@ Learn more: https://slack.com/help/articles/201980108-Add-people-to-a-channel
 
 **Message**: Unable to delete app
 
+**Remediation**: If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again
+
 ---
 
 ### cannot_list_collaborators {#cannot_list_collaborators}
@@ -1689,6 +1691,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 ### uninstall_halted {#uninstall_halted}
 
 **Message**: The uninstall process was interrupted
+
+---
+
+### uninstall_required {#uninstall_required}
+
+**Message**: The app must be uninstalled before it can be deleted
+
+**Remediation**: Uninstall the app with `slack uninstall`, then try deleting it again
 
 ---
 
