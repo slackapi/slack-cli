@@ -9,6 +9,12 @@ updates:
     labels:
       - "build"
       - "semver:patch"
+    allow:
+      - dependency-type: "direct"
+      - dependency-name: "github.com/golangci/golangci-lint/v2"
+        dependency-type: "all"
+      - dependency-name: "github.com/goreleaser/goreleaser/v2"
+        dependency-type: "all"
     groups:
       charmbracelet:
         patterns:
