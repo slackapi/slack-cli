@@ -144,7 +144,7 @@ var SurveyStore = map[string]SlackSurvey{
 	// GeneralFeedback sends a feedback message with the developer.feedback API method
 	GeneralFeedback: {
 		Name:              GeneralFeedback,
-		PromptDisplayText: "Send feedback through the CLI",
+		PromptDisplayText: "Send feedback through the Slack CLI",
 		PromptDescription: "Comments, suggestions, ideas, or appreciation",
 		Info: func(ctx context.Context, clients *shared.ClientFactory) {
 			clients.IO.PrintInfo(ctx, false, "%s\n%s\n",
