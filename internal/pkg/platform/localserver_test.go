@@ -666,6 +666,67 @@ func Test_LocalServer_WatchActivityLogs(t *testing.T) {
 	}
 }
 
+func Test_LocalServer_WatchApp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sdkManaged     bool
+		watch          *hooks.WatchOpts
+		cmdErr         error
+		expectedErr    string
+		expectStart    bool
+		expectedOutput string
+	}{
+		"skips the start hook when the SDK does not manage the connection": {
+			expectedOutput: "App watching is only enabled for SDK-managed connections",
+		},
+		"runs the start hook without watching when the hooks omit watch configuration": {
+			sdkManaged:     true,
+			expectStart:    true,
+			expectedOutput: "App file watching is not enabled",
+		},
+		"runs the start hook without watching when no app paths are configured": {
+			sdkManaged:     true,
+			watch:          &hooks.WatchOpts{App: &hooks.AppWatchOpts{FilterRegex: `\.js$`}},
+			expectStart:    true,
+			expectedOutput: "App file watching is not enabled",
+		},
+		"returns the start hook error when watching is not enabled": {
+			sdkManaged:  true,
+			watch:       &hooks.WatchOpts{},
+			cmdErr:      fmt.Errorf("start failed"),
+			expectedErr: slackerror.ErrSDKHookInvocationFailed,
+			expectStart: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Config.DebugEnabled = true
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.SDKConfig = hooks.NewSDKConfigMock()
+			})
+			clients.SDKConfig.Hooks.Start = hooks.HookScript{Name: "start", Command: "npm run start"}
+			shellExec := &fakeShellExec{cmd: &hooks.MockCommand{Err: tc.cmdErr}}
+			server := LocalServer{clients: clients, shellExec: shellExec}
+			server.cliConfig.Config.SDKManagedConnection = tc.sdkManaged
+			server.cliConfig.Config.Watch = tc.watch
+			err := server.WatchApp(ctx)
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tc.expectStart {
+				assert.Equal(t, "npm", shellExec.name)
+				assert.Equal(t, []string{"run", "start"}, shellExec.args)
+			} else {
+				assert.Empty(t, shellExec.name)
+			}
+			assert.Contains(t, clientsMock.GetStdoutOutput(), tc.expectedOutput)
+		})
+	}
+}
+
 func Test_LocalServer_WatchManifest(t *testing.T) {
 	for name, tc := range map[string]struct {
 		manifestSource config.ManifestSource
