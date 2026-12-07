@@ -129,7 +129,7 @@ func TestFeedbackCommand(t *testing.T) {
 		pcm.On("GetProjectID", mock.Anything).Return("projectID", nil)
 		clientsMock.Config.ProjectConfig = pcm
 
-		clientsMock.IO.On("SelectPrompt", mock.Anything, "What type of feedback would you like to give?\n", []string{"A", "B", "PlatformSurvey survey"}, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
+		clientsMock.IO.On("SelectPrompt", mock.Anything, "Feedback options", []string{"A", "B", "PlatformSurvey survey"}, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
 			Flag: clientsMock.Config.Flags.Lookup("name"),
 		})).Return(iostreams.SelectPromptResponse{
 			Prompt: true,
@@ -154,6 +154,56 @@ func TestFeedbackCommand(t *testing.T) {
 		clientsMock.Browser.AssertCalled(t, "OpenURL", "https://survey.com?project_id=projectID&system_id=systemID&utm_medium=cli&utm_source=cli")
 		clientsMock.IO.AssertCalled(t, "PrintTrace", mock.Anything, slacktrace.FeedbackMessage, []string{SlackPlatformFeedback})
 	})
+}
+
+func Test_initSurveyOpts(t *testing.T) {
+	tests := map[string]struct {
+		surveyConfig         config.SurveyConfig
+		surveyConfigErr      error
+		expectedDescriptions []string
+	}{
+		"uses the description when not yet completed": {
+			surveyConfig:         config.SurveyConfig{},
+			expectedDescriptions: []string{"About A"},
+		},
+		"uses the description when the config is not found": {
+			surveyConfigErr:      slackerror.New(slackerror.ErrSurveyConfigNotFound),
+			expectedDescriptions: []string{"About A"},
+		},
+		"adds the completed date after the description": {
+			surveyConfig:         config.SurveyConfig{CompletedAt: "2026-12-07T15:04:47-05:00"},
+			expectedDescriptions: []string{"About A (completed December 7, 2026)"},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			scm := &config.SystemConfigMock{}
+			scm.On("GetSurveyConfig", mock.Anything, "A").Return(tc.surveyConfig, tc.surveyConfigErr)
+			clientsMock.Config.SystemConfig = scm
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			_surveys := SurveyStore
+			SurveyStore = map[string]SlackSurvey{
+				"A": {
+					Name:              "A",
+					PromptDisplayText: "A",
+					PromptDescription: "About A",
+					Config: func(clients *shared.ClientFactory) SurveyConfigInterface {
+						return clients.Config.SystemConfig
+					},
+				},
+			}
+			defer func() { SurveyStore = _surveys }()
+
+			names, opts, descriptions := initSurveyOpts(ctx, clients, SurveyStore)
+			assert.Equal(t, []string{"A"}, names)
+			assert.Equal(t, []string{"A"}, opts)
+			assert.Equal(t, tc.expectedDescriptions, descriptions)
+		})
+	}
 }
 
 func TestShowSurveyMessages(t *testing.T) {
@@ -301,13 +351,16 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedOutputs: []string{
+				`feedback --message "<text>" --type comment`,
 				"https://github.com/slackapi/slack-cli/issues",
 				"https://docs.slack.dev/developer-support?",
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
 				cm.IO.AssertNotCalled(t, "SelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				cm.IO.AssertNotCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
 				cm.Browser.AssertNotCalled(t, "OpenURL", mock.Anything)
+				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		"prints a feedback option without prompts with --name and --force": {
@@ -333,6 +386,37 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"sends general feedback from prompts": {
+			CmdArgs: []string{},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+				cm.IO.On("SelectPrompt", mock.Anything, "Feedback options", []string{SurveyStore[GeneralFeedback].PromptDisplayText, SurveyStore[SlackCLIFeedback].PromptDisplayText, SurveyStore[SlackPlatformFeedback].PromptDisplayText}, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Type of feedback", feedbackPromptTypes, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 1}, nil)
+				cm.IO.On("InputPrompt", mock.Anything, "Share your feedback", mock.Anything).Return("  Add a dark mode  ", nil)
+				cm.API.On("SendFeedback", mock.Anything, "xoxp-001", api.FeedbackRequest{Message: "Add a dark mode", Type: "idea"}).Return(nil)
+			},
+			ExpectedOutputs: []string{"Feedback Sent"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertCalled(t, "SendFeedback", mock.Anything, "xoxp-001", api.FeedbackRequest{Message: "Add a dark mode", Type: "idea"})
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.Browser.AssertNotCalled(t, "OpenURL", mock.Anything)
+			},
+		},
+		"errors for general feedback without a login": {
+			CmdArgs: []string{"--name", "general"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, nil)
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrNotAuthed},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		"sends a message with the only login": {
