@@ -80,14 +80,22 @@ func Test_CLIDependency_HasUpdate(t *testing.T) {
 func Test_CLIDependency_PrintUpdateNotification(t *testing.T) {
 	tests := map[string]struct {
 		executablePath     string
+		isTTY              bool
 		expectedSelfUpdate bool
 	}{
 		"offers a self-update to binaries placed by the install script": {
 			executablePath:     ".slack/bin/slack",
+			isTTY:              true,
 			expectedSelfUpdate: true,
 		},
 		"skips the self-update for binaries placed elsewhere": {
 			executablePath:     ".slack/dev-build/bin/slack",
+			isTTY:              true,
+			expectedSelfUpdate: false,
+		},
+		"skips the self-update without an interactive terminal": {
+			executablePath:     ".slack/bin/slack",
+			isTTY:              false,
 			expectedSelfUpdate: false,
 		},
 	}
@@ -100,6 +108,7 @@ func Test_CLIDependency_PrintUpdateNotification(t *testing.T) {
 			require.NoError(t, os.WriteFile(executablePath, []byte{}, 0o755))
 			clientsMock := shared.NewClientsMock()
 			clientsMock.IO.On("ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything).Return(true, nil)
+			clientsMock.IO.On("IsTTY").Return(tc.isTTY)
 			clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.Anything)
 			clientsMock.Os.On("Executable").Return(executablePath, nil)
 			clientsMock.Os.On("UserHomeDir").Return(homeDir, nil)
