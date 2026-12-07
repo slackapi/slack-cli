@@ -29,7 +29,9 @@ updates:
       # new ultraviolet via MVS, so both are pinned back together (lipgloss to
       # v2.0.5, ultraviolet to the f5a850f9 pseudo-version) and both are fenced
       # here. Lift both rules together once the upstream ultraviolet fix ships
-      # and we bump go.mod forward.
+      # and we bump go.mod forward. These rules only stop updates that target
+      # these modules, so a goreleaser or golangci-lint update can still move
+      # them through MVS: check the `slack create` selection on those updates.
       - dependency-name: "charm.land/lipgloss/v2"
         versions:
           - ">= 2.0.6"
