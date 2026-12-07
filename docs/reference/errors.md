@@ -305,6 +305,8 @@ Learn more: https://slack.com/help/articles/201980108-Add-people-to-a-channel
 
 **Message**: Unable to delete app
 
+**Remediation**: If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again
+
 ---
 
 ### cannot_list_collaborators {#cannot_list_collaborators}

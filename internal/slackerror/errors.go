@@ -597,8 +597,9 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	},
 
 	ErrCannotDeleteApp: {
-		Code:    ErrCannotDeleteApp,
-		Message: "Unable to delete app",
+		Code:        ErrCannotDeleteApp,
+		Message:     "Unable to delete app",
+		Remediation: "If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again",
 	},
 
 	ErrCannotListCollaborators: {
