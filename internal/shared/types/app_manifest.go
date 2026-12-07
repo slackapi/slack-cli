@@ -104,6 +104,7 @@ type RichPreviewsSlug struct {
 type AssistantView struct {
 	AssistantDescription string             `json:"assistant_description,omitempty" yaml:"assistant_description,omitempty"`
 	SuggestedPrompts     []SuggestedPrompts `json:"suggested_prompts,omitempty" yaml:"suggested_prompts,flow,omitempty"`
+	Actions              []AgentViewAction  `json:"actions,omitempty" yaml:"actions,flow,omitempty"`
 }
 
 type SuggestedPrompts struct {
@@ -312,8 +313,9 @@ type Search struct {
 // pointer so an explicit `false` (feature turned off) is distinguishable from
 // an unset field.
 type CodeChannels struct {
-	Enabled         *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	SlashCommandURL string `json:"slash_command_url,omitempty" yaml:"slash_command_url,omitempty"`
+	Enabled                  *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	SlashCommandURL          string `json:"slash_command_url,omitempty" yaml:"slash_command_url,omitempty"`
+	SuppressMentionEphemeral *bool  `json:"suppress_mention_ephemeral,omitempty" yaml:"suppress_mention_ephemeral,omitempty"`
 }
 
 // UserConnections contains settings for apps that use the standardized user
