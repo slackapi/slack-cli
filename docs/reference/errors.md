@@ -1692,6 +1692,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 
 ---
 
+### uninstall_required {#uninstall_required}
+
+**Message**: The app must be uninstalled before it can be deleted
+
+**Remediation**: Uninstall the app with `slack uninstall`, then try deleting it again
+
+---
+
 ### unknown_file_type {#unknown_file_type}
 
 **Message**: Unknown file type, must be application/zip

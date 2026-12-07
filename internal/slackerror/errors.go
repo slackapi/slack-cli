@@ -276,6 +276,7 @@ const (
 	ErrUnableToOpenFile                              = "unable_to_open_file"
 	ErrUnableToParseJSON                             = "unable_to_parse_json"
 	ErrUninstallHalted                               = "uninstall_halted"
+	ErrUninstallRequired                             = "uninstall_required"
 	ErrUnknownFileType                               = "unknown_file_type"
 	ErrUnknownFunctionID                             = "unknown_function_id"
 	ErrUnknownMethod                                 = "unknown_method"
@@ -1687,6 +1688,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrUninstallHalted: {
 		Code:    ErrUninstallHalted,
 		Message: "The uninstall process was interrupted",
+	},
+
+	ErrUninstallRequired: {
+		Code:        ErrUninstallRequired,
+		Message:     "The app must be uninstalled before it can be deleted",
+		Remediation: "Uninstall the app with `slack uninstall`, then try deleting it again",
 	},
 
 	ErrUnknownFileType: {
