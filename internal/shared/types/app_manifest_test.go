@@ -204,6 +204,23 @@ func Test_AppManifest_AppFeatures(t *testing.T) {
 			},
 			want: `{"app_home":{},"assistant_view":{"assistant_description":"magic","suggested_prompts":[{"title":"visit the beach","message":"what is glass"}]},"bot_user":{"display_name":"einstein"}}`,
 		},
+		"includes assistant view actions when provided": {
+			features: AppFeatures{
+				AssistantView: &AssistantView{
+					AssistantDescription: "magic",
+					Actions: []AgentViewAction{
+						{
+							Name:        "summarize",
+							Description: "summarize the current channel",
+						},
+					},
+				},
+				BotUser: BotUser{
+					DisplayName: "einstein",
+				},
+			},
+			want: `{"app_home":{},"assistant_view":{"assistant_description":"magic","actions":[{"name":"summarize","description":"summarize the current channel"}]},"bot_user":{"display_name":"einstein"}}`,
+		},
 		"includes agent view when provided": {
 			features: AppFeatures{
 				AgentView: &AgentView{
@@ -288,6 +305,18 @@ func Test_AppManifest_AppFeatures(t *testing.T) {
 				},
 			},
 			want: `{"app_home":{},"bot_user":{"display_name":"coding_agent"},"code_channels":{"enabled":true,"slash_command_url":"https://example.com/slack/code-channel-commands"}}`,
+		},
+		"serializes code channels suppress mention ephemeral false explicitly": {
+			features: AppFeatures{
+				BotUser: BotUser{
+					DisplayName: "coding_agent",
+				},
+				CodeChannels: &CodeChannels{
+					Enabled:                  new(true),
+					SuppressMentionEphemeral: new(false),
+				},
+			},
+			want: `{"app_home":{},"bot_user":{"display_name":"coding_agent"},"code_channels":{"enabled":true,"suppress_mention_ephemeral":false}}`,
 		},
 		"serializes code channels disabled explicitly": {
 			features: AppFeatures{
