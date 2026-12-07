@@ -75,6 +75,7 @@ func Test_checkForUpdates(t *testing.T) {
 		hookErr        error
 		experiments    []string
 		installScript  bool
+		isTTY          bool
 		expectedErr    string
 		expectedOutput string
 		expectedPrompt bool
@@ -100,6 +101,7 @@ func Test_checkForUpdates(t *testing.T) {
 			status:         http.StatusOK,
 			release:        "99.0.0",
 			installScript:  true,
+			isTTY:          true,
 			expectedOutput: "A new version of the Slack CLI is available",
 			expectedPrompt: true,
 		},
@@ -137,6 +139,9 @@ func Test_checkForUpdates(t *testing.T) {
 				require.NoError(t, os.WriteFile(executablePath, []byte("#!/bin/bash\necho Using slack v"+tc.release+"\n"), 0o755))
 				clientsMock.Os.On("Executable").Return(executablePath, nil)
 				clientsMock.Os.On("UserHomeDir").Return(homeDir, nil)
+			}
+			if tc.isTTY {
+				clientsMock.IO.On("IsTTY").Return(true)
 			}
 			clientsMock.AddDefaultMocks()
 			clientsMock.IO.On("ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything).Return(false, nil)
