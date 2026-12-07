@@ -31,6 +31,11 @@ import (
 	"github.com/slackapi/slack-cli/internal/style"
 )
 
+// runForm runs an interactive form, and tests can replace it
+var runForm = func(form *huh.Form) error {
+	return form.Run()
+}
+
 // newForm wraps a field in an interactive form with optional Slack theming.
 func newForm(io *IOStreams, field huh.Field) *huh.Form {
 	form := huh.NewForm(huh.NewGroup(field))
@@ -71,7 +76,7 @@ func buildInputForm(io *IOStreams, message string, cfg InputPromptConfig, input 
 // inputForm interactively prompts for text input.
 func inputForm(io *IOStreams, _ context.Context, message string, cfg InputPromptConfig) (string, error) {
 	var input string
-	err := buildInputForm(io, message, cfg, &input).Run()
+	err := runForm(buildInputForm(io, message, cfg, &input))
 	if errors.Is(err, huh.ErrUserAborted) {
 		return "", slackerror.New(slackerror.ErrProcessInterrupted)
 	} else if err != nil {
@@ -95,7 +100,7 @@ func buildConfirmForm(io *IOStreams, message string, choice *bool) *huh.Form {
 // confirmForm interactively prompts for a yes/no confirmation.
 func confirmForm(io *IOStreams, _ context.Context, message string, defaultValue bool) (bool, error) {
 	var choice = defaultValue
-	err := buildConfirmForm(io, message, &choice).Run()
+	err := runForm(buildConfirmForm(io, message, &choice))
 	if errors.Is(err, huh.ErrUserAborted) {
 		return false, slackerror.New(slackerror.ErrProcessInterrupted)
 	} else if err != nil {
@@ -134,7 +139,7 @@ func buildSelectForm(io *IOStreams, msg string, options []string, cfg SelectProm
 // selectForm interactively prompts the user to select one option.
 func selectForm(io *IOStreams, _ context.Context, msg string, options []string, cfg SelectPromptConfig) (SelectPromptResponse, error) {
 	var selected string
-	err := buildSelectForm(io, msg, options, cfg, &selected).Run()
+	err := runForm(buildSelectForm(io, msg, options, cfg, &selected))
 	if errors.Is(err, huh.ErrUserAborted) {
 		return SelectPromptResponse{}, slackerror.New(slackerror.ErrProcessInterrupted)
 	} else if err != nil {
@@ -165,7 +170,7 @@ func buildPasswordForm(io *IOStreams, message string, cfg PasswordPromptConfig, 
 // passwordForm interactively prompts for a password with hidden input.
 func passwordForm(io *IOStreams, _ context.Context, message string, cfg PasswordPromptConfig) (PasswordPromptResponse, error) {
 	var input string
-	err := buildPasswordForm(io, message, cfg, &input).Run()
+	err := runForm(buildPasswordForm(io, message, cfg, &input))
 	if errors.Is(err, huh.ErrUserAborted) {
 		return PasswordPromptResponse{}, slackerror.New(slackerror.ErrProcessInterrupted)
 	} else if err != nil {
@@ -192,7 +197,7 @@ func buildMultiSelectForm(io *IOStreams, message string, options []string, selec
 // multiSelectForm interactively prompts the user to select multiple options.
 func multiSelectForm(io *IOStreams, _ context.Context, message string, options []string) ([]string, error) {
 	var selected []string
-	err := buildMultiSelectForm(io, message, options, &selected).Run()
+	err := runForm(buildMultiSelectForm(io, message, options, &selected))
 	if errors.Is(err, huh.ErrUserAborted) {
 		return []string{}, slackerror.New(slackerror.ErrProcessInterrupted)
 	} else if err != nil {

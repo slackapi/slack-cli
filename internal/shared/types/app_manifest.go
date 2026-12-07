@@ -214,7 +214,7 @@ func (r *RawJSON) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (r *RawJSON) UnmarshalYAML(unmarshal func(interface{}) error) error {
+func (r *RawJSON) UnmarshalYAML(unmarshal func(any) error) error {
 	return unmarshal(&r.Data)
 }
 
@@ -225,20 +225,20 @@ func (r *RawJSON) UnmarshalYAML(unmarshal func(interface{}) error) error {
 //
 //	[{Key: "name", Value: "foo"}, {Key: "age", Value: "1"}] will turn into
 //	map[string]interface{}{"name": "foo", "age": "1"}
-func (r *RawJSON) convertData(val interface{}) interface{} {
+func (r *RawJSON) convertData(val any) any {
 	switch val := val.(type) {
 	case yaml.MapSlice:
 		// convert the MapSlice into a proper golang map[string]interface{}{}
-		var res = map[string]interface{}{}
+		var res = map[string]any{}
 		for _, mi := range val {
 			res[mi.Key.(string)] = r.convertData(mi.Value)
 		}
 		return res
-	case []interface{}:
+	case []any:
 		// if the value is rather a slice of any type, we cannot assume
 		// that there are no yaml.MapSlice values in there so we have to
 		// recursively convert all the contents.
-		var res []interface{}
+		var res []any
 		for _, v := range val {
 			res = append(res, r.convertData(v))
 		}
