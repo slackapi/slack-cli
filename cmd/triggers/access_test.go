@@ -601,6 +601,127 @@ func TestTriggersAccessCommand_AppSelection(t *testing.T) {
 	})
 }
 
+func Test_manageNamedEntities(t *testing.T) {
+	tests := map[string]struct {
+		flags             accessCmdFlags
+		accessType        types.Permission
+		accessList        []string
+		expectedAdded     map[string]string
+		expectedRemoved   map[string]string
+		expectedOutputs   []string
+		expectedErrorText string
+	}{
+		"grants access to a channel": {
+			flags:           accessCmdFlags{channels: "c1", grant: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"U1"},
+			expectedAdded:   map[string]string{"channels": "C1"},
+			expectedOutputs: []string{"Channel added"},
+		},
+		"revokes access from several channels": {
+			flags:           accessCmdFlags{channels: "C1, C2", revoke: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"C1", "C2"},
+			expectedRemoved: map[string]string{"channels": "C1,C2"},
+			expectedOutputs: []string{"Channels removed"},
+		},
+		"grants access to a workspace": {
+			flags:           accessCmdFlags{workspaces: "T1", grant: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"U1"},
+			expectedAdded:   map[string]string{"workspaces": "T1"},
+			expectedOutputs: []string{"Workspace added"},
+		},
+		"revokes access from a workspace": {
+			flags:           accessCmdFlags{workspaces: "T1", revoke: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"T1"},
+			expectedRemoved: map[string]string{"workspaces": "T1"},
+			expectedOutputs: []string{"Workspace removed"},
+		},
+		"grants access to an organization": {
+			flags:           accessCmdFlags{organizations: "E1", grant: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"U1"},
+			expectedAdded:   map[string]string{"organizations": "E1"},
+			expectedOutputs: []string{"Organization added"},
+		},
+		"revokes access from an organization": {
+			flags:           accessCmdFlags{organizations: "E1", revoke: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"E1"},
+			expectedRemoved: map[string]string{"organizations": "E1"},
+			expectedOutputs: []string{"Organization removed"},
+		},
+		"grants access to a channel and a workspace together": {
+			flags:           accessCmdFlags{channels: "C1", workspaces: "T1", grant: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"U1"},
+			expectedAdded:   map[string]string{"channels": "C1", "workspaces": "T1"},
+			expectedOutputs: []string{"Channel added", "Workspace added"},
+		},
+		"revokes access from a channel and a workspace together": {
+			flags:           accessCmdFlags{channels: "C1", workspaces: "T1", revoke: true},
+			accessType:      types.PermissionNamedEntities,
+			accessList:      []string{"C1", "T1"},
+			expectedRemoved: map[string]string{"channels": "C1", "workspaces": "T1"},
+			expectedOutputs: []string{"Channel removed", "Workspace removed"},
+		},
+		"errors when revoking an organization from an empty access list": {
+			flags:             accessCmdFlags{organizations: "E1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			expectedErrorText: "Access list is empty",
+		},
+		"errors when revoking a channel before any named entity has access": {
+			flags:             accessCmdFlags{channels: "C1", revoke: true},
+			accessType:        types.PermissionEveryone,
+			expectedErrorText: "Grant a channel access first",
+		},
+		"errors when revoking several entities before any named entity has access": {
+			flags:             accessCmdFlags{channels: "C1", workspaces: "T1", revoke: true},
+			accessType:        types.PermissionAppCollaborators,
+			expectedErrorText: "Grant an entity access first",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			for entityType, entities := range tc.expectedAdded {
+				clientsMock.API.On("TriggerPermissionsAddEntities", mock.Anything, "xoxp-example", "Ft123", entities, entityType).Return(nil).Once()
+			}
+			for entityType, entities := range tc.expectedRemoved {
+				clientsMock.API.On("TriggerPermissionsRemoveEntities", mock.Anything, "xoxp-example", "Ft123", entities, entityType).Return(nil).Once()
+			}
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			accessFlags = tc.flags
+			accessFlags.triggerID = "Ft123"
+			defer func() { accessFlags = accessCmdFlags{} }()
+
+			err := manageNamedEntities(cmd, clients, "xoxp-example", types.App{}, tc.accessType, tc.accessList)
+			if tc.expectedErrorText != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedErrorText)
+				return
+			}
+			require.NoError(t, err)
+			for entityType, entities := range tc.expectedAdded {
+				clientsMock.API.AssertCalled(t, "TriggerPermissionsAddEntities", mock.Anything, "xoxp-example", "Ft123", entities, entityType)
+			}
+			for entityType, entities := range tc.expectedRemoved {
+				clientsMock.API.AssertCalled(t, "TriggerPermissionsRemoveEntities", mock.Anything, "xoxp-example", "Ft123", entities, entityType)
+			}
+			output := clientsMock.GetStdoutOutput()
+			for _, expected := range tc.expectedOutputs {
+				assert.Contains(t, output, expected)
+			}
+		})
+	}
+}
+
 func Test_printCurrentAuthorizedEntities(t *testing.T) {
 	tests := map[string]struct {
 		accessType      types.Permission
