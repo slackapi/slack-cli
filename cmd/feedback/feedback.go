@@ -18,12 +18,20 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
+	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/config"
+	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
@@ -32,6 +40,55 @@ import (
 
 var surveyNameFlag string
 var noPromptFlag bool
+var messageFlag string
+var fieldFlags []string
+var typeFlag string
+
+// Feedback types describe the intent of a feedback message to help sort incoming messages
+const (
+	FeedbackTypeComment = "comment"
+	FeedbackTypeIdea    = "idea"
+	FeedbackTypeIssue   = "issue"
+	FeedbackTypePraise  = "praise"
+)
+
+// feedbackTypes are the supported feedback types in the order shown in help text
+var feedbackTypes = []string{
+	FeedbackTypeIssue,
+	FeedbackTypeIdea,
+	FeedbackTypePraise,
+	FeedbackTypeComment,
+}
+
+// feedbackPromptTypes are the feedback types in the order shown in the prompt
+// for general feedback, starting with the default
+var feedbackPromptTypes = []string{
+	FeedbackTypeComment,
+	FeedbackTypeIdea,
+	FeedbackTypePraise,
+	FeedbackTypeIssue,
+}
+
+// feedbackTypeDescriptions are displayed beneath each type in the prompt
+var feedbackTypeDescriptions = map[string]string{
+	FeedbackTypeComment: "General feedback",
+	FeedbackTypeIdea:    "A suggestion or feature request",
+	FeedbackTypeIssue:   "Something broken or not working as expected",
+	FeedbackTypePraise:  "Something working well",
+}
+
+// feedbackTypeFieldName is a field name that's rejected to avoid confusion with the --type flag
+const feedbackTypeFieldName = "type"
+
+// Limits on the feedback sent with the developer.feedback API method
+const (
+	feedbackFieldsMax          = 20
+	feedbackFieldValueLenMax   = 500
+	feedbackMessageLenMax      = 3000
+	feedbackFieldNamePatternRe = `^[a-z0-9_]{1,64}$`
+)
+
+var feedbackFieldNamePattern = regexp.MustCompile(feedbackFieldNamePatternRe)
 
 type SlackSurvey struct {
 	// Name is the survey identifier
@@ -54,6 +111,11 @@ type SlackSurvey struct {
 	// Ask either prints text or prompts the user to complete the survey
 	// Potentially displayed after `run`/`deploy`/`doctor` (or other places where ShowSurveyMessages is called)
 	Ask func(ctx context.Context, clients *shared.ClientFactory) (bool, error)
+	// Run replaces opening the survey URL when the option is selected in `feedback`
+	// Info is printed instead when prompts are skipped, and completion isn't recorded
+	// Run is optional
+	Run        func(ctx context.Context, clients *shared.ClientFactory) error
+	Experiment experiment.Experiment
 }
 
 // Frequency defines how often we want to ask the user to complete the survey
@@ -68,6 +130,7 @@ const (
 
 // Supported survey names
 const (
+	GeneralFeedback       = "general"
 	SlackCLIFeedback      = "slack-cli"
 	SlackPlatformFeedback = "slack-platform"
 )
@@ -80,11 +143,29 @@ type SurveyConfigInterface interface {
 // SurveyStore stores all available surveys.
 // New surveys should be added here.
 var SurveyStore = map[string]SlackSurvey{
+	// GeneralFeedback sends a feedback message with the developer.feedback API method
+	GeneralFeedback: {
+		Name:              GeneralFeedback,
+		PromptDisplayText: "Send feedback through the Slack CLI",
+		PromptDescription: "Comments, suggestions, ideas, or appreciation",
+		Info: func(ctx context.Context, clients *shared.ClientFactory) {
+			clients.IO.PrintInfo(ctx, false, "%s\n%s\n",
+				style.Secondary("Send comments, suggestions, ideas, or appreciation to the Slack team:"),
+				style.Secondary(style.Commandf(`feedback --message "<text>" --type comment`, false)),
+			)
+		},
+		Run:        promptFeedbackMessage,
+		Experiment: experiment.FeedbackMessage,
+		Frequency:  Never,
+		Config: func(clients *shared.ClientFactory) SurveyConfigInterface {
+			return clients.Config.SystemConfig
+		},
+	},
 	// SlackCLIFeedback asks for Slack CLI feedback using GitHub Issues
 	SlackCLIFeedback: {
 		Name:              SlackCLIFeedback,
-		PromptDisplayText: "Slack CLI",
-		PromptDescription: "Questions, issues, and feature requests about the Slack CLI",
+		PromptDisplayText: "Post a GitHub Issue for the Slack CLI",
+		PromptDescription: "Questions, issues, and feature requests for the Slack CLI",
 		SkipQueryParams:   true,
 		URL: url.URL{
 			RawPath: "https://github.com/slackapi/slack-cli/issues",
@@ -100,7 +181,7 @@ var SurveyStore = map[string]SlackSurvey{
 				Emoji: "love_letter",
 				Text:  "We would love to know how things are going",
 				Secondary: []string{
-					"Share your experience with " + style.Commandf(fmt.Sprintf("feedback --name %s", SlackCLIFeedback), false),
+					"Share your experience with " + style.Commandf("feedback", false),
 				},
 			}))
 			return false, nil
@@ -113,8 +194,8 @@ var SurveyStore = map[string]SlackSurvey{
 	// SlackPlatformFeedback asks for general developer experience feedback
 	SlackPlatformFeedback: {
 		Name:              SlackPlatformFeedback,
-		PromptDisplayText: "Slack Platform",
-		PromptDescription: "Developer support for the Slack Platform, Slack API, Block Kit, and more",
+		PromptDisplayText: "Slack platform developer support",
+		PromptDescription: "Request support for building with the Slack platform, Slack API, Block Kit, and more",
 		URL:               url.URL{RawPath: "https://docs.slack.dev/developer-support"},
 		Info: func(ctx context.Context, clients *shared.ClientFactory) {
 			clients.IO.PrintInfo(ctx, false, "%s\n%s\n",
@@ -201,9 +282,9 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 		Use:     "feedback",
 		Aliases: []string{},
 		Short:   "Share feedback about your experience or project",
-		Long:    "Help us make the Slack Platform better with your feedback",
+		Long:    "Help us make Slack's platform better with your feedback!",
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
-			{Command: "feedback", Meaning: "Choose to give feedback on part of the Slack Platform"},
+			{Command: "feedback", Meaning: "Share feedback about Slack's developer tools"},
 			{Command: fmt.Sprintf("feedback --name %s", SlackCLIFeedback), Meaning: "Give feedback on the Slack CLI"},
 		}),
 		PreRun: func(cmd *cobra.Command, args []string) {
@@ -219,6 +300,9 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 
 	surveyNames := []string{}
 	for _, s := range SurveyStore {
+		if s.Experiment != "" {
+			continue
+		}
 		surveyNames = append(surveyNames, s.Name)
 	}
 	sort.Strings(surveyNames)
@@ -230,25 +314,54 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 
 	cmd.Flags().BoolVar(&noPromptFlag, "no-prompt", false, "run command without prompts")
 
+	cmd.Flags().StringVar(&messageFlag, "message", "", fmt.Sprintf("send a feedback message of up to %d characters", feedbackMessageLenMax))
+	cmd.Flags().StringArrayVar(&fieldFlags, "field", []string{}, fmt.Sprintf("add a \"key=value\" detail to the message (up to %d)", feedbackFieldsMax))
+	cmd.Flags().StringVar(&typeFlag, "type", FeedbackTypeComment, fmt.Sprintf("type of the message: %s", strings.Join(feedbackTypes, ", ")))
+	_ = cmd.Flags().MarkHidden("message")
+	_ = cmd.Flags().MarkHidden("field")
+	_ = cmd.Flags().MarkHidden("type")
+
 	return cmd
 }
 
-// runFeedbackCommand will open the user's browser to the feedback survey webpage.
+// runFeedbackCommand will send a feedback message or open the user's browser to the feedback survey webpage.
 func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command) error {
-	if len(SurveyStore) == 0 {
+	usesMessageFlags := cmd.Flags().Changed("message") || cmd.Flags().Changed("field") || cmd.Flags().Changed("type")
+	if usesMessageFlags && !clients.Config.WithExperimentOn(experiment.FeedbackMessage) {
+		return slackerror.New(slackerror.ErrExperimentRequired).
+			WithMessage("The --message, --type, and --field flags require an experiment to be enabled").
+			WithRemediation("Enable the %s experiment with %s",
+				style.Highlight(string(experiment.FeedbackMessage)),
+				style.CommandText("--experiment "+string(experiment.FeedbackMessage)),
+			)
+	}
+
+	if cmd.Flags().Changed("message") {
+		if cmd.Flags().Changed("name") {
+			return slackerror.New(slackerror.ErrMismatchedFlags).
+				WithMessage("The --message and --name flags cannot be used together").
+				WithRemediation("Send a message with %s", style.Highlight(`--message "<text>"`))
+		}
+		return sendFeedbackMessage(ctx, clients, messageFlag, typeFlag, fieldFlags)
+	}
+	if len(fieldFlags) > 0 || cmd.Flags().Changed("type") {
+		return slackerror.New(slackerror.ErrMissingFlag).
+			WithMessage("The --field and --type flags require a --message flag").
+			WithRemediation("Include the feedback message with %s", style.Highlight(`--message "<text>"`))
+	}
+
+	surveys := availableSurveys(clients)
+
+	if len(surveys) == 0 {
 		clients.IO.PrintInfo(ctx, false, "No feedback options currently available; please try again later")
 		return nil
 	}
 
-	surveyNames, surveyPromptOptions := initSurveyOpts(ctx, clients, SurveyStore)
+	surveyNames, surveyPromptOptions, surveyPromptDescriptions := initSurveyOpts(ctx, clients, surveys)
 
-	if _, ok := SurveyStore[surveyNameFlag]; !ok && surveyNameFlag != "" {
+	if _, ok := surveys[surveyNameFlag]; !ok && surveyNameFlag != "" {
 		return slackerror.New(slackerror.ErrFeedbackNameInvalid).
 			WithMessage("Invalid feedback name provided: %s", surveyNameFlag)
-	}
-
-	if surveyNameFlag == "" && noPromptFlag {
-		return slackerror.New(slackerror.ErrFeedbackNameRequired)
 	}
 
 	clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
@@ -260,17 +373,29 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 
 	surveyName := surveyNameFlag
 	if surveyName == "" {
-		if len(surveyNames) == 1 {
+		switch {
+		case len(surveyNames) == 1:
 			surveyName = surveyNames[0]
-		} else {
-			surveyName, err = chooseSurveyPrompt(ctx, clients, surveyNames, surveyPromptOptions)
+		case skipPrompts(clients):
+			// Show every feedback option since none can be chosen without a prompt
+			for i, name := range surveyNames {
+				if i > 0 {
+					clients.IO.PrintInfo(ctx, false, "")
+				}
+				if err := printSurvey(ctx, clients, surveys[name]); err != nil {
+					return err
+				}
+			}
+			return nil
+		default:
+			surveyName, err = chooseSurveyPrompt(ctx, clients, surveyNames, surveyPromptOptions, surveyPromptDescriptions)
 			if err != nil {
 				return err
 			}
 		}
 	}
 
-	err = executeSurvey(ctx, clients, SurveyStore[surveyName])
+	err = executeSurvey(ctx, clients, surveys[surveyName])
 	if err != nil {
 		return err
 	}
@@ -278,53 +403,92 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 	return nil
 }
 
+// availableSurveys returns the surveys that can be chosen, leaving out any
+// survey that requires an experiment that isn't enabled
+func availableSurveys(clients *shared.ClientFactory) map[string]SlackSurvey {
+	surveys := map[string]SlackSurvey{}
+	for name, s := range SurveyStore {
+		if s.Experiment != "" && !clients.Config.WithExperimentOn(s.Experiment) {
+			continue
+		}
+		surveys[name] = s
+	}
+	return surveys
+}
+
+// skipPrompts returns true if the feedback command should run without prompts
+func skipPrompts(clients *shared.ClientFactory) bool {
+	return clients.Config.ForceFlag || noPromptFlag
+}
+
 // initSurveyOpts prepares prompt options based on the survey store
-func initSurveyOpts(ctx context.Context, clients *shared.ClientFactory, surveys map[string]SlackSurvey) ([]string, []string) {
+func initSurveyOpts(ctx context.Context, clients *shared.ClientFactory, surveys map[string]SlackSurvey) ([]string, []string, []string) {
 	var sortedSurveys []SlackSurvey
 
 	// Sort survey options consistently
-	for _, s := range SurveyStore {
+	for _, s := range surveys {
 		sortedSurveys = append(sortedSurveys, s)
 	}
 	sort.Slice(sortedSurveys, func(i, j int) bool {
+		// General feedback is listed first as the default option
+		if (sortedSurveys[i].Name == GeneralFeedback) != (sortedSurveys[j].Name == GeneralFeedback) {
+			return sortedSurveys[i].Name == GeneralFeedback
+		}
 		return sortedSurveys[i].PromptDisplayText < sortedSurveys[j].PromptDisplayText
 	})
 
 	// Initialize survey options
 	var names []string
 	var opts []string
+	var descriptions []string
 	for _, s := range sortedSurveys {
 		if s.Config == nil {
 			clients.IO.PrintDebug(ctx, "survey config not set; skipping %s", s.Name)
 			continue
 		}
 		names = append(names, s.Name)
-		cfg, err := s.Config(clients).GetSurveyConfig(ctx, s.Name)
-		if err != nil {
-			if !slackerror.IsErrorType(err, slackerror.ErrSurveyConfigNotFound) {
-				clients.IO.PrintDebug(ctx, "Error getting survey config for %s: %s", s.Name, err)
-			}
-			opts = append(opts, s.PromptDisplayText)
-			continue
-		}
-		if cfg.CompletedAt == "" {
-			opts = append(opts, s.PromptDisplayText)
-			continue
-		}
-		t, err := time.Parse(time.RFC3339, cfg.CompletedAt)
-		if err != nil {
-			clients.IO.PrintDebug(ctx, "%s", err.Error())
-			opts = append(opts, s.PromptDisplayText)
-			continue
-		}
-		opts = append(opts, fmt.Sprintf("%s (completed %s)", s.PromptDisplayText, t.Format("January 2, 2006")))
+		opts = append(opts, s.PromptDisplayText)
+		descriptions = append(descriptions, surveyPromptDescription(ctx, clients, s))
 	}
 
-	return names, opts
+	return names, opts, descriptions
+}
+
+// surveyPromptDescription returns the survey description with the date the
+// survey was last completed, if it has been
+func surveyPromptDescription(ctx context.Context, clients *shared.ClientFactory, s SlackSurvey) string {
+	cfg, err := s.Config(clients).GetSurveyConfig(ctx, s.Name)
+	if err != nil {
+		if !slackerror.IsErrorType(err, slackerror.ErrSurveyConfigNotFound) {
+			clients.IO.PrintDebug(ctx, "Error getting survey config for %s: %s", s.Name, err)
+		}
+		return s.PromptDescription
+	}
+	if cfg.CompletedAt == "" {
+		return s.PromptDescription
+	}
+	t, err := time.Parse(time.RFC3339, cfg.CompletedAt)
+	if err != nil {
+		clients.IO.PrintDebug(ctx, "%s", err.Error())
+		return s.PromptDescription
+	}
+	completed := fmt.Sprintf("(completed %s)", t.Format("January 2, 2006"))
+	return strings.TrimSpace(s.PromptDescription + " " + completed)
 }
 
 // executeSurvey prints a message, opens the survey URL and marks the survey as completed
 func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSurvey) error {
+	if s.Run != nil {
+		clients.IO.PrintTrace(ctx, slacktrace.FeedbackMessage, s.Name)
+		if skipPrompts(clients) {
+			if s.Info != nil {
+				s.Info(ctx, clients)
+			}
+			return nil
+		}
+		return s.Run(ctx, clients)
+	}
+
 	// Display survey info
 	if s.Info != nil {
 		s.Info(ctx, clients)
@@ -334,7 +498,7 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 
 	var err error
 	var ok bool
-	if !noPromptFlag {
+	if !skipPrompts(clients) {
 		ok, err = clients.IO.ConfirmPrompt(ctx, "Open in browser?", iostreams.ConfirmPromptConfig{
 			Default: true,
 		})
@@ -343,13 +507,9 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 		}
 	}
 
-	url := s.URL.RawPath
-
-	if !s.SkipQueryParams {
-		url, err = addQueryParams(ctx, clients, s.URL.RawPath)
-		if err != nil {
-			return err
-		}
+	url, err := surveyURL(ctx, clients, s)
+	if err != nil {
+		return err
 	}
 
 	if ok { // Open survey in browser
@@ -362,9 +522,206 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 	return s.SetCompletedAtTimestamp(ctx, clients, s.Name)
 }
 
+// printSurvey prints the survey info and URL without marking the survey as completed
+func printSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSurvey) error {
+	if s.Info != nil {
+		s.Info(ctx, clients)
+	}
+	clients.IO.PrintTrace(ctx, slacktrace.FeedbackMessage, s.Name)
+	if s.Run != nil {
+		return nil
+	}
+	url, err := surveyURL(ctx, clients, s)
+	if err != nil {
+		return err
+	}
+	clients.IO.PrintInfo(ctx, false, "Feedback URL: \n%s", style.Secondary(url))
+	return nil
+}
+
+// surveyURL returns the survey URL with query params unless the survey skips them
+func surveyURL(ctx context.Context, clients *shared.ClientFactory, s SlackSurvey) (string, error) {
+	if s.SkipQueryParams {
+		return s.URL.RawPath, nil
+	}
+	return addQueryParams(ctx, clients, s.URL.RawPath)
+}
+
+// sendFeedbackMessage sends the feedback message and fields with the developer.feedback API method
+func sendFeedbackMessage(ctx context.Context, clients *shared.ClientFactory, message string, feedbackType string, fieldArgs []string) error {
+	message, err := validateFeedbackMessage(message)
+	if err != nil {
+		return err
+	}
+	feedbackType = strings.ToLower(strings.TrimSpace(feedbackType))
+	if !slices.Contains(feedbackTypes, feedbackType) {
+		return slackerror.New(slackerror.ErrInvalidFlag).
+			WithMessage("The feedback type is invalid: %s", feedbackType).
+			WithRemediation("Choose a --type of %s", strings.Join(feedbackTypes, ", "))
+	}
+	fields, err := parseFeedbackFields(fieldArgs)
+	if err != nil {
+		return err
+	}
+
+	auth, err := getFeedbackAuth(ctx, clients)
+	if err != nil {
+		return err
+	}
+
+	return postFeedbackMessage(ctx, clients, auth, api.FeedbackRequest{
+		Message: message,
+		Type:    feedbackType,
+		Fields:  fields,
+	})
+}
+
+// promptFeedbackMessage prompts for the type and message of feedback to send
+// with the developer.feedback API method
+func promptFeedbackMessage(ctx context.Context, clients *shared.ClientFactory) error {
+	auth, err := getFeedbackAuth(ctx, clients)
+	if err != nil {
+		return err
+	}
+
+	selection, err := clients.IO.SelectPrompt(ctx, "Type of feedback", feedbackPromptTypes,
+		iostreams.SelectPromptConfig{
+			Required: true,
+			Description: func(value string, index int) string {
+				return feedbackTypeDescriptions[value]
+			},
+		})
+	if err != nil {
+		return err
+	}
+	feedbackType := selection.Option
+	if selection.Prompt {
+		feedbackType = feedbackPromptTypes[selection.Index]
+	}
+
+	message, err := clients.IO.InputPrompt(ctx, "Share your feedback", iostreams.InputPromptConfig{
+		Required: true,
+	})
+	if err != nil {
+		return err
+	}
+	message, err = validateFeedbackMessage(message)
+	if err != nil {
+		return err
+	}
+
+	return postFeedbackMessage(ctx, clients, auth, api.FeedbackRequest{
+		Message: message,
+		Type:    feedbackType,
+	})
+}
+
+// validateFeedbackMessage returns the trimmed message or an error if the
+// message is empty or too long
+func validateFeedbackMessage(message string) (string, error) {
+	message = strings.TrimSpace(message)
+	if message == "" {
+		return "", slackerror.New(slackerror.ErrMissingFlag).
+			WithMessage("The feedback message cannot be empty").
+			WithRemediation("Include the feedback message with %s", style.Highlight(`--message "<text>"`))
+	}
+	if utf8.RuneCountInString(message) > feedbackMessageLenMax {
+		return "", slackerror.New(slackerror.ErrInvalidFlag).
+			WithMessage("The feedback message must be %d characters or fewer", feedbackMessageLenMax)
+	}
+	return message, nil
+}
+
+// postFeedbackMessage sends the feedback request and prints the outcome
+func postFeedbackMessage(ctx context.Context, clients *shared.ClientFactory, auth *types.SlackAuth, req api.FeedbackRequest) error {
+	err := clients.API().SendFeedback(ctx, auth.Token, req)
+	if err != nil {
+		slackErr := slackerror.ToSlackError(err)
+		switch slackErr.Code {
+		case slackerror.ErrRatelimited:
+			return slackErr.
+				WithMessage("The daily limit of feedback messages was reached").
+				WithRemediation("Try again tomorrow, or share feedback another way with %s", style.Commandf("feedback", false))
+		case slackerror.ErrInvalidAuth:
+			return slackErr.
+				WithMessage("Feedback must be sent with a Slack CLI login token").
+				WithRemediation("Log in with %s, or share feedback another way with %s", style.Commandf("login", false), style.Commandf("feedback", false))
+		}
+		return slackErr
+	}
+
+	clients.IO.PrintInfo(ctx, false, "\n%s", style.Sectionf(style.TextSection{
+		Emoji: "love_letter",
+		Text:  "Feedback Sent",
+		Secondary: []string{
+			leadMessage,
+			"Messages are read by the Slack team but don't receive replies",
+		},
+	}))
+	return nil
+}
+
+// parseFeedbackFields converts "key=value" arguments into the fields sent with feedback.
+// A "type" field is rejected since the --type flag sets the type of feedback.
+func parseFeedbackFields(fieldArgs []string) (map[string]string, error) {
+	fields := map[string]string{}
+	for _, arg := range fieldArgs {
+		key, value, ok := strings.Cut(arg, "=")
+		if !ok {
+			return nil, slackerror.New(slackerror.ErrInvalidFlag).
+				WithMessage("The --field flag must be formatted as \"key=value\": %s", arg)
+		}
+		if !feedbackFieldNamePattern.MatchString(key) {
+			return nil, slackerror.New(slackerror.ErrInvalidFieldName).
+				WithMessage("The feedback field name is invalid: %s", key)
+		}
+		if key == feedbackTypeFieldName {
+			return nil, slackerror.New(slackerror.ErrInvalidFieldName).
+				WithMessage("The feedback field name is reserved: %s", key).
+				WithRemediation("Set the type of feedback with the --type flag")
+		}
+		if _, exists := fields[key]; exists {
+			return nil, slackerror.New(slackerror.ErrInvalidFlag).
+				WithMessage("The feedback field was provided more than once: %s", key)
+		}
+		if utf8.RuneCountInString(value) > feedbackFieldValueLenMax {
+			return nil, slackerror.New(slackerror.ErrInvalidFlag).
+				WithMessage("The value of the feedback field %s must be %d characters or fewer", key, feedbackFieldValueLenMax)
+		}
+		fields[key] = value
+	}
+	if len(fields) > feedbackFieldsMax {
+		return nil, slackerror.New(slackerror.ErrTooManyFields).
+			WithMessage("At most %d feedback fields can be provided but %d were given", feedbackFieldsMax, len(fields))
+	}
+	return fields, nil
+}
+
+// getFeedbackAuth returns the login used to send feedback from the --token or
+// --team flags, the only login, or a selection prompt between logins
+func getFeedbackAuth(ctx context.Context, clients *shared.ClientFactory) (*types.SlackAuth, error) {
+	if clients.Config.TokenFlag != "" {
+		auth, err := clients.Auth().AuthWithToken(ctx, clients.Config.TokenFlag)
+		if err != nil {
+			return nil, err
+		}
+		return &auth, nil
+	}
+	auths, err := clients.Auth().Auths(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(auths) == 0 {
+		return nil, slackerror.New(slackerror.ErrNotAuthed).
+			WithMessage("You must be logged in to send a feedback message").
+			WithRemediation("Log in with %s, or share feedback without logging in with %s", style.Commandf("login", false), style.Commandf("feedback", false))
+	}
+	return prompts.PromptTeamSlackAuth(ctx, clients, "Select a team to send feedback from", nil)
+}
+
 // chooseSurveyPrompt prompts the user to select a survey
-func chooseSurveyPrompt(ctx context.Context, clients *shared.ClientFactory, surveyNames []string, surveyPromptOptions []string) (string, error) {
-	msg := "What type of feedback would you like to give?\n"
+func chooseSurveyPrompt(ctx context.Context, clients *shared.ClientFactory, surveyNames []string, surveyPromptOptions []string, surveyPromptDescriptions []string) (string, error) {
+	msg := "Feedback options"
 
 	var survey string
 	selection, err := clients.IO.SelectPrompt(ctx, msg, surveyPromptOptions,
@@ -373,8 +730,8 @@ func chooseSurveyPrompt(ctx context.Context, clients *shared.ClientFactory, surv
 			Required: true,
 			PageSize: 4,
 			Description: func(value string, index int) string {
-				if index < len(surveyNames) {
-					return SurveyStore[surveyNames[index]].PromptDescription
+				if index < len(surveyPromptDescriptions) {
+					return surveyPromptDescriptions[index]
 				}
 				return ""
 			}})
@@ -385,8 +742,6 @@ func chooseSurveyPrompt(ctx context.Context, clients *shared.ClientFactory, surv
 	} else if selection.Prompt {
 		survey = surveyNames[selection.Index]
 	}
-
-	fmt.Println()
 
 	return survey, nil
 }

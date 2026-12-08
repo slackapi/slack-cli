@@ -30,6 +30,9 @@ type Experiment string
 // e.g. --experiment=first-toggle,second-toggle
 
 const (
+	// FeedbackMessage experiment enables sending feedback messages from the feedback command.
+	FeedbackMessage Experiment = "feedback-message"
+
 	// Lipgloss experiment shows pretty styles.
 	Lipgloss Experiment = "lipgloss"
 
@@ -40,6 +43,7 @@ const (
 // AllExperiments is a list of all available experiments that can be enabled
 // Please also add here 👇
 var AllExperiments = []Experiment{
+	FeedbackMessage,
 	Lipgloss,
 	Placeholder,
 }
