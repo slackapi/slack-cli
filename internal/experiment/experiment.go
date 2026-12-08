@@ -33,6 +33,9 @@ const (
 	// AutoUpdate experiment installs Slack CLI updates without a prompt.
 	AutoUpdate Experiment = "auto-update"
 
+	// FeedbackMessage experiment enables sending feedback messages from the feedback command.
+	FeedbackMessage Experiment = "feedback-message"
+
 	// Lipgloss experiment shows pretty styles.
 	Lipgloss Experiment = "lipgloss"
 
@@ -44,6 +47,7 @@ const (
 // Please also add here 👇
 var AllExperiments = []Experiment{
 	AutoUpdate,
+	FeedbackMessage,
 	Lipgloss,
 	Placeholder,
 }
