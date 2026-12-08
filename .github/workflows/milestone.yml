@@ -30,6 +30,8 @@ jobs:
         with:
           client-id: ${{ secrets.GH_APP_CLIENT_ID_RELEASER }}
           private-key: ${{ secrets.GH_APP_PRIVATE_KEY_RELEASER }}
+          permission-issues: write
+          permission-pull-requests: write
 
       - name: Checkout repo
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
