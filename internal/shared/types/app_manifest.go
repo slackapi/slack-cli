@@ -307,7 +307,7 @@ type ManifestSlashCommandsItem struct {
 type Search struct {
 	SearchFunctionCallbackID        string                  `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
 	SearchFiltersFunctionCallbackID string                  `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
-	SlackbotMetadata                *SearchSlackbotMetadata `json:"slackbot_metadata,omitempty" yaml:"slackbot_metadata,omitempty"`
+	SlackbotMetadata                *SearchSlackbotMetadata `json:"slackbot_metadata,omitempty" yaml:"slackbot_metadata,flow,omitempty"`
 }
 
 // SearchSlackbotMetadata describes how AI interacts with a search connector.
