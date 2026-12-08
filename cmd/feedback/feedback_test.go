@@ -24,6 +24,7 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/config"
+	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -154,56 +155,6 @@ func TestFeedbackCommand(t *testing.T) {
 		clientsMock.Browser.AssertCalled(t, "OpenURL", "https://survey.com?project_id=projectID&system_id=systemID&utm_medium=cli&utm_source=cli")
 		clientsMock.IO.AssertCalled(t, "PrintTrace", mock.Anything, slacktrace.FeedbackMessage, []string{SlackPlatformFeedback})
 	})
-}
-
-func Test_initSurveyOpts(t *testing.T) {
-	tests := map[string]struct {
-		surveyConfig         config.SurveyConfig
-		surveyConfigErr      error
-		expectedDescriptions []string
-	}{
-		"uses the description when not yet completed": {
-			surveyConfig:         config.SurveyConfig{},
-			expectedDescriptions: []string{"About A"},
-		},
-		"uses the description when the config is not found": {
-			surveyConfigErr:      slackerror.New(slackerror.ErrSurveyConfigNotFound),
-			expectedDescriptions: []string{"About A"},
-		},
-		"adds the completed date after the description": {
-			surveyConfig:         config.SurveyConfig{CompletedAt: "2026-12-07T15:04:47-05:00"},
-			expectedDescriptions: []string{"About A (completed December 7, 2026)"},
-		},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			ctx := slackcontext.MockContext(t.Context())
-			clientsMock := shared.NewClientsMock()
-			clientsMock.AddDefaultMocks()
-			scm := &config.SystemConfigMock{}
-			scm.On("GetSurveyConfig", mock.Anything, "A").Return(tc.surveyConfig, tc.surveyConfigErr)
-			clientsMock.Config.SystemConfig = scm
-			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-
-			_surveys := SurveyStore
-			SurveyStore = map[string]SlackSurvey{
-				"A": {
-					Name:              "A",
-					PromptDisplayText: "A",
-					PromptDescription: "About A",
-					Config: func(clients *shared.ClientFactory) SurveyConfigInterface {
-						return clients.Config.SystemConfig
-					},
-				},
-			}
-			defer func() { SurveyStore = _surveys }()
-
-			names, opts, descriptions := initSurveyOpts(ctx, clients, SurveyStore)
-			assert.Equal(t, []string{"A"}, names)
-			assert.Equal(t, []string{"A"}, opts)
-			assert.Equal(t, tc.expectedDescriptions, descriptions)
-		})
-	}
 }
 
 func TestShowSurveyMessages(t *testing.T) {
@@ -342,12 +293,12 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			ExpectedOutputs: []string{
 				"feedback@slack.com",
 				"https://docs.slack.dev/developer-support",
-				"Deprecation of --name",
 			},
 		},
 		"prints every feedback option with --force": {
 			CmdArgs: []string{"--force"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedOutputs: []string{
@@ -363,6 +314,51 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
+		"prints feedback options without the message hint with --force when the experiment is off": {
+			CmdArgs: []string{"--force"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedOutputs: []string{
+				"https://github.com/slackapi/slack-cli/issues",
+				"https://docs.slack.dev/developer-support?",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				output := cm.GetCombinedOutput()
+				assert.NotContains(t, output, "--message")
+			},
+		},
+		"leaves out general feedback from the prompt when the experiment is off": {
+			CmdArgs: []string{},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+				cm.IO.On("SelectPrompt", mock.Anything, "Feedback options", []string{SurveyStore[SlackCLIFeedback].PromptDisplayText, SurveyStore[SlackPlatformFeedback].PromptDisplayText}, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+			},
+			ExpectedOutputs: []string{"https://github.com/slackapi/slack-cli/issues"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertCalled(t, "SelectPrompt", mock.Anything, "Feedback options", []string{SurveyStore[SlackCLIFeedback].PromptDisplayText, SurveyStore[SlackPlatformFeedback].PromptDisplayText}, mock.Anything)
+				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"errors for the general feedback name when the experiment is off": {
+			CmdArgs: []string{"--name", "general"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupFeedbackCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrFeedbackNameInvalid},
+		},
+		"errors for the message flag when the experiment is off": {
+			CmdArgs:              []string{"--message", "Hello"},
+			ExpectedErrorStrings: []string{slackerror.ErrExperimentRequired, "--experiment feedback-message"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"errors for the type and field flags when the experiment is off": {
+			CmdArgs:              []string{"--type", "idea", "--field", "command=run"},
+			ExpectedErrorStrings: []string{slackerror.ErrExperimentRequired},
+		},
 		"prints a feedback option without prompts with --name and --force": {
 			CmdArgs: []string{"--name", "slack-cli", "--force"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
@@ -373,14 +369,12 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
-		"supports the deprecated --no-prompt flag": {
+		"supports the --no-prompt flag": {
 			CmdArgs: []string{"--no-prompt"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedOutputs: []string{
-				"Deprecation of --no-prompt",
-				"--force",
 				"https://github.com/slackapi/slack-cli/issues",
 				"https://docs.slack.dev/developer-support?",
 			},
@@ -392,6 +386,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 				cm.IO.On("SelectPrompt", mock.Anything, "Feedback options", []string{SurveyStore[GeneralFeedback].PromptDisplayText, SurveyStore[SlackCLIFeedback].PromptDisplayText, SurveyStore[SlackPlatformFeedback].PromptDisplayText}, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
@@ -411,6 +406,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--name", "general"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, nil)
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedErrorStrings: []string{slackerror.ErrNotAuthed},
@@ -423,6 +419,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--message", "  Deploys are fast!  "},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.API.On("SendFeedback", mock.Anything, "xoxp-001", api.FeedbackRequest{Message: "Deploys are fast!", Type: "comment", Fields: map[string]string{}}).Return(nil)
 			},
 			ExpectedOutputs: []string{"Feedback Sent", leadMessage},
@@ -434,6 +431,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 		"sends a message with fields using the token flag": {
 			CmdArgs: []string{"--message", "Run is slow", "--type", "Issue", "--field", "command=run", "--field", "notes=a=b", "--field", "empty=", "--token", "xoxp-flag"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.Auth.On("AuthWithToken", mock.Anything, "xoxp-flag").Return(types.SlackAuth{Token: "xoxp-flag"}, nil)
 				cm.API.On("SendFeedback", mock.Anything, "xoxp-flag", api.FeedbackRequest{
 					Message: "Run is slow",
@@ -455,6 +453,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--message", "Hello"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, nil)
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 			},
 			ExpectedErrorStrings: []string{slackerror.ErrNotAuthed},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -463,26 +462,32 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 		},
 		"errors when the message is empty": {
 			CmdArgs:              []string{"--message", "   "},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrMissingFlag},
 		},
 		"errors when the message is too long": {
 			CmdArgs:              []string{"--message", strings.Repeat("a", feedbackMessageLenMax+1)},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
 		},
 		"errors when a field is not a key and value": {
 			CmdArgs:              []string{"--message", "Hello", "--field", "command"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
 		},
 		"errors when a field name is invalid": {
 			CmdArgs:              []string{"--message", "Hello", "--field", "Bad-Name=value"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFieldName},
 		},
 		"errors when a field value is too long": {
 			CmdArgs:              []string{"--message", "Hello", "--field", "notes=" + strings.Repeat("a", feedbackFieldValueLenMax+1)},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
 		},
 		"errors when a field is repeated": {
 			CmdArgs:              []string{"--message", "Hello", "--field", "a=1", "--field", "a=2"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag},
 		},
 		"errors when there are too many fields": {
@@ -493,32 +498,39 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 				}
 				return args
 			}(),
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrTooManyFields},
 		},
 		"errors when the type is invalid": {
 			CmdArgs:              []string{"--message", "Hello", "--type", "question"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFlag, "issue, idea, praise, comment"},
 		},
 		"errors when the type field is set with a field flag": {
 			CmdArgs:              []string{"--message", "Hello", "--field", "type=idea"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidFieldName, "reserved"},
 		},
 		"errors when the type is used without a message": {
 			CmdArgs:              []string{"--type", "idea"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrMissingFlag},
 		},
 		"errors when fields are used without a message": {
 			CmdArgs:              []string{"--field", "command=run"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrMissingFlag},
 		},
 		"errors when the message and name flags are used together": {
 			CmdArgs:              []string{"--message", "Hello", "--name", "slack-cli"},
+			Setup:                enableFeedbackMessageExperiment,
 			ExpectedErrorStrings: []string{slackerror.ErrMismatchedFlags},
 		},
 		"returns api errors from sending the message": {
 			CmdArgs: []string{"--message", "Hello"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.API.On("SendFeedback", mock.Anything, mock.Anything, mock.Anything).
 					Return(slackerror.NewAPIError(slackerror.ErrFeedbackNotSent, "", nil, "developer.feedback"))
 			},
@@ -528,6 +540,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--message", "Hello"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.API.On("SendFeedback", mock.Anything, mock.Anything, mock.Anything).
 					Return(slackerror.NewAPIError(slackerror.ErrRatelimited, "", nil, "developer.feedback"))
 			},
@@ -537,6 +550,13 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 		cmd := NewFeedbackCommand(cf)
 		return cmd
 	})
+}
+
+// enableFeedbackMessageExperiment turns on the experiment for sending feedback messages
+func enableFeedbackMessageExperiment(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+	cm.AddDefaultMocks()
+	cm.Config.ExperimentsFlag = append(cm.Config.ExperimentsFlag, string(experiment.FeedbackMessage))
+	cm.Config.LoadExperiments(ctx, cm.IO.PrintDebug)
 }
 
 // setupFeedbackCommandMocks prepares common mocks for these tests
