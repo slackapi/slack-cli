@@ -156,8 +156,6 @@ func outputTriggersList(ctx context.Context, triggers []types.DeployedTrigger, c
 }
 
 func showMoreTriggers(ctx context.Context, cmd *cobra.Command, clients *shared.ClientFactory, app types.App, cursor string) error {
-	var triggersList = []string{}
-
 	token := config.GetContextToken(ctx)
 	args := api.TriggerListRequest{
 		AppID:  app.AppID,
@@ -184,8 +182,7 @@ func showMoreTriggers(ctx context.Context, cmd *cobra.Command, clients *shared.C
 		if err != nil {
 			return err
 		}
-		triggersList = append(triggersList, trigs...)
-		cmd.Printf("%s\n", strings.Join(triggersList, "\n"))
+		cmd.Printf("%s\n", strings.Join(trigs, "\n"))
 		cmd.Println()
 		if nextCursor != "" {
 			proceed, err = clients.IO.ConfirmPrompt(ctx, "Show more triggers?", iostreams.ConfirmPromptConfig{
