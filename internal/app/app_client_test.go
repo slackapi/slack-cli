@@ -784,3 +784,170 @@ func TestAppClient_CleanupAppsJSONFiles(t *testing.T) {
 		})
 	}
 }
+
+// failingFs wraps a file system to fail the temp file write or the rename
+// used by writeFileAtomic
+type failingFs struct {
+	afero.Fs
+	failWrite  bool
+	failRename bool
+}
+
+type failingWriteFile struct {
+	afero.File
+}
+
+func (f failingWriteFile) Write([]byte) (int, error) {
+	return 0, errors.New("disk full")
+}
+
+func (f *failingFs) OpenFile(name string, flag int, perm os.FileMode) (afero.File, error) {
+	file, err := f.Fs.OpenFile(name, flag, perm)
+	if err != nil || !f.failWrite {
+		return file, err
+	}
+	return failingWriteFile{file}, nil
+}
+
+func (f *failingFs) Rename(oldname string, newname string) error {
+	if f.failRename {
+		return errors.New("rename failed")
+	}
+	return f.Fs.Rename(oldname, newname)
+}
+
+// requireNoTempFiles fails when anything other than the expected files remains in dir
+func requireNoTempFiles(t *testing.T, fs afero.Fs, dir string, expected ...string) {
+	entries, err := afero.ReadDir(fs, dir)
+	require.NoError(t, err)
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	assert.ElementsMatch(t, expected, names)
+}
+
+func Test_writeFileAtomic(t *testing.T) {
+	original := []byte(`{"apps":{"T123":{"app_id":"A123","team_id":"T123"}}}`)
+	tests := map[string]struct {
+		failWrite  bool
+		failRename bool
+		existing   []byte
+		expected   []byte
+		expectErr  bool
+	}{
+		"creates a missing file": {
+			expected: []byte(`{}`),
+		},
+		"replaces an existing file": {
+			existing: original,
+			expected: []byte(`{}`),
+		},
+		"keeps the original when the write fails": {
+			failWrite: true,
+			existing:  original,
+			expected:  original,
+			expectErr: true,
+		},
+		"keeps the original when the rename fails": {
+			failRename: true,
+			existing:   original,
+			expected:   original,
+			expectErr:  true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			memFs := afero.NewMemMapFs()
+			dir := filepath.Join("project", ".slack")
+			path := filepath.Join(dir, "apps.json")
+			require.NoError(t, memFs.MkdirAll(dir, 0755))
+			if tc.existing != nil {
+				require.NoError(t, afero.WriteFile(memFs, path, tc.existing, 0600))
+			}
+			fs := &failingFs{Fs: memFs, failWrite: tc.failWrite, failRename: tc.failRename}
+
+			err := writeFileAtomic(fs, path, []byte(`{}`), 0600)
+			if tc.expectErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			contents, err := afero.ReadFile(memFs, path)
+			require.NoError(t, err)
+			assert.Equal(t, string(tc.expected), string(contents))
+			requireNoTempFiles(t, memFs, dir, "apps.json")
+		})
+	}
+}
+
+func Test_writeFileAtomic_KeepsPermissions(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	path := filepath.Join("project", ".slack", "apps.json")
+	require.NoError(t, fs.MkdirAll(filepath.Dir(path), 0755))
+	require.NoError(t, afero.WriteFile(fs, path, []byte(`{}`), 0644))
+
+	require.NoError(t, writeFileAtomic(fs, path, []byte(`{"apps":{}}`), 0600))
+
+	info, err := fs.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0644), info.Mode().Perm())
+}
+
+// Test that saving the apps files leaves no temp files in the .slack directory
+func Test_AppClient_SaveApps_NoTempFiles(t *testing.T) {
+	ac, _, _, pathToAppsJSON, pathToDevAppsJSON, teardown := setup(t)
+	defer teardown(t)
+	require.NoError(t, ac.apps.Set(types.App{AppID: "A123", TeamID: "T123", TeamDomain: "deployed"}))
+	require.NoError(t, ac.apps.SetLocal(types.App{AppID: "A456", TeamID: "T456", TeamDomain: "local"}))
+	require.NoError(t, ac.ensureDir(pathToAppsJSON))
+
+	require.NoError(t, ac.saveDeployedApps())
+	require.NoError(t, ac.saveLocalApps())
+
+	requireNoTempFiles(t, ac.fs, filepath.Dir(pathToAppsJSON), filepath.Base(pathToAppsJSON), filepath.Base(pathToDevAppsJSON))
+}
+
+// Test that reading apps files with nothing to migrate doesn't write them back
+func Test_AppClient_ReadApps_NothingToMigrate_DoesNotWrite(t *testing.T) {
+	ac, _, _, pathToAppsJSON, pathToDevAppsJSON, teardown := setup(t)
+	defer teardown(t)
+	appsJSON := []byte(`{"apps":{"T123":{"app_id":"A123","team_domain":"deployed","team_id":"T123"}},"default":"deployed"}`)
+	devAppsJSON := []byte(`{"T456":{"app_id":"A456","team_domain":"local","team_id":"T456"}}`)
+	require.NoError(t, afero.WriteFile(ac.fs, pathToAppsJSON, appsJSON, 0600))
+	require.NoError(t, afero.WriteFile(ac.fs, pathToDevAppsJSON, devAppsJSON, 0600))
+	// Any write to the apps files would now fail
+	ac.fs = &failingFs{Fs: ac.fs, failWrite: true, failRename: true}
+
+	require.NoError(t, ac.readAllApps())
+
+	assert.Equal(t, "A123", ac.apps.GetDeployedByTeamID("T123").AppID)
+	assert.Equal(t, "A456", ac.apps.GetLocalByTeamID("T456").AppID)
+	assert.True(t, ac.apps.GetLocalByTeamID("T456").IsDev)
+	deployed, err := afero.ReadFile(ac.fs, pathToAppsJSON)
+	require.NoError(t, err)
+	assert.Equal(t, string(appsJSON), string(deployed))
+	local, err := afero.ReadFile(ac.fs, pathToDevAppsJSON)
+	require.NoError(t, err)
+	assert.Equal(t, string(devAppsJSON), string(local))
+}
+
+// Test that reading a legacy apps file keyed by team domain still writes the migration
+func Test_AppClient_ReadDeployedApps_Migrates_Writes(t *testing.T) {
+	ac, _, _, pathToAppsJSON, _, teardown := setup(t)
+	defer teardown(t)
+	appsJSON := []byte(`{"apps":{"deployed":{"app_id":"A123","name":"deployed","team_id":"T123"}}}`)
+	require.NoError(t, afero.WriteFile(ac.fs, pathToAppsJSON, appsJSON, 0600))
+
+	require.NoError(t, ac.readDeployedApps())
+
+	contents, err := afero.ReadFile(ac.fs, pathToAppsJSON)
+	require.NoError(t, err)
+	var saved struct {
+		Apps map[string]types.App `json:"apps"`
+	}
+	require.NoError(t, json.Unmarshal(contents, &saved))
+	require.Contains(t, saved.Apps, "T123")
+	assert.Equal(t, "deployed", saved.Apps["T123"].TeamDomain)
+	requireNoTempFiles(t, ac.fs, filepath.Dir(pathToAppsJSON), filepath.Base(pathToAppsJSON))
+}
