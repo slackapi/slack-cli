@@ -263,10 +263,14 @@ func Test_AppManifest_AppFeatures(t *testing.T) {
 				Search: &Search{
 					SearchFunctionCallbackID:        "movie_search",
 					SearchFiltersFunctionCallbackID: "movie_filters",
-					EnableAIAnswers:                 &truth,
+					SlackbotMetadata: &SearchSlackbotMetadata{
+						Description:  "Searches the film archive",
+						Examples:     []string{"Find films by Kubrick"},
+						ExampleQuery: "space odyssey",
+					},
 				},
 			},
-			want: `{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","search_filters_function_callback_id":"movie_filters","enable_ai_answers":true}}`,
+			want: `{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","search_filters_function_callback_id":"movie_filters","slackbot_metadata":{"description":"Searches the film archive","examples":["Find films by Kubrick"],"example_query":"space odyssey"}}}`,
 		},
 		"includes Work Objects settings when provided": {
 			features: AppFeatures{
@@ -408,6 +412,45 @@ func Test_AppManifest_AppFeatures_RichPreviews(t *testing.T) {
 			actualJSON, err := json.Marshal(manifest)
 			require.NoError(t, err)
 			assert.JSONEq(t, tc.manifestJSON, string(actualJSON))
+		})
+	}
+}
+
+func Test_AppManifest_AppFeatures_Search(t *testing.T) {
+	tests := map[string]struct {
+		manifestJSON string
+		expected     *Search
+		expectedJSON string
+	}{
+		"slackbot metadata is preserved": {
+			manifestJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","slackbot_metadata":{"description":"Searches the film archive","examples":["Find films by Kubrick"],"example_query":"space odyssey"}}}}`,
+			expected: &Search{
+				SearchFunctionCallbackID: "movie_search",
+				SlackbotMetadata: &SearchSlackbotMetadata{
+					Description:  "Searches the film archive",
+					Examples:     []string{"Find films by Kubrick"},
+					ExampleQuery: "space odyssey",
+				},
+			},
+			expectedJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","slackbot_metadata":{"description":"Searches the film archive","examples":["Find films by Kubrick"],"example_query":"space odyssey"}}}}`,
+		},
+		"enable ai answers is not sent": {
+			manifestJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","enable_ai_answers":true}}}`,
+			expected: &Search{
+				SearchFunctionCallbackID: "movie_search",
+			},
+			expectedJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search"}}}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var manifest AppManifest
+			err := json.Unmarshal([]byte(tc.manifestJSON), &manifest)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, manifest.Features.Search)
+			actualJSON, err := json.Marshal(manifest)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.expectedJSON, string(actualJSON))
 		})
 	}
 }
