@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -122,4 +123,87 @@ func Test_WriteFileAtomic_KeepsPermissions(t *testing.T) {
 	info, err := fs.Stat(path)
 	require.NoError(t, err)
 	assert.Equal(t, os.FileMode(0644), info.Mode().Perm())
+}
+
+func Test_WriteFileAtomic_RemovesStaleTempFiles(t *testing.T) {
+	fs := afero.NewMemMapFs()
+	dir := filepath.Join("project", ".slack")
+	path := filepath.Join(dir, "apps.json")
+	stalePath := filepath.Join(dir, ".apps.json.111.tmp")
+	recentPath := filepath.Join(dir, ".apps.json.222.tmp")
+	otherPath := filepath.Join(dir, ".apps.dev.json.333.tmp")
+	require.NoError(t, fs.MkdirAll(dir, 0755))
+	old := time.Now().Add(-time.Hour)
+	for _, tempPath := range []string{stalePath, recentPath, otherPath} {
+		require.NoError(t, afero.WriteFile(fs, tempPath, []byte(`{`), 0600))
+	}
+	require.NoError(t, fs.Chtimes(stalePath, old, old))
+	require.NoError(t, fs.Chtimes(otherPath, old, old))
+
+	require.NoError(t, WriteFileAtomic(fs, path, []byte(`{}`), 0600))
+
+	entries, err := afero.ReadDir(fs, dir)
+	require.NoError(t, err)
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	assert.ElementsMatch(t, []string{"apps.json", ".apps.json.222.tmp", ".apps.dev.json.333.tmp"}, names)
+}
+
+type deniedRenameFs struct {
+	afero.Fs
+	denials int
+	renames int
+}
+
+func (f *deniedRenameFs) Rename(oldname string, newname string) error {
+	f.renames++
+	if f.renames <= f.denials {
+		return &os.LinkError{Op: "rename", Old: oldname, New: newname, Err: os.ErrPermission}
+	}
+	return f.Fs.Rename(oldname, newname)
+}
+
+func Test_renameWithRetry(t *testing.T) {
+	tests := map[string]struct {
+		retriesEnabled  bool
+		denials         int
+		expectedRenames int
+		expectErr       bool
+	}{
+		"retries a denied rename until it succeeds": {
+			retriesEnabled:  true,
+			denials:         2,
+			expectedRenames: 3,
+		},
+		"gives up after the last attempt": {
+			retriesEnabled:  true,
+			denials:         renameAttempts,
+			expectedRenames: renameAttempts,
+			expectErr:       true,
+		},
+		"does not retry when retries are disabled": {
+			denials:         1,
+			expectedRenames: 1,
+			expectErr:       true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			originalEnabled, originalDelay := renameRetriesEnabled, renameRetryDelay
+			renameRetriesEnabled, renameRetryDelay = tc.retriesEnabled, 0
+			defer func() { renameRetriesEnabled, renameRetryDelay = originalEnabled, originalDelay }()
+			fs := &deniedRenameFs{Fs: afero.NewMemMapFs(), denials: tc.denials}
+			require.NoError(t, afero.WriteFile(fs, "old.json", []byte(`{}`), 0600))
+
+			err := renameWithRetry(fs, "old.json", "new.json")
+			if tc.expectErr {
+				require.ErrorIs(t, err, os.ErrPermission)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tc.expectedRenames, fs.renames)
+		})
+	}
 }
