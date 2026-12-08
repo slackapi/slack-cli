@@ -105,7 +105,7 @@ func Test_checkForUpdates(t *testing.T) {
 			expectedOutput: "A new version of the Slack CLI is available",
 			expectedPrompt: true,
 		},
-		"skips the prompt with the auto-update experiment": {
+		"skips the install when the binary is already current with the auto-update experiment": {
 			status:         http.StatusOK,
 			release:        "99.0.0",
 			installScript:  true,
