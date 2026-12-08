@@ -9,13 +9,12 @@ on:
       - published
   workflow_dispatch:
 
-concurrency: ${{ github.workflow }}-${{ github.ref }}
-
 jobs:
   rc:
     name: RC
     if: github.event_name != 'release' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    concurrency: ${{ github.workflow }}-${{ github.ref }}
     permissions:
       contents: read
     steps:
@@ -63,11 +62,9 @@ jobs:
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           commit-message: "chore: release slack-cli v${{ steps.version.outputs.next }}"
-          create-github-releases: true
           github-token: ${{ steps.credentials.outputs.token }}
           pr-draft: create
           pr-title: "chore: release slack-cli v${{ steps.version.outputs.next }}"
-          publish-script: npx changeset publish
           version-script: make rc RELEASE_VERSION=${{ steps.version.outputs.next }}
 
       - name: Label the release PR
@@ -87,6 +84,62 @@ jobs:
             fi
           done
           gh pr edit "$PR_NUMBER" "${args[@]}"
+
+  publish:
+    name: Publish
+    if: github.event_name != 'release' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    concurrency:
+      cancel-in-progress: false
+      group: ${{ github.workflow }}-publish-${{ github.sha }}
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts --verbose
+
+      - name: Check if publish is needed
+        id: check
+        run: |
+          npx changeset status --output="${RUNNER_TEMP}/status.json"
+          changesets=$(jq '.changesets | length' "${RUNNER_TEMP}/status.json")
+          version=$(jq -r .version package.json)
+          previous=$(git show HEAD^:package.json | jq -r .version)
+          if [ "$changesets" -ne 0 ]; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          elif [ "$version" != "$previous" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Gather credentials
+        if: steps.check.outputs.publish == 'true'
+        id: credentials
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.GH_APP_CLIENT_ID_RELEASER }}
+          private-key: ${{ secrets.GH_APP_PRIVATE_KEY_RELEASER }}
+          permission-contents: write
+
+      - name: Tag the version and create the GitHub release
+        if: steps.check.outputs.publish == 'true'
+        uses: changesets/action/publish@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          create-github-releases: true
+          github-token: ${{ steps.credentials.outputs.token }}
 
   notify:
     name: Notify
