@@ -902,3 +902,23 @@ func Test_AppManifest_AppSettings_FunctionRuntime(t *testing.T) {
 		})
 	}
 }
+
+func Test_AppManifest_Workflows(t *testing.T) {
+	tests := map[string]struct {
+		manifestJSON string
+	}{
+		"suggested triggers keep their input values": {
+			manifestJSON: `{"display_information":{"name":""},"workflows":{"send_a_message":{"title":"Send a message","description":"Sends a message","steps":[{"id":"0","function_id":"slack#/functions/send_message","inputs":{"channel_id":"{{inputs.channel_id}}","message":"Hello"}}],"suggested_triggers":[{"type":"shortcut","name":"Send a message","description":"Sends a message for you","inputs":{"channel_id":{"value":"{{data.channel_id}}"}}}]}}}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var manifest AppManifest
+			err := json.Unmarshal([]byte(tc.manifestJSON), &manifest)
+			require.NoError(t, err)
+			actualJSON, err := json.Marshal(manifest)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.manifestJSON, string(actualJSON))
+		})
+	}
+}
