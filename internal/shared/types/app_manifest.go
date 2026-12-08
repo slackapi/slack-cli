@@ -305,9 +305,16 @@ type ManifestSlashCommandsItem struct {
 
 // Search contains the search function of an app.
 type Search struct {
-	SearchFunctionCallbackID        string `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
-	SearchFiltersFunctionCallbackID string `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
-	EnableAIAnswers                 *bool  `json:"enable_ai_answers,omitempty" yaml:"enable_ai_answers,omitempty"`
+	SearchFunctionCallbackID        string                  `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
+	SearchFiltersFunctionCallbackID string                  `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
+	SlackbotMetadata                *SearchSlackbotMetadata `json:"slackbot_metadata,omitempty" yaml:"slackbot_metadata,omitempty"`
+}
+
+// SearchSlackbotMetadata describes how AI interacts with a search connector.
+type SearchSlackbotMetadata struct {
+	Description  string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Examples     []string `json:"examples,omitempty" yaml:"examples,flow,omitempty"`
+	ExampleQuery string   `json:"example_query,omitempty" yaml:"example_query,omitempty"`
 }
 
 // CodeChannels contains settings for apps that create code channels: dedicated
