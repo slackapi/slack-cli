@@ -17,6 +17,7 @@
 package update
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -24,4 +25,14 @@ import (
 // detach starts the command in a new session so it keeps running after the terminal closes.
 func detach(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+}
+
+// startDetached starts the command from newCommand detached from the terminal.
+func startDetached(newCommand func() *exec.Cmd) (*os.Process, error) {
+	command := newCommand()
+	detach(command)
+	if err := command.Start(); err != nil {
+		return nil, err
+	}
+	return command.Process, nil
 }
