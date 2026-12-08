@@ -31,6 +31,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -125,6 +126,14 @@ func Test_cleanupAndExit(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	clientsMock := shared.NewClientsMock()
 	var clients *shared.ClientFactory
+	lockedAtFlush := false
+	tracer.SetFlush(func() {
+		lockedAtFlush = !clients.RootCleanupMutex.TryLock()
+		if !lockedAtFlush {
+			clients.RootCleanupMutex.Unlock()
+		}
+	})
+	t.Cleanup(func() { tracer.SetFlush(nil) })
 	lockedAtExit := false
 	clientsMock.Os.On("Exit", int(iostreams.ExitCancel)).Run(func(mock.Arguments) {
 		lockedAtExit = !clients.RootCleanupMutex.TryLock()
@@ -142,6 +151,7 @@ func Test_cleanupAndExit(t *testing.T) {
 
 	appClientMock.AssertNumberOfCalls(t, "CleanUp", 1)
 	clientsMock.Os.AssertCalled(t, "Exit", int(iostreams.ExitCancel))
+	assert.True(t, lockedAtFlush, "a cleanup could start while the traces flushed")
 	assert.True(t, lockedAtExit, "a cleanup could start before the process exited")
 	assert.Equal(t, iostreams.ExitCancel, clients.IO.GetExitCode())
 }
