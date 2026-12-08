@@ -204,6 +204,23 @@ func Test_AppManifest_AppFeatures(t *testing.T) {
 			},
 			want: `{"app_home":{},"assistant_view":{"assistant_description":"magic","suggested_prompts":[{"title":"visit the beach","message":"what is glass"}]},"bot_user":{"display_name":"einstein"}}`,
 		},
+		"includes assistant view actions when provided": {
+			features: AppFeatures{
+				AssistantView: &AssistantView{
+					AssistantDescription: "magic",
+					Actions: []AgentViewAction{
+						{
+							Name:        "summarize",
+							Description: "summarize the current channel",
+						},
+					},
+				},
+				BotUser: BotUser{
+					DisplayName: "einstein",
+				},
+			},
+			want: `{"app_home":{},"assistant_view":{"assistant_description":"magic","actions":[{"name":"summarize","description":"summarize the current channel"}]},"bot_user":{"display_name":"einstein"}}`,
+		},
 		"includes agent view when provided": {
 			features: AppFeatures{
 				AgentView: &AgentView{
@@ -246,10 +263,14 @@ func Test_AppManifest_AppFeatures(t *testing.T) {
 				Search: &Search{
 					SearchFunctionCallbackID:        "movie_search",
 					SearchFiltersFunctionCallbackID: "movie_filters",
-					EnableAIAnswers:                 &truth,
+					SlackbotMetadata: &SearchSlackbotMetadata{
+						Description:  "Searches the film archive",
+						Examples:     []string{"Find films by Kubrick"},
+						ExampleQuery: "space odyssey",
+					},
 				},
 			},
-			want: `{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","search_filters_function_callback_id":"movie_filters","enable_ai_answers":true}}`,
+			want: `{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","search_filters_function_callback_id":"movie_filters","slackbot_metadata":{"description":"Searches the film archive","examples":["Find films by Kubrick"],"example_query":"space odyssey"}}}`,
 		},
 		"includes Work Objects settings when provided": {
 			features: AppFeatures{
@@ -288,6 +309,18 @@ func Test_AppManifest_AppFeatures(t *testing.T) {
 				},
 			},
 			want: `{"app_home":{},"bot_user":{"display_name":"coding_agent"},"code_channels":{"enabled":true,"slash_command_url":"https://example.com/slack/code-channel-commands"}}`,
+		},
+		"serializes code channels suppress mention ephemeral false explicitly": {
+			features: AppFeatures{
+				BotUser: BotUser{
+					DisplayName: "coding_agent",
+				},
+				CodeChannels: &CodeChannels{
+					Enabled:                  new(true),
+					SuppressMentionEphemeral: new(false),
+				},
+			},
+			want: `{"app_home":{},"bot_user":{"display_name":"coding_agent"},"code_channels":{"enabled":true,"suppress_mention_ephemeral":false}}`,
 		},
 		"serializes code channels disabled explicitly": {
 			features: AppFeatures{
@@ -379,6 +412,45 @@ func Test_AppManifest_AppFeatures_RichPreviews(t *testing.T) {
 			actualJSON, err := json.Marshal(manifest)
 			require.NoError(t, err)
 			assert.JSONEq(t, tc.manifestJSON, string(actualJSON))
+		})
+	}
+}
+
+func Test_AppManifest_AppFeatures_Search(t *testing.T) {
+	tests := map[string]struct {
+		manifestJSON string
+		expected     *Search
+		expectedJSON string
+	}{
+		"slackbot metadata is preserved": {
+			manifestJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","slackbot_metadata":{"description":"Searches the film archive","examples":["Find films by Kubrick"],"example_query":"space odyssey"}}}}`,
+			expected: &Search{
+				SearchFunctionCallbackID: "movie_search",
+				SlackbotMetadata: &SearchSlackbotMetadata{
+					Description:  "Searches the film archive",
+					Examples:     []string{"Find films by Kubrick"},
+					ExampleQuery: "space odyssey",
+				},
+			},
+			expectedJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","slackbot_metadata":{"description":"Searches the film archive","examples":["Find films by Kubrick"],"example_query":"space odyssey"}}}}`,
+		},
+		"enable ai answers is not sent": {
+			manifestJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search","enable_ai_answers":true}}}`,
+			expected: &Search{
+				SearchFunctionCallbackID: "movie_search",
+			},
+			expectedJSON: `{"display_information":{"name":"kubrick"},"features":{"app_home":{},"bot_user":{"display_name":"kubrick"},"search":{"search_function_callback_id":"movie_search"}}}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			var manifest AppManifest
+			err := json.Unmarshal([]byte(tc.manifestJSON), &manifest)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expected, manifest.Features.Search)
+			actualJSON, err := json.Marshal(manifest)
+			require.NoError(t, err)
+			assert.JSONEq(t, tc.expectedJSON, string(actualJSON))
 		})
 	}
 }
@@ -702,6 +774,17 @@ func Test_AppManifest_MCPServers(t *testing.T) {
 				},
 			}},
 			expectedJSON: `{"display_information":{"name":""},"mcp_servers":{"acme":{"url":"https://mcp.acme.com/mcp","auth_provider_key":"acme","auth_type":"manual_auth"}}}`,
+		},
+		"mcp_servers with description and icon_emoji": {
+			manifest: AppManifest{MCPServers: map[string]MCPServer{
+				"acme": {
+					URL:         "https://mcp.acme.com/mcp",
+					AuthType:    "no_auth",
+					Description: "Query dashboards and metrics",
+					IconEmoji:   ":bar_chart:",
+				},
+			}},
+			expectedJSON: `{"display_information":{"name":""},"mcp_servers":{"acme":{"url":"https://mcp.acme.com/mcp","auth_type":"no_auth","description":"Query dashboards and metrics","icon_emoji":":bar_chart:"}}}`,
 		},
 		"multiple mcp_servers": {
 			manifest: AppManifest{MCPServers: map[string]MCPServer{

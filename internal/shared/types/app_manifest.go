@@ -104,6 +104,7 @@ type RichPreviewsSlug struct {
 type AssistantView struct {
 	AssistantDescription string             `json:"assistant_description,omitempty" yaml:"assistant_description,omitempty"`
 	SuggestedPrompts     []SuggestedPrompts `json:"suggested_prompts,omitempty" yaml:"suggested_prompts,flow,omitempty"`
+	Actions              []AgentViewAction  `json:"actions,omitempty" yaml:"actions,flow,omitempty"`
 }
 
 type SuggestedPrompts struct {
@@ -192,6 +193,8 @@ type MCPServer struct {
 	URL             string `json:"url" yaml:"url"`
 	AuthProviderKey string `json:"auth_provider_key,omitempty" yaml:"auth_provider_key,omitempty"`
 	AuthType        string `json:"auth_type,omitempty" yaml:"auth_type,omitempty"`
+	Description     string `json:"description,omitempty" yaml:"description,omitempty"`
+	IconEmoji       string `json:"icon_emoji,omitempty" yaml:"icon_emoji,omitempty"`
 }
 
 type RawJSON struct {
@@ -302,9 +305,16 @@ type ManifestSlashCommandsItem struct {
 
 // Search contains the search function of an app.
 type Search struct {
-	SearchFunctionCallbackID        string `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
-	SearchFiltersFunctionCallbackID string `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
-	EnableAIAnswers                 *bool  `json:"enable_ai_answers,omitempty" yaml:"enable_ai_answers,omitempty"`
+	SearchFunctionCallbackID        string                  `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
+	SearchFiltersFunctionCallbackID string                  `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
+	SlackbotMetadata                *SearchSlackbotMetadata `json:"slackbot_metadata,omitempty" yaml:"slackbot_metadata,flow,omitempty"`
+}
+
+// SearchSlackbotMetadata describes how AI interacts with a search connector.
+type SearchSlackbotMetadata struct {
+	Description  string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Examples     []string `json:"examples,omitempty" yaml:"examples,flow,omitempty"`
+	ExampleQuery string   `json:"example_query,omitempty" yaml:"example_query,omitempty"`
 }
 
 // CodeChannels contains settings for apps that create code channels: dedicated
@@ -312,8 +322,9 @@ type Search struct {
 // pointer so an explicit `false` (feature turned off) is distinguishable from
 // an unset field.
 type CodeChannels struct {
-	Enabled         *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	SlashCommandURL string `json:"slash_command_url,omitempty" yaml:"slash_command_url,omitempty"`
+	Enabled                  *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	SlashCommandURL          string `json:"slash_command_url,omitempty" yaml:"slash_command_url,omitempty"`
+	SuppressMentionEphemeral *bool  `json:"suppress_mention_ephemeral,omitempty" yaml:"suppress_mention_ephemeral,omitempty"`
 }
 
 // UserConnections contains settings for apps that use the standardized user
