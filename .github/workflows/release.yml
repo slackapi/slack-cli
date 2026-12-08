@@ -16,7 +16,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency: ${{ github.workflow }}-${{ github.ref }}
     permissions:
-      contents: read
+      contents: none # Permissions are set with an application token
     steps:
       - name: Gather credentials
         id: credentials
