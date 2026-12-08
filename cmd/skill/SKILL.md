@@ -52,11 +52,14 @@ If it outputs `d41d8cd98f00b204e9800998ecf8427e`, set `SLACK_CMD=slack` and go t
 If 1b fails or returns a different value, ask the developer one question using AskUserQuestion. The options cover both the alias and the install, so the developer chooses whether a remote script runs on their machine:
 
 - "I couldn't find the public Slack CLI on your system. Is it installed under a different name or alias, or should it be installed?"
+
 - Options:
   - "It's aliased as..." (let them provide the alias)
   - "Install it for me" (runs the Slack CLI install script from `downloads.slack-edge.com`)
   - "Show me the command, I'll install it"
+
 - **Aliased:** verify it with `<alias> _fingerprint 2>/dev/null`. If it outputs `d41d8cd98f00b204e9800998ecf8427e`, set `SLACK_CMD=<alias>` and go to **1d**. Otherwise it isn't the public Slack CLI: tell the developer and ask again.
+
 - **Install it for me:** run the install script, then re-run **1a**. The install script writes `~/.slack/bin/slack`.
 
   ```text
