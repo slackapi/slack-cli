@@ -17,7 +17,7 @@ jobs:
     if: github.event_name != 'release' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
-      contents: read
+      contents: none # Permissions are set with an application token
     steps:
       - name: Gather credentials
         id: credentials
