@@ -16,6 +16,7 @@ package triggers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 
@@ -171,6 +172,154 @@ func TestTriggersListCommand(t *testing.T) {
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersList", mock.Anything, mock.Anything, triggerListRequestArgs)
 			},
+		},
+
+		"list more triggers when confirmed": {
+			CmdArgs: []string{},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+
+				// Mock API responses
+				triggerListRequestArgs = api.TriggerListRequest{
+					AppID:  fakeAppID,
+					Limit:  listFlags.triggerLimit,
+					Cursor: "",
+					Type:   listFlags.triggerType,
+				}
+				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, triggerListRequestArgs).Return(
+					[]types.DeployedTrigger{
+						createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut"),
+					},
+					"next-page",
+					nil,
+				)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Show more triggers?", mock.Anything).Return(true, nil)
+				nextPageRequestArgs := triggerListRequestArgs
+				nextPageRequestArgs.Cursor = "next-page"
+				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, nextPageRequestArgs).Return(
+					[]types.DeployedTrigger{
+						createFakeTrigger("Ft0002", "Next Page Trigger", fakeAppID, "shortcut"),
+					},
+					"",
+					nil,
+				)
+				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{}, nil)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).Return(types.PermissionEveryone, []string{}, nil)
+
+				clientsMock.AddDefaultMocks()
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+			ExpectedOutputs: []string{
+				fmt.Sprintf("%s %s (%s)", fakeTriggerName, fakeTriggerID, "shortcut"),
+				fmt.Sprintf("%s %s (%s)", "Next Page Trigger", "Ft0002", "shortcut"),
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.IO.AssertNumberOfCalls(t, "ConfirmPrompt", 1)
+				clientsMock.API.AssertNumberOfCalls(t, "WorkflowsTriggersList", 2)
+			},
+		},
+
+		"list no more triggers when declined": {
+			CmdArgs: []string{},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+
+				// Mock API responses
+				triggerListRequestArgs = api.TriggerListRequest{
+					AppID:  fakeAppID,
+					Limit:  listFlags.triggerLimit,
+					Cursor: "",
+					Type:   listFlags.triggerType,
+				}
+				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, triggerListRequestArgs).Return(
+					[]types.DeployedTrigger{
+						createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut"),
+					},
+					"next-page",
+					nil,
+				)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Show more triggers?", mock.Anything).Return(false, nil)
+				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{}, nil)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).Return(types.PermissionEveryone, []string{}, nil)
+
+				clientsMock.AddDefaultMocks()
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+			ExpectedOutputs: []string{
+				fmt.Sprintf("%s %s (%s)", fakeTriggerName, fakeTriggerID, "shortcut"),
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.API.AssertNumberOfCalls(t, "WorkflowsTriggersList", 1)
+			},
+		},
+
+		"list returns the error from the show more prompt": {
+			CmdArgs: []string{},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+
+				// Mock API responses
+				triggerListRequestArgs = api.TriggerListRequest{
+					AppID:  fakeAppID,
+					Limit:  listFlags.triggerLimit,
+					Cursor: "",
+					Type:   listFlags.triggerType,
+				}
+				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, triggerListRequestArgs).Return(
+					[]types.DeployedTrigger{
+						createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut"),
+					},
+					"next-page",
+					nil,
+				)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Show more triggers?", mock.Anything).Return(false, errors.New("prompt error"))
+				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{}, nil)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).Return(types.PermissionEveryone, []string{}, nil)
+
+				clientsMock.AddDefaultMocks()
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+			ExpectedErrorStrings: []string{"prompt error"},
+		},
+
+		"list returns the error from the next page of triggers": {
+			CmdArgs: []string{},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+
+				// Mock API responses
+				triggerListRequestArgs = api.TriggerListRequest{
+					AppID:  fakeAppID,
+					Limit:  listFlags.triggerLimit,
+					Cursor: "",
+					Type:   listFlags.triggerType,
+				}
+				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, triggerListRequestArgs).Return(
+					[]types.DeployedTrigger{
+						createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut"),
+					},
+					"next-page",
+					nil,
+				)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Show more triggers?", mock.Anything).Return(true, nil)
+				nextPageRequestArgs := triggerListRequestArgs
+				nextPageRequestArgs.Cursor = "next-page"
+				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, nextPageRequestArgs).Return([]types.DeployedTrigger{}, "", errors.New("invalid_cursor"))
+				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{}, nil)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).Return(types.PermissionEveryone, []string{}, nil)
+
+				clientsMock.AddDefaultMocks()
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+			ExpectedErrorStrings: []string{"invalid_cursor"},
 		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
 		cmd := NewListCommand(clients)
