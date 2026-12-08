@@ -121,6 +121,31 @@ func Test_cleanup(t *testing.T) {
 	appClientMock.AssertNumberOfCalls(t, "CleanUp", 2)
 }
 
+func Test_cleanupAndExit(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	var clients *shared.ClientFactory
+	lockedAtExit := false
+	clientsMock.Os.On("Exit", int(iostreams.ExitCancel)).Run(func(mock.Arguments) {
+		lockedAtExit = !clients.CleanupMutex.TryLock()
+	}).Return()
+	clientsMock.EventTracker.On("FlushToLogstash", mock.Anything, mock.Anything, mock.Anything, iostreams.ExitCancel).Return(nil)
+	clientsMock.AddDefaultMocks()
+	appClientMock := &app.AppClientMock{}
+	appClientMock.On("CleanUp").Return()
+	clientsMock.AppClient.AppClientInterface = appClientMock
+	clients = shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
+		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
+	})
+
+	cleanupAndExit(ctx, clients)
+
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 1)
+	clientsMock.Os.AssertCalled(t, "Exit", int(iostreams.ExitCancel))
+	assert.True(t, lockedAtExit, "a cleanup could start before the process exited")
+	assert.Equal(t, iostreams.ExitCancel, clients.IO.GetExitCode())
+}
+
 func TestExecuteContext(t *testing.T) {
 	tests := map[string]struct {
 		mockErr           error

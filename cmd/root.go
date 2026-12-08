@@ -383,18 +383,7 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 			clients.IO.PrintInfo(ctx, false, "\n") // flush the CTRL + C character
 			clients.IO.PrintDebug(ctx, "Got process interrupt signal, cancelling context")
 			cancel()
-			go func() {
-				// Explicitly call cleanup as process interrupt handling below will break normal command execution/error handling
-				clients.IO.SetExitCode(iostreams.ExitCancel)
-				_ = clients.EventTracker.FlushToLogstash(ctx, clients.Config, clients.IO, iostreams.ExitCancel)
-				clients.IO.PrintDebug(ctx, "Root waiting for cleanup waitgroup...")
-				clients.CleanupWaitGroup.Wait()
-				clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
-				cleanup(ctx, clients)
-				clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
-				tracer.Flush()
-				clients.Os.Exit(int(iostreams.ExitCancel))
-			}()
+			go cleanupAndExit(ctx, clients)
 		// Received completed execution, so exit the process successfully
 		case <-completedChan:
 			exitChan <- true
@@ -451,4 +440,19 @@ func cleanup(ctx context.Context, clients *shared.ClientFactory) {
 	if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
 		clients.AppClient().CleanUp()
 	}
+}
+
+// cleanupAndExit explicitly calls cleanup after a process interrupt, since the interrupt handling breaks normal command execution and error handling.
+// It holds the cleanup lock until the process exits, so no other cleanup can start and be cut off by the exit.
+func cleanupAndExit(ctx context.Context, clients *shared.ClientFactory) {
+	clients.IO.SetExitCode(iostreams.ExitCancel)
+	_ = clients.EventTracker.FlushToLogstash(ctx, clients.Config, clients.IO, iostreams.ExitCancel)
+	clients.IO.PrintDebug(ctx, "Root waiting for cleanup waitgroup...")
+	clients.CleanupWaitGroup.Wait()
+	clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
+	cleanup(ctx, clients)
+	clients.CleanupMutex.Lock()
+	clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
+	tracer.Flush()
+	clients.Os.Exit(int(iostreams.ExitCancel))
 }
