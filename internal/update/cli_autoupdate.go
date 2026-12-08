@@ -61,7 +61,7 @@ func (c *CLIDependency) InstallUpdate(ctx context.Context) error {
 	locked, err := lock.TryLock()
 	if err != nil {
 		c.clients.IO.PrintDebug(ctx, "Installing without the update lock: %s", err)
-		return installUpdateFunc(ctx, c)
+		return installUpdateFunc(ctx, c, binaryPath)
 	}
 	if !locked {
 		c.clients.IO.PrintInfo(ctx, false, "%s", style.Indent(style.Secondary("Waiting for another update to finish...")))
@@ -78,11 +78,11 @@ func (c *CLIDependency) InstallUpdate(ctx context.Context) error {
 		c.clients.IO.PrintInfo(ctx, false, "%s You are using the latest Slack CLI version", style.Green("✔"))
 		return nil
 	}
-	return installUpdateFunc(ctx, c)
+	return installUpdateFunc(ctx, c, binaryPath)
 }
 
-// installUpdate grabs the latest version of the CLI binary and installs it onto the system
-func (c *CLIDependency) installUpdate(ctx context.Context) error {
+// installUpdate grabs the latest version of the CLI binary and installs it over the binaryPath
+func (c *CLIDependency) installUpdate(ctx context.Context, binaryPath string) error {
 	fmt.Print(style.SectionSecondaryf("Starting the auto-update..."))
 
 	fmt.Print(style.SectionSecondaryf("Downloading version %s...", c.releaseInfo.Version))
@@ -114,13 +114,7 @@ func (c *CLIDependency) installUpdate(ctx context.Context) error {
 	}
 	c.clients.IO.PrintDebug(ctx, "Downloaded to: %s", dstFilePath)
 
-	executablePath, err := os.Executable()
-	if err != nil {
-		err = slackerror.Wrapf(err, "failed to get current process name")
-		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
-	}
-
-	currentBinaryPath, err := getCurrentResolvedBinaryPath(ctx, c.clients, executablePath)
+	currentBinaryPath, err := getCurrentResolvedBinaryPath(ctx, c.clients, binaryPath)
 	if err != nil {
 		return err
 	}
@@ -129,7 +123,7 @@ func (c *CLIDependency) installUpdate(ctx context.Context) error {
 		UpgradeArchivePath: dstFilePath,
 		CurrentVersion:     c.version,
 		NewVersion:         c.releaseInfo.Version,
-		ExecutablePath:     executablePath,
+		ExecutablePath:     binaryPath,
 		ExistingBinaryPath: currentBinaryPath,
 		PrintDebug: func(format string, a ...interface{}) {
 			c.clients.IO.PrintDebug(ctx, format, a...)

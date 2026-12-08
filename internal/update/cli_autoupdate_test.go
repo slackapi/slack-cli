@@ -122,8 +122,11 @@ func Test_CLIDependency_InstallUpdate(t *testing.T) {
 			t.Cleanup(func() {
 				installUpdateFunc = originalInstallUpdateFunc
 			})
-			installUpdateFunc = func(ctx context.Context, c *CLIDependency) error {
+			installUpdateFunc = func(ctx context.Context, c *CLIDependency, installPath string) error {
 				installs++
+				resolvedBinaryPath, err := filepath.EvalSymlinks(binaryPath)
+				require.NoError(t, err)
+				assert.Equal(t, resolvedBinaryPath, installPath, "installs over the binary that took the lock")
 				if !tc.lockUnavailable {
 					locked, err := flock.New(lockPath).TryLock()
 					require.NoError(t, err)

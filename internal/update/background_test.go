@@ -111,8 +111,11 @@ func Test_AutoUpdate(t *testing.T) {
 			t.Cleanup(func() {
 				installUpdateFunc = originalInstallUpdateFunc
 			})
-			installUpdateFunc = func(ctx context.Context, c *CLIDependency) error {
+			installUpdateFunc = func(ctx context.Context, c *CLIDependency, installPath string) error {
 				calls++
+				resolvedBinaryPath, err := filepath.EvalSymlinks(binaryPath)
+				require.NoError(t, err)
+				assert.Equal(t, resolvedBinaryPath, installPath, "installs over the binary that took the lock")
 				assert.Equal(t, "v4.11.0", c.version)
 				assert.Equal(t, "4.12.0", c.releaseInfo.Version)
 				_, hasDeadline := ctx.Deadline()

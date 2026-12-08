@@ -35,8 +35,8 @@ const downloadTimeout = 10 * time.Minute
 
 const lockRetryDelay = 250 * time.Millisecond
 
-var installUpdateFunc = func(ctx context.Context, c *CLIDependency) error {
-	return c.installUpdate(ctx)
+var installUpdateFunc = func(ctx context.Context, c *CLIDependency, binaryPath string) error {
+	return c.installUpdate(ctx, binaryPath)
 }
 
 var versionPattern = regexp.MustCompile(`v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?`)
@@ -71,7 +71,7 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 
 	cli := NewCLIDependency(clients, currentVersion)
 	cli.releaseInfo = &LatestCLIRelease{Version: targetVersion}
-	installErr := installUpdateFunc(ctx, cli)
+	installErr := installUpdateFunc(ctx, cli, binaryPath)
 
 	result := AutoUpdateResult{
 		From: ensureVPrefix(currentVersion),

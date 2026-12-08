@@ -322,7 +322,7 @@ func Test_UpdateNotification_InstallUpdates(t *testing.T) {
 			t.Cleanup(func() {
 				installUpdateFunc = originalInstallUpdateFunc
 			})
-			installUpdateFunc = func(ctx context.Context, c *CLIDependency) error {
+			installUpdateFunc = func(ctx context.Context, c *CLIDependency, binaryPath string) error {
 				cliInstalls++
 				return nil
 			}
