@@ -28,6 +28,7 @@ type APIInterface interface {
 	DatastoresClient
 	DocsClient
 	ExternalAuthClient
+	FeedbackClient
 	FunctionDistributionClient
 	SandboxClient
 	SessionsClient

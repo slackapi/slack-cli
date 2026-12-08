@@ -30,6 +30,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -617,7 +618,7 @@ func Test_migrateToAuthByTeamID(t *testing.T) {
 }
 
 func Test_SetSelectedAuth(t *testing.T) {
-	var setup = func(t *testing.T) (context.Context, *Client, *slackdeps.OsMock) {
+	var setup = func(t *testing.T) (context.Context, *Client, *iostreams.IOStreamsMock, *slackdeps.OsMock) {
 		ctx := slackcontext.MockContext(t.Context())
 		fsMock := slackdeps.NewFsMock()
 		osMock := slackdeps.NewOsMock()
@@ -626,7 +627,7 @@ func Test_SetSelectedAuth(t *testing.T) {
 		ioMock := iostreams.NewIOStreamsMock(config, fsMock, osMock)
 		ioMock.AddDefaultMocks()
 		authClient := NewClient(nil, nil, config, ioMock, fsMock)
-		return ctx, authClient, osMock
+		return ctx, authClient, ioMock, osMock
 	}
 	mockAPIHost := "dev.slack.com"
 	tests := map[string]struct {
@@ -645,11 +646,12 @@ func Test_SetSelectedAuth(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			ctx, authClient, osMock := setup(t)
+			ctx, authClient, ioMock, osMock := setup(t)
 			authClient.SetSelectedAuth(ctx, tc.auth, authClient.config, osMock)
 			assert.Equal(t, authClient.config.TeamFlag, tc.auth.TeamID)
 			assert.Equal(t, authClient.config.APIHostResolved, tc.expectedAPIHost)
 			osMock.AssertCalled(t, "Setenv", "SLACK_API_URL", tc.expectedAPIURL)
+			ioMock.AssertCalled(t, "PrintDebug", mock.Anything, mock.Anything, []any{style.Commandf(fmt.Sprintf("env set SLACK_API_URL %s", tc.expectedAPIURL), false)})
 		})
 	}
 }

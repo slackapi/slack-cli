@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -107,6 +108,58 @@ func TestFunctionDistributionCommand(t *testing.T) {
 				// print access
 				clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{{UserName: "user 1", ID: "U01"}}, nil).Once()
+
+				clientsMock.AddDefaultMocks()
+				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+		"prompt to grant distribution to several users": {
+			CmdArgs: []string{"--users", "", "--name", "F1234"},
+			ExpectedOutputs: []string{
+				"Function access granted to the provided users",
+			},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Who would you like to have access to your function?", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose an action", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+				clientsMock.IO.On("InputPrompt", mock.Anything, mock.Anything, mock.Anything).
+					Return("U02,U03", nil)
+				clientsMock.API.On("FunctionDistributionAddUsers", mock.Anything, mock.Anything, mock.Anything, "U02,U03").
+					Return(nil).Once()
+
+				clientsMock.AddDefaultMocks()
+				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+		"prompt to revoke distribution from one user": {
+			CmdArgs: []string{"--users", "", "--name", "F1234"},
+			ExpectedOutputs: []string{
+				"Function access revoked for the provided user\n",
+			},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{{UserName: "user 2", ID: "U02"}}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Who would you like to have access to your function?", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true}, nil)
+				clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose an action", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 1}, nil)
+				clientsMock.IO.On("InputPrompt", mock.Anything, mock.Anything, mock.Anything).
+					Return("U02", nil)
+				clientsMock.API.On("FunctionDistributionRemoveUsers", mock.Anything, mock.Anything, mock.Anything, "U02").
+					Return(nil).Once()
 
 				clientsMock.AddDefaultMocks()
 				appSelectTeardown = setupMockAppSelection(installedProdApp)
@@ -424,6 +477,89 @@ func TestFunctionDistributeCommand_UpdateNamedEntitiesDistribution(t *testing.T)
 			entities := strings.Join(tc.updatedEntities, ",")
 			clientsMock.API.AssertCalled(t, "FunctionDistributionSet", mock.Anything, function, app.AppID, types.PermissionNamedEntities, entities)
 			clientsMock.API.AssertCalled(t, "FunctionDistributionRemoveUsers", mock.Anything, function, app.AppID, tc.removedEntities)
+		})
+	}
+}
+
+func Test_AddCollaboratorsToNamedEntities(t *testing.T) {
+	tests := map[string]struct {
+		collaborators []types.SlackUser
+		listErr       error
+		distListErr   error
+		distSetErr    error
+		addUsersErr   error
+		distType      types.Permission
+		expectedUsers string
+		expectedErr   error
+	}{
+		"sets named entities distribution and adds every collaborator": {
+			collaborators: []types.SlackUser{{ID: "U123"}, {ID: "U456"}},
+			distType:      types.PermissionAppCollaborators,
+			expectedUsers: "U123,U456",
+		},
+		"adds collaborators without resetting a named entities distribution": {
+			collaborators: []types.SlackUser{{ID: "U123"}},
+			distType:      types.PermissionNamedEntities,
+			expectedUsers: "U123",
+		},
+		"does nothing when the app has no collaborators": {
+			collaborators: []types.SlackUser{},
+		},
+		"returns the error when listing collaborators fails": {
+			listErr:     slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+		"returns the error when listing the distribution fails": {
+			collaborators: []types.SlackUser{{ID: "U123"}},
+			distListErr:   slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:   slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+		"returns the error when setting the distribution fails": {
+			collaborators: []types.SlackUser{{ID: "U123"}},
+			distType:      types.PermissionAppCollaborators,
+			distSetErr:    slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:   slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+		"returns the error when adding users fails": {
+			collaborators: []types.SlackUser{{ID: "U123"}},
+			distType:      types.PermissionNamedEntities,
+			addUsersErr:   slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:   slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("ListCollaborators", mock.Anything, "xoxp-example", "A123").
+				Return(tc.collaborators, tc.listErr)
+			clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, "A123").
+				Return(tc.distType, []types.FunctionDistributionUser{}, tc.distListErr)
+			clientsMock.API.On("FunctionDistributionSet", mock.Anything, mock.Anything, "A123", types.PermissionNamedEntities, "").
+				Return([]types.FunctionDistributionUser{}, tc.distSetErr)
+			clientsMock.API.On("FunctionDistributionAddUsers", mock.Anything, mock.Anything, "A123", mock.Anything).
+				Return(tc.addUsersErr)
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			err := AddCollaboratorsToNamedEntities(ctx, clients, types.App{AppID: "A123"}, "xoxp-example")
+			assert.Equal(t, tc.expectedErr, err)
+			if tc.expectedErr != nil {
+				if tc.addUsersErr == nil {
+					clientsMock.API.AssertNotCalled(t, "FunctionDistributionAddUsers", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				}
+				return
+			}
+			if tc.expectedUsers == "" {
+				clientsMock.API.AssertNotCalled(t, "FunctionDistributionAddUsers", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				clientsMock.API.AssertNotCalled(t, "FunctionDistributionSet", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				return
+			}
+			clientsMock.API.AssertCalled(t, "FunctionDistributionAddUsers", mock.Anything, mock.Anything, "A123", tc.expectedUsers)
+			if tc.distType == types.PermissionNamedEntities {
+				clientsMock.API.AssertNotCalled(t, "FunctionDistributionSet", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				clientsMock.API.AssertCalled(t, "FunctionDistributionSet", mock.Anything, mock.Anything, "A123", types.PermissionNamedEntities, "")
+			}
 		})
 	}
 }

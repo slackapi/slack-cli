@@ -53,9 +53,9 @@ type Error struct {
 }
 
 type constraint struct {
-	Type     string      `json:"type,omitempty"`
-	Expected interface{} `json:"expected,omitempty"`
-	Got      interface{} `json:"got,omitempty"`
+	Type     string `json:"type,omitempty"`
+	Expected any    `json:"expected,omitempty"`
+	Got      any    `json:"got,omitempty"`
 }
 
 type ErrorDetail struct {
@@ -263,7 +263,7 @@ func (e *Error) WithDetails(details ErrorDetails) *Error {
 }
 
 // WithMessage will set the error message for a slack error
-func (e *Error) WithMessage(msg string, args ...interface{}) *Error {
+func (e *Error) WithMessage(msg string, args ...any) *Error {
 	if e == nil {
 		return e
 	}
@@ -272,7 +272,7 @@ func (e *Error) WithMessage(msg string, args ...interface{}) *Error {
 }
 
 // WithRemediation will set the remediation text for a slack error
-func (e *Error) WithRemediation(remediationMsg string, args ...interface{}) *Error {
+func (e *Error) WithRemediation(remediationMsg string, args ...any) *Error {
 	if e == nil {
 		return e
 	}
@@ -353,7 +353,7 @@ func Wrap(cause error, message string) *Error {
 // Wrapf returns an error annotating err with a stack trace
 // at the point Wrapf is called, and the format specifier.
 // If err is nil, Wrapf returns nil.
-func Wrapf(err error, format string, args ...interface{}) error {
+func Wrapf(err error, format string, args ...any) error {
 	if err == nil {
 		return nil
 	}

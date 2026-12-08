@@ -114,6 +114,46 @@ func TestGetTemplateFuncs(t *testing.T) {
 		trimmed := funcs["trimTrailingWhitespaces"].(func(string) string)("padded   ")
 		assert.Equal(t, "padded", trimmed)
 	})
+	t.Run("Emoji", func(t *testing.T) {
+		require.NotNil(t, funcs["Emoji"])
+		emoji := funcs["Emoji"].(func(string) string)("gear")
+		assert.Equal(t, Emoji("gear"), emoji)
+	})
+	t.Run("Examples", func(t *testing.T) {
+		require.NotNil(t, funcs["Examples"])
+		examples := funcs["Examples"].(func(string) string)("slack run")
+		assert.Equal(t, ExampleTemplatef("slack run"), examples)
+	})
+	t.Run("Experiments with lipgloss", func(t *testing.T) {
+		ToggleLipgloss(true)
+		defer ToggleLipgloss(false)
+		require.NotNil(t, funcs["Experiments"])
+		experiments := funcs["Experiments"].(func([]string) string)([]string{"EXP_001", "EXP_002"})
+		assert.Equal(t, "  "+Red("EXP_001")+"\n  "+Red("EXP_002"), experiments)
+	})
+	t.Run("lipgloss text functions", func(t *testing.T) {
+		tests := map[string]struct {
+			styled func(string) string
+		}{
+			"ToDescription": {styled: Secondary},
+			"ToSecondary":   {styled: Secondary},
+			"ToPrompt":      {styled: Yellow},
+			"ToGroupName":   {styled: Warning},
+			"ToAliasParent": {styled: Red},
+			"ToDarken":      {styled: Darken},
+			"ToFlags":       {styled: StyleFlags},
+		}
+		for name, tc := range tests {
+			t.Run(name, func(t *testing.T) {
+				require.NotNil(t, funcs[name])
+				fn := funcs[name].(func(string) string)
+				assert.Equal(t, "--app string", fn("--app string"), "returns plain text when lipgloss is off")
+				ToggleLipgloss(true)
+				defer ToggleLipgloss(false)
+				assert.Equal(t, tc.styled("--app string"), fn("--app string"), "applies the style when lipgloss is on")
+			})
+		}
+	})
 }
 
 func TestPrintTemplate(t *testing.T) {

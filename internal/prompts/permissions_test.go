@@ -17,8 +17,13 @@ package prompts
 import (
 	"testing"
 
+	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
+	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 )
 
 func Test_AccessLabels(t *testing.T) {
@@ -75,6 +80,105 @@ func Test_TriggerAccessLabels(t *testing.T) {
 			assert.Len(t, distributions, 3)
 			assert.Equal(t, tc.expectedCurrent, labels[0])
 			assert.Equal(t, tc.current, distributions[0])
+		})
+	}
+}
+
+func Test_TriggerChooseNamedEntityPrompt(t *testing.T) {
+	tests := map[string]struct {
+		accessAction            string
+		currentAccessType       types.Permission
+		hasIncludeAppCollabFlag bool
+		selectResponse          iostreams.SelectPromptResponse
+		selectErr               error
+		confirmResponse         bool
+		inputPrompt             string
+		inputResponse           string
+		inputErr                error
+		expectedAction          string
+		expectedIDs             string
+		expectedAddCollabs      bool
+		expectedConfirm         bool
+		expectedErr             error
+	}{
+		"returns cancel without asking for IDs": {
+			accessAction:   "grant",
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 4},
+			expectedAction: "cancel",
+		},
+		"asks to include app collaborators when granting a user access": {
+			accessAction:       "grant",
+			currentAccessType:  types.PermissionAppCollaborators,
+			selectResponse:     iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			confirmResponse:    true,
+			inputPrompt:        "Provide the ID(s) of one or more users in your workspace (e.g. 'U00001,U00002'):",
+			inputResponse:      "u00001, u00002",
+			expectedAction:     "add_user",
+			expectedIDs:        "U00001,U00002",
+			expectedAddCollabs: true,
+			expectedConfirm:    true,
+		},
+		"skips the collaborators prompt when access is already named entities": {
+			currentAccessType: types.PermissionNamedEntities,
+			selectResponse:    iostreams.SelectPromptResponse{Prompt: true, Index: 4},
+			inputPrompt:       "Provide the ID(s) of one or more workspaces (e.g. 'T00001,T00002'):",
+			inputResponse:     "T00001",
+			expectedAction:    "add_workspace",
+			expectedIDs:       "T00001",
+		},
+		"skips the collaborators prompt when the include flag is set": {
+			accessAction:            "grant",
+			currentAccessType:       types.PermissionEveryone,
+			hasIncludeAppCollabFlag: true,
+			selectResponse:          iostreams.SelectPromptResponse{Prompt: true, Index: 3},
+			inputPrompt:             "Provide the ID(s) of one or more organizations (e.g. 'E00001,E00002'):",
+			inputResponse:           "E00001",
+			expectedAction:          "add_organization",
+			expectedIDs:             "E00001",
+		},
+		"asks for channel IDs when revoking a channel's access": {
+			accessAction:   "revoke",
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 1},
+			inputPrompt:    "Provide the ID(s) of one or more channels in your workspace (e.g. 'C00001, C00002'):",
+			inputResponse:  "C00001 ,C00002",
+			expectedAction: "remove_channel",
+			expectedIDs:    "C00001,C00002",
+		},
+		"returns the error when the action prompt fails": {
+			selectErr:   slackerror.New(slackerror.ErrProcessInterrupted),
+			expectedErr: slackerror.New(slackerror.ErrProcessInterrupted),
+		},
+		"returns the error when the IDs prompt fails": {
+			accessAction:   "revoke",
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			inputPrompt:    "Provide the ID(s) of one or more users in your workspace (e.g. 'U00001,U00002'):",
+			inputErr:       slackerror.New(slackerror.ErrPrompt),
+			expectedErr:    slackerror.New(slackerror.ErrPrompt),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.IO.On(SelectPrompt, mock.Anything, "Choose an action", mock.Anything, mock.Anything).
+				Return(tc.selectResponse, tc.selectErr)
+			clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).
+				Return(tc.confirmResponse, nil)
+			clientsMock.IO.On("InputPrompt", mock.Anything, tc.inputPrompt, iostreams.InputPromptConfig{Required: true}).
+				Return(tc.inputResponse, tc.inputErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			action, ids, addCollabs, err := TriggerChooseNamedEntityPrompt(ctx, clients, tc.accessAction, tc.currentAccessType, tc.hasIncludeAppCollabFlag)
+			assert.Equal(t, tc.expectedErr, err)
+			assert.Equal(t, tc.expectedAction, action)
+			assert.Equal(t, tc.expectedIDs, ids)
+			assert.Equal(t, tc.expectedAddCollabs, addCollabs)
+			if tc.expectedConfirm {
+				clientsMock.IO.AssertCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				clientsMock.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			}
 		})
 	}
 }

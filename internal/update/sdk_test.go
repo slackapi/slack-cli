@@ -26,6 +26,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 var updateScenarios = []struct {
@@ -378,6 +379,47 @@ func Test_SDK_PrintUpdateNotification(t *testing.T) {
 			}
 
 			assert.Equal(t, false, printResp)
+		})
+	}
+}
+
+func Test_SDK_PrintUpdateNotificationPrompt(t *testing.T) {
+	tests := map[string]struct {
+		isTTY              bool
+		expectedSelfUpdate bool
+	}{
+		"prompts to auto-update in an interactive terminal": {
+			isTTY:              true,
+			expectedSelfUpdate: true,
+		},
+		"skips the auto-update prompt without an interactive terminal": {
+			isTTY:              false,
+			expectedSelfUpdate: false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.IO.On("ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything).Return(true, nil)
+			clientsMock.IO.On("IsTTY").Return(tc.isTTY)
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			clients.SDKConfig.Hooks.InstallUpdate = hooks.HookScript{Command: "echo"}
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			testutil.MockCmdIO(clients.IO, cmd)
+			sdkDependency := SDKDependency{
+				clients:     clients,
+				releaseInfo: updateScenarios[1].SDKReleaseInfo,
+			}
+			selfUpdate, err := sdkDependency.PrintUpdateNotification(cmd)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedSelfUpdate, selfUpdate)
+			if tc.expectedSelfUpdate {
+				clientsMock.IO.AssertCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				clientsMock.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			}
 		})
 	}
 }

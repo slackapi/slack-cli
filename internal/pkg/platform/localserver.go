@@ -83,8 +83,9 @@ type LocalServer struct {
 	cliConfig          hooks.SDKCLIConfig
 	appFilePath        string
 	Connection         WebSocketConnection
-	delegateCmd        hooks.ShellCommand // track running delegated process
-	delegateCmdMutex   sync.Mutex         // protect concurrent access
+	delegateCmd        hooks.ShellCommand  // track running delegated process
+	delegateCmdMutex   sync.Mutex          // protect concurrent access
+	shellExec          hooks.ExecInterface // runs the start hook, defaults to hooks.ShellExec
 }
 
 // Start establishes a socket connection to Slack, which will receive app-relevant events. It does so in a loop to support for re-establishing the socket connection.
@@ -265,7 +266,10 @@ func (r *LocalServer) stopDelegateProcess(ctx context.Context) {
 				done <- r.delegateCmd.Wait()
 			}()
 			select {
-			case <-done:
+			case err := <-done:
+				if err != nil {
+					r.clients.IO.PrintDebug(ctx, "Previous process exited with: %s", err)
+				}
 				r.clients.IO.PrintDebug(ctx, "Previous process stopped successfully")
 			case <-time.After(5 * time.Second):
 				r.clients.IO.PrintDebug(ctx, "Process did not exit in time, force killing")
@@ -288,9 +292,13 @@ func (r *LocalServer) StartDelegate(ctx context.Context) error {
 		env["SLACK_APP_PATH"] = r.appFilePath
 		env["SLACK_CLI_CUSTOM_FILE_PATH"] = r.appFilePath
 	}
+	var shellExec = r.shellExec
+	if shellExec == nil {
+		shellExec = hooks.ShellExec{}
+	}
 	var sdkManagedConnectionStartHookOpts = hooks.HookExecOpts{
 		Env:  env,
-		Exec: hooks.ShellExec{},
+		Exec: shellExec,
 		Hook: r.clients.SDKConfig.Hooks.Start,
 	}
 
@@ -399,7 +407,23 @@ func (r *LocalServer) WatchManifest(ctx context.Context, auth types.SlackAuth, a
 	// Begin watching for manifest file changes
 	go r.watchManifestEvents(ctx, w, isRemoteManifest, auth, app)
 
+	go closeWatcherOnDone(ctx, w)
+
 	return w.Start(time.Millisecond * 100)
+}
+
+func closeWatcherOnDone(ctx context.Context, w *watcher.Watcher) {
+	<-ctx.Done()
+	w.Wait()
+	go w.Close()
+	for {
+		select {
+		case <-w.Event:
+		case <-w.Error: //nolint:errcheck // errors are drained while the watcher closes
+		case <-w.Closed:
+			return
+		}
+	}
 }
 
 // watchManifestEvents reinstalls the app on each manifest change until the context is canceled or the watcher closes

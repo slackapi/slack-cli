@@ -17,19 +17,26 @@ package create
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slackhttp"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestCreate(t *testing.T) {
@@ -187,7 +194,7 @@ func TestParseAppPath(t *testing.T) {
 	}
 }
 
-func TestGetAvailableDirectory(t *testing.T) {
+func Test_parentDirExists(t *testing.T) {
 	var exists bool
 	var err error
 
@@ -199,7 +206,7 @@ func TestGetAvailableDirectory(t *testing.T) {
 	// Random directory should not exist
 	exists, err = parentDirExists(`path/to/my-app`)
 	assert.False(t, exists, "should not exist")
-	assert.Error(t, err, "should return an error")
+	assert.Nil(t, err, "should not return an error")
 
 	// Dot notation for current directory (.) should exist
 	exists, err = parentDirExists(`.`)
@@ -209,6 +216,13 @@ func TestGetAvailableDirectory(t *testing.T) {
 	// Dot notation for parent directory (..) should exist
 	exists, err = parentDirExists(`..`)
 	assert.True(t, exists, "should exist")
+	assert.Nil(t, err, "should not return an error")
+
+	// Path nested under a file should not exist
+	filePath := filepath.Join(t.TempDir(), "README.md")
+	require.NoError(t, os.WriteFile(filePath, []byte{}, 0o644))
+	exists, err = parentDirExists(filepath.Join(filePath, "sub", "my-app"))
+	assert.False(t, exists, "should not exist")
 	assert.Nil(t, err, "should not return an error")
 }
 
@@ -294,6 +308,97 @@ func Test_generateGitZipFileURL(t *testing.T) {
 
 			// Assertions
 			assert.Equal(t, tc.expectedURL, url)
+		})
+	}
+}
+
+func Test_getAvailableDir(t *testing.T) {
+	tests := map[string]struct {
+		existing    []string
+		files       []string
+		locked      []string
+		dirName     string
+		expected    string
+		wantErr     bool
+		wantErrCode string
+	}{
+		"returns the path when the directory does not exist": {
+			dirName:  "my-app",
+			expected: "my-app",
+		},
+		"appends a number when the directory already exists": {
+			existing: []string{"my-app"},
+			dirName:  "my-app",
+			expected: "my-app-1",
+		},
+		"skips numbered directories that already exist": {
+			existing: []string{"my-app", "my-app-1", "my-app-2"},
+			dirName:  "my-app",
+			expected: "my-app-3",
+		},
+		"returns an error when the parent directory does not exist": {
+			dirName:     filepath.Join("missing", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
+		"returns an error when the parent path is a file": {
+			files:       []string{"README.md"},
+			dirName:     filepath.Join("README.md", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
+		"returns an error when the parent path is nested under a file": {
+			files:       []string{"README.md"},
+			dirName:     filepath.Join("README.md", "sub", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
+		"returns an error when the parent directory cannot be read": {
+			locked:      []string{"locked"},
+			dirName:     filepath.Join("locked", "sub", "my-app"),
+			wantErr:     true,
+			wantErrCode: slackerror.ErrAppDirectoryAccess,
+		},
+		"returns an error when every numbered directory already exists": {
+			existing: func() []string {
+				dirs := []string{"my-app"}
+				for i := 1; i < 100; i++ {
+					dirs = append(dirs, fmt.Sprintf("my-app-%d", i))
+				}
+				return dirs
+			}(),
+			dirName: "my-app",
+			wantErr: true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			baseDir := t.TempDir()
+			for _, dir := range tc.existing {
+				require.NoError(t, os.Mkdir(filepath.Join(baseDir, dir), 0o755))
+			}
+			for _, file := range tc.files {
+				require.NoError(t, os.WriteFile(filepath.Join(baseDir, file), []byte{}, 0o644))
+			}
+			for _, dir := range tc.locked {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("directory permissions are not enforced here")
+				}
+				lockedDir := filepath.Join(baseDir, dir)
+				require.NoError(t, os.Mkdir(lockedDir, 0o000))
+				t.Cleanup(func() { _ = os.Chmod(lockedDir, 0o755) })
+			}
+			dirPath, err := getAvailableDir(t.Context(), filepath.Join(baseDir, tc.dirName))
+			if tc.wantErr {
+				require.Error(t, err)
+				if tc.wantErrCode != "" {
+					assert.Equal(t, tc.wantErrCode, slackerror.ToSlackError(err).Code)
+				}
+				assert.Empty(t, dirPath)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, filepath.Join(baseDir, tc.expected), dirPath)
 		})
 	}
 }
@@ -547,7 +652,8 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 			projectDirPath := "/path/to/project-name"
 
 			// Create mocks
-			ctx := slackcontext.MockContext(t.Context())
+			recorder := tracetest.NewSpanRecorder()
+			ctx, span := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test").Start(slackcontext.MockContext(t.Context()), "parent")
 			clientsMock := shared.NewClientsMock()
 			clientsMock.Os.On("Getwd").Return(projectDirPath, nil)
 			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
@@ -612,8 +718,243 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 				assert.Equal(t, tc.expectedManifestSource, actualManifestSource)
 			}
 			assert.NotEmpty(t, clients.Config.ProjectID, "config.project_id")
+			span.End()
+			assert.Contains(t, recorder.Ended()[0].Attributes(), attribute.String("project_id", clients.Config.ProjectID))
 			// output := clientsMock.GetCombinedOutput()
 			// assert.Contains(t, output, tc.expectedOutputs)
+		})
+	}
+}
+
+func Test_checkEmptyDir(t *testing.T) {
+	tests := map[string]struct {
+		dirs          []string
+		files         []string
+		expectedError string
+	}{
+		"returns no error for an empty directory": {},
+		"returns no error for a directory with only a git directory": {
+			files: []string{".git"},
+		},
+		"returns no error for a directory with only a staging directory": {
+			dirs: []string{".slack-create-123"},
+		},
+		"returns an error that names the entries in the directory": {
+			files:         []string{".env", ".git", "README.md"},
+			expectedError: "The current directory must be empty to create a project in it but has .env, README.md",
+		},
+		"returns an error that counts entries past the first five": {
+			files:         []string{"a", "b", "c", "d", "e", "f", "g"},
+			expectedError: "but has a, b, c, d, e, and 2 more",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, fs.MkdirAll("/path/to/project", 0755))
+			for _, dir := range tc.dirs {
+				require.NoError(t, fs.MkdirAll(filepath.Join("/path/to/project", dir), 0755))
+			}
+			for _, file := range tc.files {
+				require.NoError(t, afero.WriteFile(fs, filepath.Join("/path/to/project", file), []byte{}, 0644))
+			}
+			err := checkEmptyDir(fs, "/path/to/project")
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+		})
+	}
+}
+
+func Test_isWorkingDirPath(t *testing.T) {
+	tests := map[string]struct {
+		input    string
+		expected bool
+	}{
+		"dot is the working directory": {
+			input:    ".",
+			expected: true,
+		},
+		"dot with a trailing separator is the working directory": {
+			input:    "./",
+			expected: true,
+		},
+		"a name is not the working directory": {
+			input:    "my-app",
+			expected: false,
+		},
+		"only spaces is not the working directory": {
+			input:    "   ",
+			expected: false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			assert.Equal(t, tc.expected, isWorkingDirPath(tc.input))
+		})
+	}
+}
+
+func Test_moveDirEntries(t *testing.T) {
+	tests := map[string]struct {
+		existingFiles []string
+		expectedError string
+	}{
+		"moves each entry into the destination": {},
+		"returns an error instead of replacing an existing entry": {
+			existingFiles: []string{"manifest.json"},
+			expectedError: "the path manifest.json already exists in the project directory",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewMemMapFs()
+			require.NoError(t, fs.MkdirAll("/path/to/project/.slack-create-123/app/.slack", 0755))
+			require.NoError(t, afero.WriteFile(fs, "/path/to/project/.slack-create-123/app/.slack/hooks.json", []byte(`{}`), 0644))
+			require.NoError(t, afero.WriteFile(fs, "/path/to/project/.slack-create-123/app/manifest.json", []byte(`{}`), 0644))
+			for _, file := range tc.existingFiles {
+				require.NoError(t, afero.WriteFile(fs, filepath.Join("/path/to/project", file), []byte("existing"), 0644))
+			}
+
+			err := moveDirEntries(fs, "/path/to/project/.slack-create-123/app", "/path/to/project")
+
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+				data, err := afero.ReadFile(fs, "/path/to/project/manifest.json")
+				require.NoError(t, err)
+				assert.Equal(t, "existing", string(data))
+				return
+			}
+			require.NoError(t, err)
+			for _, file := range []string{".slack/hooks.json", "manifest.json"} {
+				exists, err := afero.Exists(fs, filepath.Join("/path/to/project", file))
+				require.NoError(t, err)
+				assert.True(t, exists, file)
+			}
+		})
+	}
+}
+
+func TestCreate_workingDirectory(t *testing.T) {
+	tests := map[string]struct {
+		displayName          string
+		existingDirs         []string
+		existingFiles        []string
+		missingTemplate      bool
+		expectError          bool
+		expectedError        string
+		expectedFiles        []string
+		expectedManifestName string
+		expectedPackageName  string
+	}{
+		"creates the project in the current directory and keeps the template names": {
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "Tails"`,
+			expectedPackageName:  `"name": "js.bolt.tails"`,
+		},
+		"creates the project beside a git directory and removes a stale staging directory": {
+			existingDirs:         []string{".git", ".slack-create-123/app"},
+			expectedFiles:        []string{".git", ".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "Tails"`,
+			expectedPackageName:  `"name": "js.bolt.tails"`,
+		},
+		"renames the project with a name flag that has no package name": {
+			displayName:          "🤖",
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "🤖"`,
+			expectedPackageName:  `"name": "project"`,
+		},
+		"renames the project with the name flag": {
+			displayName:          "My App",
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "My App"`,
+			expectedPackageName:  `"name": "my-app"`,
+		},
+		"returns an error without changes when the current directory has files": {
+			existingDirs:  []string{".slack-create-123/app"},
+			existingFiles: []string{"README.md"},
+			expectError:   true,
+			expectedError: "The current directory must be empty to create a project in it but has README.md",
+			expectedFiles: []string{".slack-create-123/app", "README.md"},
+		},
+		"leaves the current directory empty when the template fails to copy": {
+			missingTemplate: true,
+			expectError:     true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			templateDirPath := filepath.Join(t.TempDir(), "template")
+			if !tc.missingTemplate {
+				require.NoError(t, os.MkdirAll(filepath.Join(templateDirPath, ".slack"), 0755))
+				require.NoError(t, os.WriteFile(filepath.Join(templateDirPath, ".slack", "hooks.json"), []byte(`{}`), 0644))
+				require.NoError(t, os.WriteFile(filepath.Join(templateDirPath, "manifest.json"), []byte("{\n  \"display_information\": {\n    \"name\": \"Tails\"\n  }\n}\n"), 0644))
+				require.NoError(t, os.WriteFile(filepath.Join(templateDirPath, "package.json"), []byte("{\n  \"name\": \"js.bolt.tails\"\n}\n"), 0644))
+			}
+			workingDirPath := filepath.Join(t.TempDir(), "project")
+			require.NoError(t, os.MkdirAll(workingDirPath, 0755))
+			for _, dir := range tc.existingDirs {
+				require.NoError(t, os.MkdirAll(filepath.Join(workingDirPath, dir), 0755))
+			}
+			for _, file := range tc.existingFiles {
+				require.NoError(t, os.WriteFile(filepath.Join(workingDirPath, file), []byte("existing"), 0644))
+			}
+			t.Chdir(workingDirPath)
+
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
+				c.Fs = afero.NewOsFs()
+			})
+			createArgs := CreateArgs{
+				AppPath:     ".",
+				DisplayName: tc.displayName,
+				Template:    Template{path: templateDirPath, isLocal: true},
+			}
+
+			appDirPath, err := Create(ctx, clients, createArgs)
+
+			if tc.expectError {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, ".", appDirPath)
+			}
+			entries, err := os.ReadDir(workingDirPath)
+			require.NoError(t, err)
+			expectedEntries := map[string]bool{}
+			for _, file := range tc.expectedFiles {
+				expectedEntries[strings.Split(file, "/")[0]] = true
+			}
+			for _, entry := range entries {
+				if !expectedEntries[entry.Name()] {
+					assert.False(t, strings.HasPrefix(entry.Name(), ".slack-create-"), entry.Name())
+				}
+			}
+			if len(tc.expectedFiles) == 0 {
+				assert.Empty(t, entries)
+			}
+			for _, file := range tc.expectedFiles {
+				_, err := os.Stat(filepath.Join(workingDirPath, file))
+				assert.NoError(t, err, file)
+			}
+			if tc.expectedManifestName != "" {
+				manifest, err := os.ReadFile(filepath.Join(workingDirPath, "manifest.json"))
+				require.NoError(t, err)
+				assert.Contains(t, string(manifest), tc.expectedManifestName)
+			}
+			if tc.expectedPackageName != "" {
+				pkg, err := os.ReadFile(filepath.Join(workingDirPath, "package.json"))
+				require.NoError(t, err)
+				assert.Contains(t, string(pkg), tc.expectedPackageName)
+			}
 		})
 	}
 }

@@ -15,13 +15,21 @@
 package tracer
 
 import (
+	"context"
+	"errors"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
-	"github.com/opentracing/opentracing-go"
+	"github.com/slackapi/slack-cli/internal/telemetry"
 	"github.com/stretchr/testify/assert"
-	"github.com/uber/jaeger-client-go"
+	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func Test_Flush(t *testing.T) {
@@ -51,28 +59,122 @@ func Test_Flush(t *testing.T) {
 	<-done
 }
 
+func Test_newProvider(t *testing.T) {
+	t.Setenv("OTEL_EXPORTER_OTLP_HEADERS", "authorization=secret")
+	t.Setenv("OTEL_EXPORTER_OTLP_TRACES_HEADERS", "authorization=secret")
+	t.Setenv("OTEL_EXPORTER_OTLP_INSECURE", "true")
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "host.name=leaked-hostname")
+	t.Setenv("OTEL_TRACES_SAMPLER", "always_off")
+	t.Setenv("OTEL_BSP_MAX_QUEUE_SIZE", "0")
+	type request struct {
+		header http.Header
+		body   []byte
+	}
+	received := make(chan request, 1)
+	server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		received <- request{r.Header, body}
+	}))
+	defer server.Close()
+	options := append(exporterOptions(server.URL+"/traces/v1/otlp"),
+		otlptracehttp.WithTLSClientConfig(server.Client().Transport.(*http.Transport).TLSClientConfig))
+	exporter, err := otlptracehttp.New(context.Background(), options...)
+	require.NoError(t, err)
+	provider := newProvider(exporter)
+	_, span := provider.Tracer("test").Start(context.Background(), "span")
+	span.End()
+	require.NoError(t, provider.ForceFlush(context.Background()))
+	select {
+	case r := <-received:
+		assert.Empty(t, r.header.Get("authorization"))
+		assert.Contains(t, string(r.body), "service_name")
+		assert.NotContains(t, string(r.body), "leaked-hostname")
+	case <-time.After(5 * time.Second):
+		t.Fatal("no export reached the TLS server")
+	}
+}
+
+func Test_newTracerProvider(t *testing.T) {
+	tests := map[string]struct {
+		env           map[string]string
+		exporterErr   error
+		expectedCalls int
+	}{
+		"builds the exporter when telemetry is on":        {env: map[string]string{}, expectedCalls: 1},
+		"never builds the exporter when telemetry is off": {env: map[string]string{"SLACK_DISABLE_TELEMETRY": "true"}, expectedCalls: 0},
+		"returns the exporter error with no provider":     {env: map[string]string{}, exporterErr: errors.New("exporter failed"), expectedCalls: 1},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			calls := 0
+			exporter := tracetest.NewInMemoryExporter()
+			provider, err := newTracerProvider(func(key string) string { return tc.env[key] }, func() (sdktrace.SpanExporter, error) {
+				calls++
+				if tc.exporterErr != nil {
+					return nil, tc.exporterErr
+				}
+				return exporter, nil
+			})
+			if tc.exporterErr != nil {
+				assert.Equal(t, tc.exporterErr, err)
+				assert.Nil(t, provider)
+				assert.Equal(t, tc.expectedCalls, calls)
+				return
+			}
+			require.NoError(t, err)
+			_, span := provider.Tracer("test").Start(context.Background(), "span")
+			span.End()
+			require.NoError(t, provider.ForceFlush(context.Background()))
+			assert.Equal(t, tc.expectedCalls, calls)
+			assert.Len(t, exporter.GetSpans(), tc.expectedCalls)
+			assert.True(t, span.SpanContext().IsValid())
+		})
+	}
+}
+
 func Test_SetTraceHeaders(t *testing.T) {
-	tracer, closer := jaeger.NewTracer("test", jaeger.NewConstSampler(true), jaeger.NewNullReporter())
-	defer closer.Close()
-	parent := tracer.StartSpan("parent")
-	span := tracer.StartSpan("child", opentracing.ChildOf(parent.Context()))
+	recorder := tracetest.NewSpanRecorder()
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+	ctx, parent := provider.Tracer("test").Start(context.Background(), "parent")
+	ctx, span := provider.Tracer("test").Start(ctx, "child")
 	header := http.Header{}
-	SetTraceHeaders(span, header)
-	spanContext := span.Context().(jaeger.SpanContext)
+	SetTraceHeaders(ctx, header)
+	span.End()
+	parent.End()
 	assert.Equal(t, "0", header.Get("x-b3-sampled"))
-	assert.Equal(t, spanContext.SpanID().String(), header.Get("x-b3-spanid"))
-	assert.Equal(t, spanContext.TraceID().String(), header.Get("x-b3-traceid"))
-	assert.Equal(t, parent.Context().(jaeger.SpanContext).SpanID().String(), header.Get("x-b3-parentspanid"))
+	assert.Equal(t, span.SpanContext().SpanID().String(), header.Get("x-b3-spanid"))
+	assert.Equal(t, span.SpanContext().TraceID().String(), header.Get("x-b3-traceid"))
 
 	noopHeader := http.Header{}
-	SetTraceHeaders(opentracing.NoopTracer{}.StartSpan("noop"), noopHeader)
+	SetTraceHeaders(context.Background(), noopHeader)
 	assert.Empty(t, noopHeader)
 }
 
-func Test_TraceID(t *testing.T) {
-	tracer, closer := jaeger.NewTracer("test", jaeger.NewConstSampler(true), jaeger.NewNullReporter())
+func Test_SetupTracer(t *testing.T) {
+	t.Setenv(telemetry.EnvDisable, "1")
+	previous := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	closer := SetupTracer(false)
 	defer closer.Close()
-	span := tracer.StartSpan("span")
-	assert.Equal(t, span.Context().(jaeger.SpanContext).TraceID().String(), TraceID(span))
-	assert.Empty(t, TraceID(opentracing.NoopTracer{}.StartSpan("noop")))
+	_, span := Start(context.Background(), "root")
+	defer span.End()
+	assert.True(t, span.IsRecording())
+}
+
+func Test_Start(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	previous := otel.GetTracerProvider()
+	otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+	t.Cleanup(func() { otel.SetTracerProvider(previous) })
+	ctx, root := Start(context.Background(), "root")
+	_, child := Start(ctx, "child")
+	child.End()
+	root.End()
+	spans := map[string]sdktrace.ReadOnlySpan{}
+	for _, span := range recorder.Ended() {
+		spans[span.Name()] = span
+	}
+	require.Len(t, spans, 2)
+	assert.False(t, spans["root"].Parent().IsValid())
+	assert.Equal(t, spans["root"].SpanContext().SpanID(), spans["child"].Parent().SpanID())
 }
