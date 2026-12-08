@@ -191,6 +191,13 @@ func (m *APIMock) AppsAuthExternalSelectAuth(ctx context.Context, token, appID, 
 	return args.Error(0)
 }
 
+// FeedbackClient
+
+func (m *APIMock) SendFeedback(ctx context.Context, token string, req FeedbackRequest) error {
+	args := m.Called(ctx, token, req)
+	return args.Error(0)
+}
+
 // FunctionDistributionClient
 
 func (m *APIMock) FunctionDistributionList(ctx context.Context, callbackID, appID string) (types.Permission, []types.FunctionDistributionUser, error) {

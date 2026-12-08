@@ -18,16 +18,20 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/gorilla/websocket"
 	"github.com/radovskyb/watcher"
 	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -161,6 +165,105 @@ func Test_LocalServer_Start(t *testing.T) {
 			}
 
 			tc.Test(t, ctx, clientsMock, &server, conn)
+		})
+	}
+}
+
+// fakeShellExec records the start hook command and returns the mock command
+type fakeShellExec struct {
+	cmd  *hooks.MockCommand
+	env  []string
+	name string
+	args []string
+}
+
+func (e *fakeShellExec) Command(env []string, stdout io.Writer, stderr io.Writer, stdin io.Reader, name string, arg ...string) hooks.ShellCommand {
+	e.env = env
+	e.name = name
+	e.args = arg
+	return e.cmd
+}
+
+func Test_LocalServer_StartDelegate(t *testing.T) {
+	for name, tc := range map[string]struct {
+		startHook     hooks.HookScript
+		appFilePath   string
+		cmdErr        error
+		expectedErr   string
+		expectedName  string
+		expectedArgs  []string
+		expectedEnv   []string
+		expectCommand bool
+		defaultExec   bool
+	}{
+		"runs the start hook with the app tokens in the environment": {
+			startHook:     hooks.HookScript{Name: "start", Command: "npm run start --silent"},
+			expectedName:  "npm",
+			expectedArgs:  []string{"run", "start", "--silent"},
+			expectedEnv:   []string{"SLACK_CLI_XAPP=xapp-123", "SLACK_CLI_XOXB=xoxb-123"},
+			expectCommand: true,
+		},
+		"sets the app path in the environment when one is configured": {
+			startHook:     hooks.HookScript{Name: "start", Command: "python3 app.py"},
+			appFilePath:   "src/app.py",
+			expectedName:  "python3",
+			expectedArgs:  []string{"app.py"},
+			expectedEnv:   []string{"SLACK_APP_PATH=src/app.py", "SLACK_CLI_CUSTOM_FILE_PATH=src/app.py"},
+			expectCommand: true,
+		},
+		"returns an error when the start hook is not found": {
+			startHook:   hooks.HookScript{Name: "start", Command: ""},
+			expectedErr: slackerror.ErrSDKHookNotFound,
+		},
+		"returns an error when the start hook is not found without a shell runner set": {
+			startHook:   hooks.HookScript{Name: "start", Command: ""},
+			expectedErr: slackerror.ErrSDKHookNotFound,
+			defaultExec: true,
+		},
+		"returns an error when the start hook exits with an error": {
+			startHook:     hooks.HookScript{Name: "start", Command: "deno task start"},
+			cmdErr:        fmt.Errorf("start failed"),
+			expectedErr:   slackerror.ErrSDKHookInvocationFailed,
+			expectedName:  "deno",
+			expectedArgs:  []string{"task", "start"},
+			expectCommand: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.SDKConfig = hooks.NewSDKConfigMock()
+			})
+			clients.SDKConfig.Hooks.Start = tc.startHook
+			shellExec := &fakeShellExec{cmd: &hooks.MockCommand{Err: tc.cmdErr}}
+			server := LocalServer{
+				clients:            clients,
+				token:              "xapp-123",
+				localHostedContext: LocalHostedContext{BotAccessToken: "xoxb-123"},
+				appFilePath:        tc.appFilePath,
+				shellExec:          shellExec,
+			}
+			if tc.defaultExec {
+				server.shellExec = nil
+			}
+			err := server.StartDelegate(ctx)
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tc.expectCommand {
+				assert.Equal(t, tc.expectedName, shellExec.name)
+				assert.Equal(t, tc.expectedArgs, shellExec.args)
+				for _, env := range tc.expectedEnv {
+					assert.Contains(t, shellExec.env, env)
+				}
+				assert.Equal(t, shellExec.cmd, server.delegateCmd)
+			} else {
+				assert.Empty(t, shellExec.name)
+			}
 		})
 	}
 }
@@ -445,7 +548,8 @@ func Test_sendWebSocketMessage(t *testing.T) {
 
 func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 	for name, tc := range map[string]struct {
-		delegateCmd func(t *testing.T) hooks.ShellCommand
+		delegateCmd   func(t *testing.T) hooks.ShellCommand
+		expectedDebug string
 	}{
 		"does nothing when no delegated process is running": {
 			delegateCmd: func(t *testing.T) hooks.ShellCommand {
@@ -463,6 +567,7 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 				require.NoError(t, cmd.Start())
 				return cmd
 			},
+			expectedDebug: "Previous process exited with: %s",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -474,6 +579,9 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 			server := LocalServer{clients: clients, delegateCmd: cmd}
 			server.stopDelegateProcess(ctx)
 			assert.Nil(t, server.delegateCmd)
+			if tc.expectedDebug != "" {
+				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, tc.expectedDebug, mock.Anything)
+			}
 			if cmd != nil && cmd.GetProcess() != nil {
 				assert.ErrorIs(t, cmd.GetProcess().Signal(os.Kill), os.ErrProcessDone)
 			}
@@ -506,6 +614,230 @@ func Test_LocalServer_watchAppEvents(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_LocalServer_WatchActivityLogs(t *testing.T) {
+	for name, tc := range map[string]struct {
+		token         string
+		minLevel      string
+		expectedLevel string
+		expectedErr   error
+	}{
+		"requests logs at the info level when no level is given": {
+			token:         "xoxp-example",
+			minLevel:      " ",
+			expectedLevel: ActivityMinLevelDefault,
+		},
+		"requests logs at the given level": {
+			token:         "xoxp-example",
+			minLevel:      "error",
+			expectedLevel: "error",
+		},
+		"returns an error when the context has no token": {
+			expectedErr: slackerror.New(slackerror.ErrAuthToken),
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
+			ctx = context.WithValue(ctx, config.ContextToken, tc.token)
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{}, nil)
+			clientsMock.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).Return(api.ActivityResult{}, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			server := LocalServer{
+				clients:            clients,
+				localHostedContext: LocalHostedContext{AppID: "A0123", TeamID: "T0123"},
+			}
+			// Cancel the context so the log tail returns after the first request
+			cancel()
+			err := server.WatchActivityLogs(ctx, tc.minLevel)
+			if tc.expectedErr != nil {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedErr.Error())
+				clientsMock.API.AssertNotCalled(t, "Activity", mock.Anything, mock.Anything, mock.Anything)
+				return
+			}
+			require.NoError(t, err)
+			clientsMock.API.AssertCalled(t, "Activity", mock.Anything, tc.token, mock.MatchedBy(func(req types.ActivityRequest) bool {
+				return req.AppID == "A0123" && req.MinimumLogLevel == tc.expectedLevel && req.Limit == ActivityLimitDefault
+			}))
+		})
+	}
+}
+
+func Test_LocalServer_WatchApp(t *testing.T) {
+	for name, tc := range map[string]struct {
+		sdkManaged     bool
+		watch          *hooks.WatchOpts
+		cmdErr         error
+		expectedErr    string
+		expectStart    bool
+		expectedOutput string
+	}{
+		"skips the start hook when the SDK does not manage the connection": {
+			expectedOutput: "App watching is only enabled for SDK-managed connections",
+		},
+		"runs the start hook without watching when the hooks omit watch configuration": {
+			sdkManaged:     true,
+			expectStart:    true,
+			expectedOutput: "App file watching is not enabled",
+		},
+		"runs the start hook without watching when no app paths are configured": {
+			sdkManaged:     true,
+			watch:          &hooks.WatchOpts{App: &hooks.AppWatchOpts{FilterRegex: `\.js$`}},
+			expectStart:    true,
+			expectedOutput: "App file watching is not enabled",
+		},
+		"returns the start hook error when watching is not enabled": {
+			sdkManaged:  true,
+			watch:       &hooks.WatchOpts{},
+			cmdErr:      fmt.Errorf("start failed"),
+			expectedErr: slackerror.ErrSDKHookInvocationFailed,
+			expectStart: true,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Config.DebugEnabled = true
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.SDKConfig = hooks.NewSDKConfigMock()
+			})
+			clients.SDKConfig.Hooks.Start = hooks.HookScript{Name: "start", Command: "npm run start"}
+			shellExec := &fakeShellExec{cmd: &hooks.MockCommand{Err: tc.cmdErr}}
+			server := LocalServer{clients: clients, shellExec: shellExec}
+			server.cliConfig.Config.SDKManagedConnection = tc.sdkManaged
+			server.cliConfig.Config.Watch = tc.watch
+			err := server.WatchApp(ctx)
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tc.expectStart {
+				assert.Equal(t, "npm", shellExec.name)
+				assert.Equal(t, []string{"run", "start"}, shellExec.args)
+			} else {
+				assert.Empty(t, shellExec.name)
+			}
+			assert.Contains(t, clientsMock.GetStdoutOutput(), tc.expectedOutput)
+		})
+	}
+}
+
+func Test_LocalServer_WatchManifest(t *testing.T) {
+	for name, tc := range map[string]struct {
+		manifestSource config.ManifestSource
+		manifestErr    error
+		watch          *hooks.WatchOpts
+		watchManifest  bool
+		expectedErr    error
+		expectedOutput []string
+	}{
+		"asks for watch configuration when the hooks omit it": {
+			manifestSource: config.ManifestSourceLocal,
+			expectedOutput: []string{"provide watch configuration"},
+		},
+		"returns the error when the manifest source cannot be read": {
+			manifestSource: config.ManifestSourceLocal,
+			watch:          &hooks.WatchOpts{},
+			manifestErr:    slackerror.New(slackerror.ErrInvalidManifestSource),
+			expectedErr:    slackerror.New(slackerror.ErrInvalidManifestSource),
+		},
+		"waits for the context to end when manifest watching is not enabled": {
+			manifestSource: config.ManifestSourceLocal,
+			watch:          &hooks.WatchOpts{},
+			expectedOutput: []string{"Manifest watching is not enabled"},
+		},
+		"notes a remote manifest source before checking the watch config": {
+			manifestSource: config.ManifestSourceRemote,
+			watch:          &hooks.WatchOpts{},
+			expectedOutput: []string{"Manifest source is remote", "Manifest watching is not enabled"},
+		},
+		"watches manifest paths until the context ends": {
+			manifestSource: config.ManifestSourceRemote,
+			watchManifest:  true,
+			expectedOutput: []string{"Watching manifest changes to file paths matching"},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
+			defer cancel()
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Config.DebugEnabled = true
+			projectConfigMock := config.NewProjectConfigMock()
+			projectConfigMock.On("GetManifestSource", mock.Anything).Return(tc.manifestSource, tc.manifestErr)
+			clientsMock.Config.ProjectConfig = projectConfigMock
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			server := LocalServer{clients: clients}
+			server.cliConfig.Config.Watch = tc.watch
+			if tc.watchManifest {
+				server.cliConfig.Config.Watch = &hooks.WatchOpts{
+					Manifest: &hooks.ManifestWatchOpts{
+						Paths:       []string{t.TempDir()},
+						FilterRegex: `manifest\.json$`,
+					},
+				}
+			}
+			errChan := make(chan error, 1)
+			go func() {
+				errChan <- server.WatchManifest(ctx, types.SlackAuth{}, types.App{})
+			}()
+			if tc.expectedErr != nil {
+				select {
+				case err := <-errChan:
+					assert.Equal(t, tc.expectedErr, err)
+				case <-time.After(time.Second):
+					require.FailNow(t, "WatchManifest did not return the error")
+				}
+				return
+			}
+			select {
+			case err := <-errChan:
+				require.FailNow(t, "WatchManifest returned before the context ended", "err: %v", err)
+			case <-time.After(50 * time.Millisecond):
+			}
+			cancel()
+			select {
+			case err := <-errChan:
+				require.NoError(t, err)
+			case <-time.After(time.Second):
+				require.FailNow(t, "WatchManifest did not return after the context ended")
+			}
+			for _, expected := range tc.expectedOutput {
+				assert.Contains(t, clientsMock.GetStdoutOutput(), expected)
+			}
+		})
+	}
+}
+
+func Test_closeWatcherOnDone_drainsAnUnreadEvent(t *testing.T) {
+	dir := t.TempDir()
+	manifest := filepath.Join(dir, "manifest.json")
+	require.NoError(t, os.WriteFile(manifest, []byte("{}"), 0o600))
+	w := watcher.New()
+	require.NoError(t, w.AddRecursive(dir))
+	later := time.Now().Add(time.Hour)
+	require.NoError(t, os.Chtimes(manifest, later, later))
+	started := make(chan error, 1)
+	go func() { started <- w.Start(time.Millisecond) }()
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	time.Sleep(50 * time.Millisecond)
+	done := make(chan struct{})
+	go func() {
+		closeWatcherOnDone(ctx, w)
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		require.FailNow(t, "closeWatcherOnDone did not return with an unread event")
+	}
+	require.NoError(t, <-started)
 }
 
 func Test_LocalServer_watchManifestEvents(t *testing.T) {

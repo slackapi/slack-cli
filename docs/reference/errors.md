@@ -305,6 +305,8 @@ Learn more: https://slack.com/help/articles/201980108-Add-people-to-a-channel
 
 **Message**: Unable to delete app
 
+**Remediation**: If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again
+
 ---
 
 ### cannot_list_collaborators {#cannot_list_collaborators}
@@ -678,6 +680,14 @@ View feedback options with `slack feedback --help`
 
 ---
 
+### feedback_not_sent {#feedback_not_sent}
+
+**Message**: The feedback could not be sent
+
+**Remediation**: Share feedback another way with `slack feedback` or send a message to feedback@slack.com
+
+---
+
 ### file_rejected {#file_rejected}
 
 **Message**: Not an acceptable S3 file
@@ -915,6 +925,14 @@ Use `slack datastore --help` for examples
 ### invalid_distribution_type {#invalid_distribution_type}
 
 **Message**: This function requires distribution_type to be set as named_entities before adding users
+
+---
+
+### invalid_field_name {#invalid_field_name}
+
+**Message**: A feedback field name is invalid
+
+**Remediation**: Field names must be lowercase snake_case with 1 to 64 characters of a-z, 0-9, or underscores
 
 ---
 
@@ -1618,6 +1636,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 
 ---
 
+### too_many_fields {#too_many_fields}
+
+**Message**: Too many feedback fields were provided
+
+**Remediation**: Provide fewer fields with the feedback
+
+---
+
 ### too_many_ids_provided {#too_many_ids_provided}
 
 **Message**: Ensure you provide only app_id OR request_id
@@ -1627,6 +1653,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 ### too_many_named_entities {#too_many_named_entities}
 
 **Message**: Too many named entities passed into the trigger permissions setting
+
+---
+
+### tos_not_accepted {#tos_not_accepted}
+
+**Message**: The current terms of service must be accepted to continue
+
+**Remediation**: Run `slack sandbox signup` to review and accept the current terms
 
 ---
 
@@ -1681,6 +1715,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 ### uninstall_halted {#uninstall_halted}
 
 **Message**: The uninstall process was interrupted
+
+---
+
+### uninstall_required {#uninstall_required}
+
+**Message**: The app must be uninstalled before it can be deleted
+
+**Remediation**: Uninstall the app with `slack uninstall`, then try deleting it again
 
 ---
 

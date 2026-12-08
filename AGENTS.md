@@ -89,7 +89,7 @@ Commands receive the `ClientFactory` and use it to access functionality.
 
 **Context-Based State**: The codebase uses `context.Context` extensively to pass runtime state (session IDs, trace IDs, versions) through the call stack via `internal/slackcontext`.
 
-**Tracing**: OpenTracing (Jaeger) is initialized in `main.go` for observability.
+**Tracing**: OpenTelemetry is initialized in `main.go` for observability, sending over OTLP. Start spans with `tracer.Start(ctx, name)` and end them with `span.End()`.
 
 **Hook System**: `internal/hooks/` implements a lifecycle hook system that allows SDK projects to inject custom behavior at key points. The specification exists in `docs/reference/hooks` files.
 
@@ -185,6 +185,8 @@ LDFLAGS=-X 'github.com/slackapi/slack-cli/internal/version.Version=`git describe
 - `semver:patch` - Bug fixes and changes behind experiment flags
 - `semver:minor` - New features (once experiments are removed)
 - `semver:major` - Breaking changes
+
+User-facing changes include a changeset in `.changeset/` with the bump level from these rules. Changes behind an experiment flag don't include a changeset until the experiment is removed. See the [maintainers guide](.github/MAINTAINERS_GUIDE.md#updating-changesets) for the format. Merging changesets to `main` opens or updates the release PR.
 
 ## Deprecation Process
 

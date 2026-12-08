@@ -45,4 +45,5 @@ slack sandbox <subcommand> [flags]
 * [slack sandbox create](/tools/slack-cli/reference/commands/slack_sandbox_create/)	 - Create a developer sandbox
 * [slack sandbox delete](/tools/slack-cli/reference/commands/slack_sandbox_delete/)	 - Delete a developer sandbox
 * [slack sandbox list](/tools/slack-cli/reference/commands/slack_sandbox_list/)	 - List developer sandboxes
+* [slack sandbox signup](/tools/slack-cli/reference/commands/slack_sandbox_signup/)	 - Sign up for the Slack Developer Program
 

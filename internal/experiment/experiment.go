@@ -30,22 +30,22 @@ type Experiment string
 // e.g. --experiment=first-toggle,second-toggle
 
 const (
+	// FeedbackMessage experiment enables sending feedback messages from the feedback command.
+	FeedbackMessage Experiment = "feedback-message"
+
 	// Lipgloss experiment shows pretty styles.
 	Lipgloss Experiment = "lipgloss"
 
 	// Placeholder experiment is a placeholder for testing and does nothing... or does it?
 	Placeholder Experiment = "placeholder"
-
-	// SandboxSignup experiment enables the sandbox signup command to join the Developer Program.
-	SandboxSignup Experiment = "sandbox-signup"
 )
 
 // AllExperiments is a list of all available experiments that can be enabled
 // Please also add here 👇
 var AllExperiments = []Experiment{
+	FeedbackMessage,
 	Lipgloss,
 	Placeholder,
-	SandboxSignup,
 }
 
 // EnabledExperiments is a list of experiments that are permanently enabled
