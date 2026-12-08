@@ -355,10 +355,10 @@ type Step struct {
 // SuggestedTrigger defines the structure of a suggested trigger in the app
 // manifest.
 type SuggestedTrigger struct {
-	Type        string            `json:"type" yaml:"type"`
-	Name        string            `json:"name,omitempty" yaml:"name,omitempty"`
-	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
-	Inputs      map[string]string `json:"inputs" yaml:"inputs,flow"`
+	Type        string   `json:"type" yaml:"type"`
+	Name        string   `json:"name,omitempty" yaml:"name,omitempty"`
+	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Inputs      *RawJSON `json:"inputs" yaml:"inputs,flow"`
 }
 
 // Constraint defines the structure of a constraint in the app manifest.
