@@ -74,18 +74,18 @@ func (u *UpdateNotification) Dependencies() []Dependency {
 // PrintAndPromptUpdates displays an update message and prompts the user if they want to update, if applicable
 // Invoked from root command's post-run method and the upgrade command. If an error occurs, we return it so it is raised to the user.
 func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command) error {
-	return u.installUpdates(cmd, func(context.Context, Dependency) bool { return false })
+	return u.installUpdates(cmd, false)
 }
 
 // InstallUpdates is PrintAndPromptUpdates without the notice or prompt for a Slack CLI that
 // the installation scripts placed. Invoked from the upgrade command with the auto-update experiment.
 func (u *UpdateNotification) InstallUpdates(cmd *cobra.Command) error {
-	return u.installUpdates(cmd, u.installsWithoutPrompt)
+	return u.installUpdates(cmd, true)
 }
 
-// installUpdates installs each update that installsWithoutPrompt allows, and prints the update
-// notice for the others, installing those that the notice prompts for and the user accepts.
-func (u *UpdateNotification) installUpdates(cmd *cobra.Command, installsWithoutPrompt func(context.Context, Dependency) bool) error {
+// installUpdates prints the update notice for each update and installs those that the user accepts.
+// With installCLIWithoutPrompt, a Slack CLI that the installation scripts placed installs without either.
+func (u *UpdateNotification) installUpdates(cmd *cobra.Command, installCLIWithoutPrompt bool) error {
 	ctx := cmd.Context()
 
 	// Wait for the background check, if one was started
@@ -98,7 +98,7 @@ func (u *UpdateNotification) installUpdates(cmd *cobra.Command, installsWithoutP
 		}
 
 		if hasUpdate {
-			shouldSelfUpdate := installsWithoutPrompt(ctx, dependency)
+			shouldSelfUpdate := installCLIWithoutPrompt && u.installsWithoutPrompt(ctx, dependency)
 			if !shouldSelfUpdate {
 				shouldSelfUpdate, err = dependency.PrintUpdateNotification(cmd)
 				if err != nil {
