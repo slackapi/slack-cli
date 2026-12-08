@@ -24,6 +24,7 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/runtime/deno"
 	"github.com/slackapi/slack-cli/internal/shared"
@@ -34,6 +35,125 @@ import (
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
+
+func Test_Deploy(t *testing.T) {
+	enterpriseID := "E123"
+	userID := "U123"
+	tests := map[string]struct {
+		token               string
+		app                 types.App
+		session             api.AuthSession
+		sessionErr          error
+		manifestErr         error
+		packageErr          error
+		skipLocalFs         bool
+		expectedCode        string
+		expectManifest      bool
+		expectSaved         bool
+		expectEnterpriseIDs bool
+	}{
+		"errors when no auth token is set": {
+			app:          types.App{AppID: "A123"},
+			expectedCode: slackerror.ErrAuthToken,
+		},
+		"errors when the app has not been created": {
+			token:        "xoxp-123",
+			app:          types.NewApp(),
+			expectedCode: slackerror.ErrAppDeploy,
+		},
+		"errors when the auth session is not valid": {
+			token:        "xoxp-123",
+			app:          types.App{AppID: "A123"},
+			sessionErr:   errors.New("invalid_auth"),
+			expectedCode: slackerror.ErrSlackAuth,
+		},
+		"errors when the remote manifest cannot be read": {
+			token:          "xoxp-123",
+			app:            types.App{AppID: "A123"},
+			manifestErr:    errors.New("app_not_found"),
+			expectedCode:   slackerror.ErrAppManifestAccess,
+			expectManifest: true,
+		},
+		"errors when the app fails to deploy": {
+			token:          "xoxp-123",
+			app:            types.App{AppID: "A123"},
+			packageErr:     errors.New("disk full"),
+			expectedCode:   slackerror.ErrAppDeploy,
+			expectManifest: true,
+		},
+		"deploys the app and saves it with the session enterprise and user": {
+			token:               "xoxp-123",
+			app:                 types.App{AppID: "A123", TeamID: "T123"},
+			session:             api.AuthSession{EnterpriseID: &enterpriseID, UserID: &userID},
+			expectManifest:      true,
+			expectSaved:         true,
+			expectEnterpriseIDs: true,
+		},
+		"deploys the app without saving it when local files are skipped": {
+			token:          "xoxp-123",
+			app:            types.App{AppID: "A123", TeamID: "T123"},
+			skipLocalFs:    true,
+			expectManifest: true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			if tc.token != "" {
+				ctx = config.SetContextToken(ctx, tc.token)
+			}
+			clientsMock := shared.NewClientsMock()
+			s3Params := api.GenerateS3PresignedPostResult{URL: "https://s3.example.com"}
+			clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-123").Return(tc.session, tc.sessionErr)
+			clientsMock.API.On("GetPresignedS3PostParams", mock.Anything, "xoxp-123", "A123").Return(s3Params, nil)
+			clientsMock.API.On("UploadPackageToS3", mock.Anything, mock.Anything, "A123", s3Params, mock.Anything).Return("package.zip", nil)
+			clientsMock.API.On("UploadApp", mock.Anything, "xoxp-123", "deno", "A123", "package.zip").Return(nil)
+			clientsMock.Auth.On("IsAPIHostSlackDev", mock.Anything).Return(false)
+			clientsMock.AddDefaultMocks()
+			manifestMock := &app.ManifestMockObject{}
+			manifestMock.On("GetManifestRemote", mock.Anything, "xoxp-123", "A123").Return(types.SlackYaml{}, tc.manifestErr)
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.AppClient().Manifest = manifestMock
+				cf.Runtime = deno.New()
+			})
+			if tc.skipLocalFs {
+				clients.Config.TokenFlag = "xoxp-123"
+				clients.Config.AppFlag = "A123"
+			}
+			originalPackageArchiveFunc := packageArchiveFunc
+			packageArchiveFunc = func(_ context.Context, _ *shared.ClientFactory, _ string, _ string) (packageResult, error) {
+				return packageResult{Filename: filepath.Join(t.TempDir(), "package.zip"), Size: 1000}, tc.packageErr
+			}
+			t.Cleanup(func() { packageArchiveFunc = originalPackageArchiveFunc })
+
+			err := Deploy(ctx, clients, false, tc.app)
+
+			if tc.expectedCode != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedCode, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tc.expectManifest {
+				manifestMock.AssertCalled(t, "GetManifestRemote", mock.Anything, "xoxp-123", "A123")
+			} else {
+				manifestMock.AssertNotCalled(t, "GetManifestRemote", mock.Anything, mock.Anything, mock.Anything)
+			}
+			if tc.expectEnterpriseIDs {
+				clientsMock.EventTracker.AssertCalled(t, "SetAuthEnterpriseID", enterpriseID)
+				clientsMock.EventTracker.AssertCalled(t, "SetAuthUserID", userID)
+			}
+			saved, err := clients.AppClient().GetDeployed(ctx, "T123")
+			require.NoError(t, err)
+			if tc.expectSaved {
+				assert.Equal(t, "A123", saved.AppID)
+				assert.Equal(t, enterpriseID, saved.EnterpriseID)
+			} else {
+				assert.Empty(t, saved.AppID)
+			}
+		})
+	}
+}
 
 func Test_bundleArchive(t *testing.T) {
 	tests := map[string]struct {
