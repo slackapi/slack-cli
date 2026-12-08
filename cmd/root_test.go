@@ -21,11 +21,14 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 
+	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
@@ -80,6 +83,28 @@ func TestRootCommand(t *testing.T) {
 			}
 		}
 	}
+}
+
+func Test_cleanup(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	appClientMock := &app.AppClientMock{}
+	appClientMock.On("CleanUp").Return()
+	clientsMock.AppClient.AppClientInterface = appClientMock
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
+		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
+	})
+
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			cleanup(ctx, clients)
+		})
+	}
+	wg.Wait()
+
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 1)
 }
 
 func TestExecuteContext(t *testing.T) {

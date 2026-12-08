@@ -442,10 +442,13 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 
 // cleanup is attached to the root command via cobra's OnFinalize event subscriber.
 // It is invoked by cobra via `defer` when the Execute method above finishes - regardless of an error occurring or not.
+// A process interrupt also invokes it, so it runs once for the clients and other calls wait until it's done.
 func cleanup(ctx context.Context, clients *shared.ClientFactory) {
-	clients.IO.PrintDebug(ctx, "Starting root command cleanup routine")
-	// clean up any json in project .slack folder if needed
-	if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
-		clients.AppClient().CleanUp()
-	}
+	clients.CleanupOnce.Do(func() {
+		clients.IO.PrintDebug(ctx, "Starting root command cleanup routine")
+		// clean up any json in project .slack folder if needed
+		if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
+			clients.AppClient().CleanUp()
+		}
+	})
 }

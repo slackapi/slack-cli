@@ -61,6 +61,9 @@ type ClientFactory struct {
 	// Os are a group of operating system functions following the `os` interface that are shared by all packages and enables testing & mocking
 	Os types.Os
 
+	// CleanupOnce makes the root command cleanup run once, since both a process interrupt and the command finishing can start it
+	CleanupOnce sync.Once
+
 	// CleanupWaitGroup is a group of wait groups shared by all packages and allow functions to cleanup before the process terminates
 	CleanupWaitGroup sync.WaitGroup
 }
