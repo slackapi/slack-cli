@@ -359,7 +359,7 @@ func (ac *AppClient) saveDeployedApps() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(ac.fs, path, data, 0600)
+	return goutils.WriteFileAtomic(ac.fs, path, data, 0600)
 }
 
 // readLocalApps loads the latest apps dev json file into ac.apps.LocalApps
@@ -434,7 +434,7 @@ func (ac *AppClient) saveLocalApps() error {
 	if err != nil {
 		return err
 	}
-	return writeFileAtomic(ac.fs, path, data, 0600)
+	return goutils.WriteFileAtomic(ac.fs, path, data, 0600)
 }
 
 // readAllApps loads the latest App info, both deployed and dev.
@@ -459,8 +459,8 @@ func (ac *AppClient) migrateToAppByTeamID() error {
 	if err != nil {
 		return err
 	}
-	if reflect.DeepEqual(deployedAppsByTeamID, ac.apps.DeployedApps) {
-		// Nothing was migrated, so skip rewriting the file on every read
+	alreadyKeyedByTeamID := reflect.DeepEqual(deployedAppsByTeamID, ac.apps.DeployedApps)
+	if alreadyKeyedByTeamID {
 		return nil
 	}
 	ac.apps.DeployedApps = deployedAppsByTeamID
@@ -479,8 +479,8 @@ func (ac *AppClient) migrateToAppByTeamIDLocal() error {
 	if err != nil {
 		return err
 	}
-	if reflect.DeepEqual(localAppsByTeamID, ac.apps.LocalApps) {
-		// Nothing was migrated, so skip rewriting the file on every read
+	alreadyKeyedByTeamID := reflect.DeepEqual(localAppsByTeamID, ac.apps.LocalApps)
+	if alreadyKeyedByTeamID {
 		return nil
 	}
 	ac.apps.LocalApps = localAppsByTeamID
@@ -521,38 +521,4 @@ func (ac *AppClient) ensureDir(pathToFile string) error {
 		return err
 	}
 	return nil
-}
-
-// writeFileAtomic writes data to a temp file in the same directory as path,
-// syncs and closes it, then renames it over path. A reader sees either the
-// previous contents or the new contents, never a truncated file. An existing
-// file keeps its permissions, otherwise the new file is created with perm.
-func writeFileAtomic(fs afero.Fs, path string, data []byte, perm os.FileMode) (err error) {
-	if info, statErr := fs.Stat(path); statErr == nil {
-		perm = info.Mode().Perm()
-	}
-	tmp, err := afero.TempFile(fs, filepath.Dir(path), "."+filepath.Base(path)+".*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpPath := tmp.Name()
-	defer func() {
-		if err != nil {
-			_ = tmp.Close()
-			_ = fs.Remove(tmpPath)
-		}
-	}()
-	if _, err = tmp.Write(data); err != nil {
-		return err
-	}
-	if err = tmp.Sync(); err != nil {
-		return err
-	}
-	if err = tmp.Close(); err != nil {
-		return err
-	}
-	if err = fs.Chmod(tmpPath, perm); err != nil {
-		return err
-	}
-	return fs.Rename(tmpPath, path)
 }
