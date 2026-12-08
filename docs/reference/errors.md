@@ -680,6 +680,14 @@ View feedback options with `slack feedback --help`
 
 ---
 
+### feedback_not_sent {#feedback_not_sent}
+
+**Message**: The feedback could not be sent
+
+**Remediation**: Share feedback another way with `slack feedback` or send a message to feedback@slack.com
+
+---
+
 ### file_rejected {#file_rejected}
 
 **Message**: Not an acceptable S3 file
@@ -917,6 +925,14 @@ Use `slack datastore --help` for examples
 ### invalid_distribution_type {#invalid_distribution_type}
 
 **Message**: This function requires distribution_type to be set as named_entities before adding users
+
+---
+
+### invalid_field_name {#invalid_field_name}
+
+**Message**: A feedback field name is invalid
+
+**Remediation**: Field names must be lowercase snake_case with 1 to 64 characters of a-z, 0-9, or underscores
 
 ---
 
@@ -1617,6 +1633,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 ### too_many_customizable_inputs {#too_many_customizable_inputs}
 
 **Message**: Cannot have more than 10 customizable inputs
+
+---
+
+### too_many_fields {#too_many_fields}
+
+**Message**: Too many feedback fields were provided
+
+**Remediation**: Provide fewer fields with the feedback
 
 ---
 
