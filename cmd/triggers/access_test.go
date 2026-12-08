@@ -752,6 +752,125 @@ func Test_manageNamedEntities(t *testing.T) {
 			expectedAdded:   map[string]string{"users": "U1"},
 			expectedOutputs: []string{"App collaborators added", "User added"},
 		},
+		"revokes access from a user named in a flag after revoke is chosen in the action prompt": {
+			flags:      accessCmdFlags{users: "U1"},
+			accessType: types.PermissionNamedEntities,
+			accessList: []string{"U1"},
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", accessActionLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 1}, nil)
+			},
+			expectedRemoved: map[string]string{"users": "U1"},
+			expectedOutputs: []string{"User removed"},
+		},
+		"errors when revoking a user from an empty access list": {
+			flags:             accessCmdFlags{users: "U1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			expectedErrorText: "Access list is empty",
+		},
+		"errors when revoking a user before any named entity has access": {
+			flags:             accessCmdFlags{users: "U1", revoke: true},
+			accessType:        types.PermissionEveryone,
+			expectedErrorText: "Grant a user access first",
+		},
+		"errors when revoking a channel from an empty access list": {
+			flags:             accessCmdFlags{channels: "C1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			expectedErrorText: "Access list is empty",
+		},
+		"errors when revoking a workspace from an empty access list": {
+			flags:             accessCmdFlags{workspaces: "T1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			expectedErrorText: "Access list is empty",
+		},
+		"errors when revoking a workspace before any named entity has access": {
+			flags:             accessCmdFlags{workspaces: "T1", revoke: true},
+			accessType:        types.PermissionEveryone,
+			expectedErrorText: "Grant a workspace access first",
+		},
+		"errors when revoking an organization before any named entity has access": {
+			flags:             accessCmdFlags{organizations: "E1", revoke: true},
+			accessType:        types.PermissionEveryone,
+			expectedErrorText: "Grant an organization access first",
+		},
+		"adds app collaborators before granting a channel access": {
+			flags:      accessCmdFlags{channels: "C1", grant: true},
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).Return(true, nil)
+				cm.API.On("ListCollaborators", mock.Anything, "xoxp-example", "").
+					Return([]types.SlackUser{{ID: "U2"}}, nil)
+			},
+			expectedSet:     map[string]string{"users": "U2"},
+			expectedAdded:   map[string]string{"channels": "C1"},
+			expectedOutputs: []string{"App collaborator added", "Channel added"},
+		},
+		"adds app collaborators before granting an organization access": {
+			flags:      accessCmdFlags{organizations: "E1", grant: true},
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).Return(true, nil)
+				cm.API.On("ListCollaborators", mock.Anything, "xoxp-example", "").
+					Return([]types.SlackUser{{ID: "U2"}}, nil)
+			},
+			expectedSet:     map[string]string{"users": "U2"},
+			expectedAdded:   map[string]string{"organizations": "E1"},
+			expectedOutputs: []string{"App collaborator added", "Organization added"},
+		},
+		"grants access to an organization before any named entity has access": {
+			flags:      accessCmdFlags{organizations: "E1", grant: true},
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).Return(false, nil)
+			},
+			expectedSet:     map[string]string{"organizations": "E1"},
+			expectedOutputs: []string{"Organization added"},
+		},
+		"grants access to a workspace chosen in the prompts": {
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", accessActionLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", grantEntityLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 2}, nil)
+				cm.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).Return(false, nil)
+				cm.IO.On("InputPrompt", mock.Anything, mock.Anything, mock.Anything).Return("t1", nil)
+			},
+			expectedSet:     map[string]string{"workspaces": "T1"},
+			expectedOutputs: []string{"Workspace added"},
+		},
+		"grants access to an organization chosen in the prompts": {
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", accessActionLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", grantEntityLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 3}, nil)
+				cm.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).Return(false, nil)
+				cm.IO.On("InputPrompt", mock.Anything, mock.Anything, mock.Anything).Return("e1", nil)
+			},
+			expectedSet:     map[string]string{"organizations": "E1"},
+			expectedOutputs: []string{"Organization added"},
+		},
+		"stops when cancel is chosen in the entity prompt": {
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", accessActionLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 0}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", grantEntityLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 4}, nil)
+			},
+		},
+		"returns the error from the entity prompt": {
+			accessType: types.PermissionEveryone,
+			setup: func(cm *shared.ClientsMock) {
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", accessActionLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 1}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an action", revokeEntityLabels, mock.Anything).
+					Return(iostreams.SelectPromptResponse{}, slackerror.New("prompt failed"))
+			},
+			expectedErrorText: "prompt failed",
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
