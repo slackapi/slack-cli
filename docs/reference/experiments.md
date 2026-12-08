@@ -6,7 +6,7 @@ The Slack CLI has an experiment (`-e`) flag behind which we put features current
 
 The following is a list of currently available experiments. We'll remove experiments from this page if we decide they are no longer needed or once they are released, in which case we'll make an announcement about the feature's general availability in the [developer changelog](https://docs.slack.dev/changelog).
 
-- `auto-update`: `slack upgrade` installs Slack CLI updates without asking first.
+- `auto-update`: `slack upgrade` installs Slack CLI updates without asking first, including in non-interactive environments.
 - `feedback-message`: sends a message to the Slack Platform team with the `slack feedback` command.
 - `lipgloss`: shows pretty styles.
 

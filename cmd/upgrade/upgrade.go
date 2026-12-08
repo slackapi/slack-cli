@@ -46,6 +46,9 @@ func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 			"To suppress update checks entirely on other commands, use",
 			"--skip-update or set SLACK_SKIP_UPDATE.",
 			"",
+			"With the auto-update experiment, a Slack CLI from the installation",
+			"scripts updates without a prompt, in non-interactive environments too.",
+			"",
 			fmt.Sprintf(`The changelog can be found at {{LinkText "%s"}}`, changelogURL),
 		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
