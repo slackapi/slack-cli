@@ -433,8 +433,8 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 // It is invoked by cobra via `defer` when the Execute method above finishes - regardless of an error occurring or not.
 // A process interrupt also invokes it, so a second call waits until the first one is done.
 func cleanup(ctx context.Context, clients *shared.ClientFactory) {
-	clients.CleanupMutex.Lock()
-	defer clients.CleanupMutex.Unlock()
+	clients.RootCleanupMutex.Lock()
+	defer clients.RootCleanupMutex.Unlock()
 	clients.IO.PrintDebug(ctx, "Starting root command cleanup routine")
 	// clean up any json in project .slack folder if needed
 	if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
@@ -451,7 +451,7 @@ func cleanupAndExit(ctx context.Context, clients *shared.ClientFactory) {
 	clients.CleanupWaitGroup.Wait()
 	clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
 	cleanup(ctx, clients)
-	clients.CleanupMutex.Lock()
+	clients.RootCleanupMutex.Lock()
 	clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
 	tracer.Flush()
 	clients.Os.Exit(int(iostreams.ExitCancel))

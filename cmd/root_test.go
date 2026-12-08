@@ -127,7 +127,7 @@ func Test_cleanupAndExit(t *testing.T) {
 	var clients *shared.ClientFactory
 	lockedAtExit := false
 	clientsMock.Os.On("Exit", int(iostreams.ExitCancel)).Run(func(mock.Arguments) {
-		lockedAtExit = !clients.CleanupMutex.TryLock()
+		lockedAtExit = !clients.RootCleanupMutex.TryLock()
 	}).Return()
 	clientsMock.EventTracker.On("FlushToLogstash", mock.Anything, mock.Anything, mock.Anything, iostreams.ExitCancel).Return(nil)
 	clientsMock.AddDefaultMocks()
