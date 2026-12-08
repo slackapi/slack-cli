@@ -23,6 +23,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
@@ -89,22 +90,35 @@ func Test_cleanup(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	clientsMock := shared.NewClientsMock()
 	clientsMock.AddDefaultMocks()
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
 	appClientMock := &app.AppClientMock{}
-	appClientMock.On("CleanUp").Return()
+	appClientMock.On("CleanUp").Run(func(mock.Arguments) {
+		entered <- struct{}{}
+		<-release
+	}).Return()
 	clientsMock.AppClient.AppClientInterface = appClientMock
 	clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
 		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
 	})
 
 	var wg sync.WaitGroup
-	for range 2 {
-		wg.Go(func() {
-			cleanup(ctx, clients)
-		})
+	wg.Go(func() {
+		cleanup(ctx, clients)
+	})
+	<-entered
+	wg.Go(func() {
+		cleanup(ctx, clients)
+	})
+	select {
+	case <-entered:
+		t.Fatal("a second cleanup started before the first one finished")
+	case <-time.After(100 * time.Millisecond):
 	}
+	close(release)
 	wg.Wait()
 
-	appClientMock.AssertNumberOfCalls(t, "CleanUp", 1)
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 2)
 }
 
 func TestExecuteContext(t *testing.T) {
