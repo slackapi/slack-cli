@@ -312,6 +312,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 				cm.IO.AssertNotCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
 				cm.Browser.AssertNotCalled(t, "OpenURL", mock.Anything)
 				cm.API.AssertNotCalled(t, "SendFeedback", mock.Anything, mock.Anything, mock.Anything)
+				cm.Config.SystemConfig.(*config.SystemConfigMock).AssertNotCalled(t, "SetSurveyConfig", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		"prints feedback options without the message hint with --force when the experiment is off": {
@@ -380,6 +381,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.Config.SystemConfig.(*config.SystemConfigMock).AssertNotCalled(t, "SetSurveyConfig", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		"sends general feedback from prompts": {

@@ -1648,7 +1648,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrTooManyFields: {
 		Code:        ErrTooManyFields,
 		Message:     "Too many feedback fields were provided",
-		Remediation: "Provide at most 20 fields with the feedback",
+		Remediation: "Provide fewer fields with the feedback",
 	},
 
 	ErrTooManyIdsProvided: {

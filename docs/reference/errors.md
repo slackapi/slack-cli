@@ -1640,7 +1640,7 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 
 **Message**: Too many feedback fields were provided
 
-**Remediation**: Provide at most 20 fields with the feedback
+**Remediation**: Provide fewer fields with the feedback
 
 ---
 

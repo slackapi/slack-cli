@@ -382,7 +382,7 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 				if i > 0 {
 					clients.IO.PrintInfo(ctx, false, "")
 				}
-				if err := executeSurvey(ctx, clients, surveys[name]); err != nil {
+				if err := printSurvey(ctx, clients, surveys[name]); err != nil {
 					return err
 				}
 			}
@@ -507,13 +507,9 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 		}
 	}
 
-	url := s.URL.RawPath
-
-	if !s.SkipQueryParams {
-		url, err = addQueryParams(ctx, clients, s.URL.RawPath)
-		if err != nil {
-			return err
-		}
+	url, err := surveyURL(ctx, clients, s)
+	if err != nil {
+		return err
 	}
 
 	if ok { // Open survey in browser
@@ -524,6 +520,31 @@ func executeSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSu
 
 	// Record completion
 	return s.SetCompletedAtTimestamp(ctx, clients, s.Name)
+}
+
+// printSurvey prints the survey info and URL without marking the survey as completed
+func printSurvey(ctx context.Context, clients *shared.ClientFactory, s SlackSurvey) error {
+	if s.Info != nil {
+		s.Info(ctx, clients)
+	}
+	clients.IO.PrintTrace(ctx, slacktrace.FeedbackMessage, s.Name)
+	if s.Run != nil {
+		return nil
+	}
+	url, err := surveyURL(ctx, clients, s)
+	if err != nil {
+		return err
+	}
+	clients.IO.PrintInfo(ctx, false, "Feedback URL: \n%s", style.Secondary(url))
+	return nil
+}
+
+// surveyURL returns the survey URL with query params unless the survey skips them
+func surveyURL(ctx context.Context, clients *shared.ClientFactory, s SlackSurvey) (string, error) {
+	if s.SkipQueryParams {
+		return s.URL.RawPath, nil
+	}
+	return addQueryParams(ctx, clients, s.URL.RawPath)
 }
 
 // sendFeedbackMessage sends the feedback message and fields with the developer.feedback API method
