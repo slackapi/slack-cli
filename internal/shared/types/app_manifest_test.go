@@ -671,6 +671,35 @@ func Test_AppManifest_OAuthConfig_PKCEEnabled(t *testing.T) {
 	}
 }
 
+func Test_AppManifest_OAuthConfig_IsEnterpriseManagedAuthSupported(t *testing.T) {
+	tests := map[string]struct {
+		oauthConfig   *OAuthConfig
+		expectedValue *bool
+		expectedJSON  string
+	}{
+		"undefined setting has no value": {
+			oauthConfig:   &OAuthConfig{},
+			expectedValue: nil,
+			expectedJSON:  `{}`,
+		},
+		"defined setting has a value": {
+			oauthConfig:   &OAuthConfig{IsEnterpriseManagedAuthSupported: new(false)},
+			expectedValue: new(false),
+			expectedJSON:  `{"is_enterprise_managed_auth_supported":false}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			actualJSON, err := json.Marshal(tc.oauthConfig)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedJSON, string(actualJSON))
+			var decoded OAuthConfig
+			require.NoError(t, json.Unmarshal(actualJSON, &decoded))
+			assert.Equal(t, tc.expectedValue, decoded.IsEnterpriseManagedAuthSupported)
+		})
+	}
+}
+
 func Test_AppManifest_OAuthConfig_Scopes(t *testing.T) {
 	tests := map[string]struct {
 		oauthConfig  *OAuthConfig
