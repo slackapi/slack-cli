@@ -383,18 +383,7 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 			clients.IO.PrintInfo(ctx, false, "\n") // flush the CTRL + C character
 			clients.IO.PrintDebug(ctx, "Got process interrupt signal, cancelling context")
 			cancel()
-			go func() {
-				// Explicitly call cleanup as process interrupt handling below will break normal command execution/error handling
-				clients.IO.SetExitCode(iostreams.ExitCancel)
-				_ = clients.EventTracker.FlushToLogstash(ctx, clients.Config, clients.IO, iostreams.ExitCancel)
-				clients.IO.PrintDebug(ctx, "Root waiting for cleanup waitgroup...")
-				clients.CleanupWaitGroup.Wait()
-				clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
-				cleanup(ctx, clients)
-				clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
-				tracer.Flush()
-				clients.Os.Exit(int(iostreams.ExitCancel))
-			}()
+			go cleanupAndExit(ctx, clients)
 		// Received completed execution, so exit the process successfully
 		case <-completedChan:
 			exitChan <- true
@@ -442,10 +431,28 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 
 // cleanup is attached to the root command via cobra's OnFinalize event subscriber.
 // It is invoked by cobra via `defer` when the Execute method above finishes - regardless of an error occurring or not.
+// A process interrupt also invokes it, so a second call waits until the first one is done.
 func cleanup(ctx context.Context, clients *shared.ClientFactory) {
+	clients.RootCleanupMutex.Lock()
+	defer clients.RootCleanupMutex.Unlock()
 	clients.IO.PrintDebug(ctx, "Starting root command cleanup routine")
 	// clean up any json in project .slack folder if needed
 	if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
 		clients.AppClient().CleanUp()
 	}
+}
+
+// cleanupAndExit explicitly calls cleanup after a process interrupt, since the interrupt handling breaks normal command execution and error handling.
+// It holds the cleanup lock until the process exits, so no other cleanup can start and be cut off by the exit.
+func cleanupAndExit(ctx context.Context, clients *shared.ClientFactory) {
+	clients.IO.SetExitCode(iostreams.ExitCancel)
+	_ = clients.EventTracker.FlushToLogstash(ctx, clients.Config, clients.IO, iostreams.ExitCancel)
+	clients.IO.PrintDebug(ctx, "Root waiting for cleanup waitgroup...")
+	clients.CleanupWaitGroup.Wait()
+	clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
+	cleanup(ctx, clients)
+	clients.RootCleanupMutex.Lock()
+	clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
+	tracer.Flush()
+	clients.Os.Exit(int(iostreams.ExitCancel))
 }

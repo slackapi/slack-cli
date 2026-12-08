@@ -21,12 +21,17 @@ import (
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -80,6 +85,75 @@ func TestRootCommand(t *testing.T) {
 			}
 		}
 	}
+}
+
+func Test_cleanup(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	appClientMock := &app.AppClientMock{}
+	appClientMock.On("CleanUp").Run(func(mock.Arguments) {
+		entered <- struct{}{}
+		<-release
+	}).Return()
+	clientsMock.AppClient.AppClientInterface = appClientMock
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
+		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
+	})
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		cleanup(ctx, clients)
+	})
+	<-entered
+	wg.Go(func() {
+		cleanup(ctx, clients)
+	})
+	select {
+	case <-entered:
+		t.Fatal("a second cleanup started before the first one finished")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	wg.Wait()
+
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 2)
+}
+
+func Test_cleanupAndExit(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	var clients *shared.ClientFactory
+	lockedAtFlush := false
+	tracer.SetFlush(func() {
+		lockedAtFlush = !clients.RootCleanupMutex.TryLock()
+		if !lockedAtFlush {
+			clients.RootCleanupMutex.Unlock()
+		}
+	})
+	t.Cleanup(func() { tracer.SetFlush(nil) })
+	lockedAtExit := false
+	clientsMock.Os.On("Exit", int(iostreams.ExitCancel)).Run(func(mock.Arguments) {
+		lockedAtExit = !clients.RootCleanupMutex.TryLock()
+	}).Return()
+	clientsMock.EventTracker.On("FlushToLogstash", mock.Anything, mock.Anything, mock.Anything, iostreams.ExitCancel).Return(nil)
+	clientsMock.AddDefaultMocks()
+	appClientMock := &app.AppClientMock{}
+	appClientMock.On("CleanUp").Return()
+	clientsMock.AppClient.AppClientInterface = appClientMock
+	clients = shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
+		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
+	})
+
+	cleanupAndExit(ctx, clients)
+
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 1)
+	clientsMock.Os.AssertCalled(t, "Exit", int(iostreams.ExitCancel))
+	assert.True(t, lockedAtFlush, "a cleanup could start while the traces flushed")
+	assert.True(t, lockedAtExit, "a cleanup could start before the process exited")
+	assert.Equal(t, iostreams.ExitCancel, clients.IO.GetExitCode())
 }
 
 func TestExecuteContext(t *testing.T) {
