@@ -18,6 +18,7 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -189,4 +190,68 @@ func TestAppsList_FetchInstallStates_InvalidTokenFlag(t *testing.T) {
 		assert.Equal(t, slackerror.New(slackerror.ErrHTTPRequestFailed), err)
 	}
 	assert.Equal(t, []types.App{}, apps)
+}
+
+func Test_List(t *testing.T) {
+	tests := map[string]struct {
+		deployedApps      []types.App
+		deployedErr       error
+		localApps         []types.App
+		localErr          error
+		authsErr          error
+		expectedApps      []types.App
+		expectedEnvName   string
+		expectedErrorCode string
+	}{
+		"returns deployed and local apps sorted by team domain with local apps tagged": {
+			deployedApps: []types.App{{AppID: "A3", TeamID: "T3", TeamDomain: "team3"}, team1DeployedApp},
+			localApps:    []types.App{{AppID: team2AppID, TeamID: team2TeamID, TeamDomain: "dev", IsDev: true}},
+			expectedApps: []types.App{
+				{AppID: team1AppID, TeamID: team1TeamID, TeamDomain: team1TeamDomain, EnterpriseID: enterprise1TeamID, InstallStatus: types.AppInstallationStatusUnknown},
+				{AppID: team2AppID, TeamID: team2TeamID, TeamDomain: team2TeamDomain + " (local)", IsDev: true, InstallStatus: types.AppInstallationStatusUnknown},
+				{AppID: "A3", TeamID: "T3", TeamDomain: "team3", InstallStatus: types.AppInstallationStatusUnknown},
+			},
+			expectedEnvName: "deployed",
+		},
+		"returns an apps list error when deployed apps cannot be read": {
+			deployedErr:       slackerror.New(slackerror.ErrAppNotFound),
+			expectedErrorCode: slackerror.ErrAppsList,
+		},
+		"returns an apps list error when local apps cannot be read": {
+			localErr:          slackerror.New(slackerror.ErrAppNotFound),
+			expectedErrorCode: slackerror.ErrAppsList,
+		},
+		"returns the error when install states cannot be fetched": {
+			authsErr:          slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErrorCode: slackerror.ErrHTTPRequestFailed,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, tc.authsErr)
+			clientsMock.Auth.On("AuthWithTeamID", mock.Anything, team2TeamID).Return(authTeam2, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			appClientMock := &app.AppClientMock{}
+			appClientMock.On("GetDeployedAll", mock.Anything).Return(tc.deployedApps, tc.expectedEnvName, tc.deployedErr)
+			appClientMock.On("GetLocalAll", mock.Anything).Return(tc.localApps, tc.localErr)
+			appClientMock.On("SaveLocal", mock.Anything).Return(nil)
+			clients.AppClient().AppClientInterface = appClientMock
+
+			apps, envName, err := List(ctx, clients)
+			if tc.expectedErrorCode != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedErrorCode, slackerror.ToSlackError(err).Code)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedApps, apps)
+			assert.Equal(t, tc.expectedEnvName, envName)
+			if len(tc.localApps) > 0 {
+				appClientMock.AssertCalled(t, "SaveLocal", mock.Anything)
+			}
+		})
+	}
 }
