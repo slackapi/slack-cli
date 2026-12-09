@@ -27,6 +27,7 @@ func detach(command *exec.Cmd) {
 	command.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 }
 
+// startDetached starts the command from newCommand detached from the terminal.
 func startDetached(newCommand func() *exec.Cmd) (*os.Process, error) {
 	command := newCommand()
 	detach(command)
