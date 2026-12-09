@@ -211,6 +211,7 @@ func TestUpgradeFromLocalFile_reportsFailedRestore(t *testing.T) {
 	})
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	require.Contains(t, err.Error(), "versions did not match")
+	require.Contains(t, err.Error(), "failed to restore the previous version")
 	require.Contains(t, err.Error(), filepath.Join(backups, "v1.0.0", "slack"))
 }
 

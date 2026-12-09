@@ -163,7 +163,7 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 		err = slackerror.Wrapf(err, "failed to verify new install")
 		restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
 		if restoreErr != nil {
-			restoreErr = slackerror.Wrapf(restoreErr, "failed to restore backup")
+			restoreErr = fmt.Errorf("failed to restore the previous version: %w", restoreErr)
 			return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
 		}
 		return err
