@@ -26,7 +26,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 )
@@ -39,8 +38,9 @@ type cliUpgrade struct {
 	// The resolved path to the existing binary we're going to upgrade. This file will be replaced
 	// with a hard link to the new binary, after its been copied to the backup directory.
 	ExistingBinaryPath string
-	// The name of the current executable. After upgrade, we'll run the `version` command
-	// against this executable and verify the reported version matches `NewVersion`.
+	// The path to the current executable, which is the same resolved binary as ExistingBinaryPath.
+	// After upgrade, we'll run the `version` command against this executable and verify the
+	// reported version matches `NewVersion`.
 	ExecutablePath string
 	// The version of the current binary being upgraded.
 	CurrentVersion string
@@ -114,17 +114,14 @@ func (c *CLIDependency) installUpdate(ctx context.Context, binaryPath string) er
 	}
 	c.clients.IO.PrintDebug(ctx, "Downloaded to: %s", dstFilePath)
 
-	currentBinaryPath, err := getCurrentResolvedBinaryPath(ctx, c.clients, binaryPath)
-	if err != nil {
-		return err
-	}
+	fmt.Print(style.SectionSecondaryf("Found current install path: %s", binaryPath))
 
 	cliUpgradeData := cliUpgrade{
 		UpgradeArchivePath: dstFilePath,
 		CurrentVersion:     c.version,
 		NewVersion:         c.releaseInfo.Version,
 		ExecutablePath:     binaryPath,
-		ExistingBinaryPath: currentBinaryPath,
+		ExistingBinaryPath: binaryPath,
 		PrintDebug: func(format string, a ...interface{}) {
 			c.clients.IO.PrintDebug(ctx, format, a...)
 		},
@@ -306,35 +303,6 @@ func getUpdateFileName(version, operatingSys, architecture string) (filename str
 		err = slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 	return
-}
-
-// getCurrentResolvedBinaryPath returns the resolved path to the current executable which should be overwritten by the upgrade,
-// following symlinks
-func getCurrentResolvedBinaryPath(ctx context.Context, clients *shared.ClientFactory, executablePath string) (string, error) {
-	// the executablePath may either be the symlink path or the actual path to the binary
-	// Gets the path to the current binary
-	clients.IO.PrintDebug(ctx, "Path to current binary: %s", executablePath)
-
-	// Get the name of the current binary
-	binaryName := filepath.Base(executablePath)
-	clients.IO.PrintDebug(ctx, "Binary Name: %s", binaryName)
-
-	// Gets the path to the actual binary if the executablePath is a symlink, otherwise it just returns the executablePath
-	// We always want the actual binary path, not the symlink. By replacing the actual binary with the updated binary, the symlink will be updated as well
-	pathToOldBinary, err := filepath.EvalSymlinks(executablePath)
-	if err != nil {
-		err = slackerror.Wrapf(err, "failed to get path to actual binary")
-		return "", slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
-	}
-	clients.IO.PrintDebug(ctx, "isSymLink: %s", pathToOldBinary)
-	if pathToOldBinary == executablePath {
-		clients.IO.PrintDebug(ctx, "Binary is not a symlink")
-	} else {
-		clients.IO.PrintDebug(ctx, "Binary is a symlink")
-	}
-
-	fmt.Print(style.SectionSecondaryf("Found current install path: %s", pathToOldBinary))
-	return pathToOldBinary, nil
 }
 
 // verifyUpgrade runs the `version` command on the newly upgraded binary and ensures that it returns the expected version number
