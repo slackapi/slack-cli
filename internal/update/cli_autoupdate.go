@@ -254,7 +254,8 @@ func replaceFile(src string, dst string) error {
 	return os.Rename(tempPath, dst)
 }
 
-// restoreBinary undoes a partial upgrade and replaces the old binary in its original location
+// restoreBinary undoes a partial upgrade and replaces the old binary in its original location. A backup
+// that can't be linked, like one owned by another user on Linux with protected hard links, is moved back.
 func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, originalOldBinaryLocation string) error {
 	// Delete the folder create for the new binary
 	err := os.RemoveAll(updatedBinaryFolderPath)
@@ -262,7 +263,11 @@ func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, or
 		return err
 	}
 
-	return replaceFile(newPathToOldBinary, originalOldBinaryLocation)
+	err = replaceFile(newPathToOldBinary, originalOldBinaryLocation)
+	if errors.Is(err, fs.ErrPermission) {
+		err = os.Rename(newPathToOldBinary, originalOldBinaryLocation)
+	}
+	return err
 }
 
 // getUpdateFilename returns name of the archive that contains the upgrade for
