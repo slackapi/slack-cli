@@ -21,6 +21,7 @@ import (
 	"compress/gzip"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"testing"
@@ -191,6 +192,26 @@ func TestUpgradeFromLocalFile_singleFile(t *testing.T) {
 			verifyFileContainsVersion(fileInBackupFolder, "1.0.1", t)
 		})
 	}
+}
+
+func TestUpgradeFromLocalFile_reportsFailedRestore(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	backups := filepath.Join(dir, "bin", "backups")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf("#!/bin/bash\nrm -rf %q\necho vBadVersion\n", backups)}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.ErrorIs(t, err, fs.ErrNotExist)
+	require.Contains(t, err.Error(), "versions did not match")
+	require.Contains(t, err.Error(), filepath.Join(backups, "v1.0.0", "slack"))
 }
 
 func TestUpgradeFromLocalFile_restoresAfterBadUpgrade(t *testing.T) {
