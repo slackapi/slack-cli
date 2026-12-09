@@ -16,8 +16,10 @@ package update
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -142,7 +144,11 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 
 	cliUpgradeData.PrintDebug("Creating hardlink for updated %s binary to %s and placing it in %s",
 		cliUpgradeData.NewVersion, updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
-	err = os.Link(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	if runtime.GOOS == "windows" {
+		err = os.Link(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	} else {
+		err = replaceFile(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	}
 	if err != nil {
 		err = slackerror.Wrapf(err, "failed to create hardlink")
 		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
@@ -199,7 +205,9 @@ func download(ctx context.Context, url string, dstFilePath string) error {
 	return err
 }
 
-// backupBinary copies the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary
+// backupBinary copies the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary.
+// Windows moves the binary instead, since a running binary there can't be replaced until it's moved, and so
+// does a binary that can't be linked, like one owned by another user on Linux with protected hard links.
 func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, error) {
 	// Create folder for the current binary to be moved to
 	backupFolderForOldBinaries := filepath.Join(binaryFolderPath, "backups")
@@ -215,15 +223,35 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	binaryName := filepath.Base(cliUpgradeData.ExistingBinaryPath)
 	cliUpgradeData.PrintDebug("Binary Name: %s", binaryName)
 
-	// move existing binary to a backup location
 	newPathToOldBinary := filepath.Join(backupFolderForOldBinaries, cliUpgradeData.CurrentVersion, binaryName)
-	err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	if runtime.GOOS != "windows" {
+		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	}
+	if runtime.GOOS == "windows" || errors.Is(err, fs.ErrPermission) {
+		err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	}
 	if err != nil {
-		err = slackerror.Wrapf(err, "failed to move current binary to backup directory")
+		err = slackerror.Wrapf(err, "failed to back up current binary")
 		return "", slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
-	cliUpgradeData.PrintDebug("Moved old %s binary from %s to: %s", cliUpgradeData.CurrentVersion, cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	cliUpgradeData.PrintDebug("Backed up old %s binary from %s to: %s", cliUpgradeData.CurrentVersion, cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 	return newPathToOldBinary, nil
+}
+
+// replaceFile hard links src to a temporary name next to dst and then renames it over dst, so dst
+// always holds either its old file or src. A temporary file left from an interrupted swap is replaced.
+func replaceFile(src string, dst string) error {
+	tempPath := filepath.Join(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp")
+	if err := os.Remove(tempPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := os.Link(src, tempPath); err != nil {
+		return err
+	}
+	defer func() {
+		_ = os.Remove(tempPath)
+	}()
+	return os.Rename(tempPath, dst)
 }
 
 // restoreBinary undoes a partial upgrade and replaces the old binary in its original location
@@ -234,19 +262,7 @@ func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, or
 		return err
 	}
 
-	// Delete the current hardlink that points to the updated binary
-	err = os.Remove(originalOldBinaryLocation)
-	if err != nil {
-		return err
-	}
-
-	// Create a hardlink from the old binary's location to the original old binary location
-	err = os.Link(newPathToOldBinary, originalOldBinaryLocation)
-	if err != nil {
-		return err
-	}
-
-	return nil
+	return replaceFile(newPathToOldBinary, originalOldBinaryLocation)
 }
 
 // getUpdateFilename returns name of the archive that contains the upgrade for

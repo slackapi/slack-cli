@@ -16,6 +16,7 @@ package update
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -173,6 +174,106 @@ func Test_download(t *testing.T) {
 			content, err := os.ReadFile(dstFilePath)
 			require.NoError(t, err)
 			require.Equal(t, tc.expectedContent, string(content))
+		})
+	}
+}
+
+func Test_replaceFile(t *testing.T) {
+	tests := map[string]struct {
+		files         map[string]string
+		linked        bool
+		src           string
+		expectedErr   bool
+		expectedFiles map[string]string
+	}{
+		"replaces the file at the path": {
+			files: map[string]string{
+				"slack":            "v1.0.0",
+				"bin/v2.0.0/slack": "v2.0.0",
+			},
+			src: "bin/v2.0.0/slack",
+			expectedFiles: map[string]string{
+				"slack":            "v2.0.0",
+				"bin/v2.0.0/slack": "v2.0.0",
+			},
+		},
+		"replaces the file after an interrupted swap": {
+			files: map[string]string{
+				".slack.tmp":       "v1.5.0",
+				"slack":            "v1.0.0",
+				"bin/v2.0.0/slack": "v2.0.0",
+			},
+			src: "bin/v2.0.0/slack",
+			expectedFiles: map[string]string{
+				"slack":            "v2.0.0",
+				"bin/v2.0.0/slack": "v2.0.0",
+			},
+		},
+		"replaces the file when it is already linked to the path": {
+			files: map[string]string{
+				"bin/backups/v1.0.0/slack": "v1.0.0",
+			},
+			linked: true,
+			src:    "bin/backups/v1.0.0/slack",
+			expectedFiles: map[string]string{
+				"slack":                    "v1.0.0",
+				"bin/backups/v1.0.0/slack": "v1.0.0",
+			},
+		},
+		"keeps the file at the path when the link fails": {
+			files: map[string]string{
+				"slack": "v1.0.0",
+			},
+			src:         "bin/v2.0.0/slack",
+			expectedErr: true,
+			expectedFiles: map[string]string{
+				"slack": "v1.0.0",
+			},
+		},
+		"keeps the path when the rename fails": {
+			files: map[string]string{
+				"slack/README.md":  "example",
+				"bin/v2.0.0/slack": "v2.0.0",
+			},
+			src:         "bin/v2.0.0/slack",
+			expectedErr: true,
+			expectedFiles: map[string]string{
+				"slack/README.md":  "example",
+				"bin/v2.0.0/slack": "v2.0.0",
+			},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			for file, content := range tc.files {
+				require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(dir, file)), 0700))
+				require.NoError(t, os.WriteFile(filepath.Join(dir, file), []byte(content), 0700))
+			}
+			if tc.linked {
+				require.NoError(t, os.Link(filepath.Join(dir, tc.src), filepath.Join(dir, "slack")))
+			}
+			err := replaceFile(filepath.Join(dir, tc.src), filepath.Join(dir, "slack"))
+			if tc.expectedErr {
+				require.Error(t, err)
+			} else {
+				require.NoError(t, err)
+			}
+			files := map[string]string{}
+			err = filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+				if err != nil || entry.IsDir() {
+					return err
+				}
+				content, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				file, err := filepath.Rel(dir, path)
+				files[filepath.ToSlash(file)] = string(content)
+				return err
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.expectedFiles, files)
 		})
 	}
 }
