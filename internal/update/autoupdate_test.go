@@ -219,7 +219,7 @@ func TestUpgradeFromLocalFile_retriesAfterRestore(t *testing.T) {
 			ExecutablePath:     oldBinary,
 			CurrentVersion:     "v1.0.0",
 			NewVersion:         version,
-			PrintDebug:         func(string, ...interface{}) {},
+			PrintDebug:         func(string, ...any) {},
 		})
 	}
 	require.Error(t, upgrade("v2.0.0", fmt.Sprintf(scriptTemplate, "vBadVersion")))
