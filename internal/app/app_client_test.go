@@ -784,3 +784,85 @@ func TestAppClient_CleanupAppsJSONFiles(t *testing.T) {
 		})
 	}
 }
+
+func requireNoTempFiles(t *testing.T, fs afero.Fs, dir string, expected ...string) {
+	entries, err := afero.ReadDir(fs, dir)
+	require.NoError(t, err)
+	var names []string
+	for _, entry := range entries {
+		names = append(names, entry.Name())
+	}
+	assert.ElementsMatch(t, expected, names)
+}
+
+func Test_AppClient_SaveApps_NoTempFiles(t *testing.T) {
+	ac, _, _, pathToAppsJSON, pathToDevAppsJSON, teardown := setup(t)
+	defer teardown(t)
+	require.NoError(t, ac.apps.Set(types.App{AppID: "A123", TeamID: "T123", TeamDomain: "deployed"}))
+	require.NoError(t, ac.apps.SetLocal(types.App{AppID: "A456", TeamID: "T456", TeamDomain: "local"}))
+	require.NoError(t, ac.ensureDir(pathToAppsJSON))
+
+	require.NoError(t, ac.saveDeployedApps())
+	require.NoError(t, ac.saveLocalApps())
+
+	requireNoTempFiles(t, ac.fs, filepath.Dir(pathToAppsJSON), filepath.Base(pathToAppsJSON), filepath.Base(pathToDevAppsJSON))
+}
+
+func Test_AppClient_ReadApps_NothingToMigrate_DoesNotWrite(t *testing.T) {
+	ac, _, _, pathToAppsJSON, pathToDevAppsJSON, teardown := setup(t)
+	defer teardown(t)
+	appsJSON := []byte(`{"apps":{"T123":{"app_id":"A123","team_domain":"deployed","team_id":"T123"}},"default":"deployed"}`)
+	devAppsJSON := []byte(`{"T456":{"app_id":"A456","team_domain":"local","team_id":"T456"}}`)
+	require.NoError(t, afero.WriteFile(ac.fs, pathToAppsJSON, appsJSON, 0600))
+	require.NoError(t, afero.WriteFile(ac.fs, pathToDevAppsJSON, devAppsJSON, 0600))
+	ac.fs = afero.NewReadOnlyFs(ac.fs)
+
+	require.NoError(t, ac.readAllApps())
+
+	assert.Equal(t, "A123", ac.apps.GetDeployedByTeamID("T123").AppID)
+	assert.Equal(t, "A456", ac.apps.GetLocalByTeamID("T456").AppID)
+	assert.True(t, ac.apps.GetLocalByTeamID("T456").IsDev)
+	deployed, err := afero.ReadFile(ac.fs, pathToAppsJSON)
+	require.NoError(t, err)
+	assert.Equal(t, string(appsJSON), string(deployed))
+	local, err := afero.ReadFile(ac.fs, pathToDevAppsJSON)
+	require.NoError(t, err)
+	assert.Equal(t, string(devAppsJSON), string(local))
+}
+
+func Test_AppClient_ReadDeployedApps_Migrates_Writes(t *testing.T) {
+	ac, _, _, pathToAppsJSON, _, teardown := setup(t)
+	defer teardown(t)
+	appsJSON := []byte(`{"apps":{"deployed":{"app_id":"A123","name":"deployed","team_id":"T123"}}}`)
+	require.NoError(t, afero.WriteFile(ac.fs, pathToAppsJSON, appsJSON, 0600))
+
+	require.NoError(t, ac.readDeployedApps())
+
+	contents, err := afero.ReadFile(ac.fs, pathToAppsJSON)
+	require.NoError(t, err)
+	var saved struct {
+		Apps map[string]types.App `json:"apps"`
+	}
+	require.NoError(t, json.Unmarshal(contents, &saved))
+	require.Contains(t, saved.Apps, "T123")
+	assert.Equal(t, "deployed", saved.Apps["T123"].TeamDomain)
+	requireNoTempFiles(t, ac.fs, filepath.Dir(pathToAppsJSON), filepath.Base(pathToAppsJSON))
+}
+
+func Test_AppClient_ReadLocalApps_Migrates_Writes(t *testing.T) {
+	ac, _, _, _, pathToDevAppsJSON, teardown := setup(t)
+	defer teardown(t)
+	devAppsJSON := []byte(`{"local":{"app_id":"A456","team_domain":"local","team_id":"T456"}}`)
+	require.NoError(t, afero.WriteFile(ac.fs, pathToDevAppsJSON, devAppsJSON, 0600))
+
+	require.NoError(t, ac.readLocalApps())
+
+	contents, err := afero.ReadFile(ac.fs, pathToDevAppsJSON)
+	require.NoError(t, err)
+	var saved map[string]types.App
+	require.NoError(t, json.Unmarshal(contents, &saved))
+	require.Contains(t, saved, "T456")
+	assert.NotContains(t, saved, "local")
+	assert.Equal(t, "local", saved["T456"].TeamDomain)
+	requireNoTempFiles(t, ac.fs, filepath.Dir(pathToDevAppsJSON), filepath.Base(pathToDevAppsJSON))
+}
