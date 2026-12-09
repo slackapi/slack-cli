@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/slackapi/slack-cli/internal/api"
@@ -150,10 +151,16 @@ func Activity(
 	}
 }
 
+// refreshMutex keeps goroutines from rotating the same saved login at once, so
+// a later caller reads the token that an earlier one saved
+var refreshMutex sync.Mutex
+
 // refreshedAuth returns the saved login for the team and user of the auth, or
 // the auth itself when none is saved. Reading saved credentials rotates tokens
 // that are close to expiring.
 func refreshedAuth(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth) types.SlackAuth {
+	refreshMutex.Lock()
+	defer refreshMutex.Unlock()
 	auths, err := clients.Auth().Auths(ctx)
 	if err != nil {
 		clients.IO.PrintDebug(ctx, "Failed to refresh the token from saved credentials: %s", err)
