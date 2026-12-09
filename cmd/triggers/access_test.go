@@ -569,6 +569,92 @@ func TestTriggersAccessCommand(t *testing.T) {
 				appSelectTeardown()
 			},
 		},
+
+		"pass the info flag to print the current access without changing it": {
+			CmdArgs:         []string{"--trigger-id", fakeTriggerID, "--info"},
+			ExpectedOutputs: []string{fmt.Sprintf("Trigger '%s'", fakeTriggerID), "everyone in the workspace"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockAccessAppSelection(installedProdApp)
+				// get access type from backend to display
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, fakeTriggerID).
+					Return(types.PermissionEveryone, []string{}, nil).Once()
+				clientsMock.AddDefaultMocks()
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.API.AssertNotCalled(t, "TriggerPermissionsSet", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+
+		"returns the error when the current access cannot be listed": {
+			CmdArgs:              []string{"--trigger-id", fakeTriggerID, "--everyone"},
+			ExpectedErrorStrings: []string{"permissions_list_failed"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockAccessAppSelection(installedProdApp)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, fakeTriggerID).
+					Return(types.Permission(""), []string{}, slackerror.New("permissions_list_failed")).Once()
+				clientsMock.AddDefaultMocks()
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+
+		"returns an error when both the grant and revoke flags are passed": {
+			CmdArgs:              []string{"--trigger-id", fakeTriggerID, "--grant", "--revoke"},
+			ExpectedErrorStrings: []string{slackerror.ErrMismatchedFlags, "Please specify '--grant' or '--revoke'."},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockAccessAppSelection(installedProdApp)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, fakeTriggerID).
+					Return(types.PermissionEveryone, []string{}, nil).Once()
+				clientsMock.AddDefaultMocks()
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+
+		"returns an error when revoking access from a trigger not set to specific entities": {
+			CmdArgs:              []string{"--trigger-id", fakeTriggerID, "--revoke"},
+			ExpectedErrorStrings: []string{"Trigger access permission is not set to specific entities"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockAccessAppSelection(installedProdApp)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, fakeTriggerID).
+					Return(types.PermissionEveryone, []string{}, nil).Once()
+				clientsMock.AddDefaultMocks()
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+
+		"returns the error when setting the access type fails": {
+			CmdArgs:              []string{"--trigger-id", fakeTriggerID, "--everyone"},
+			ExpectedErrorStrings: []string{"permissions_set_failed"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				appSelectTeardown = setupMockAccessAppSelection(installedProdApp)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, fakeTriggerID).
+					Return(types.PermissionAppCollaborators, []string{}, nil).Once()
+				clientsMock.API.On("TriggerPermissionsSet", mock.Anything, mock.Anything, fakeTriggerID, mock.Anything, types.PermissionEveryone, "").
+					Return([]string{}, slackerror.New("permissions_set_failed"))
+				clientsMock.AddDefaultMocks()
+				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
+				require.NoError(t, err, "Cant write apps.json")
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
 		cmd := NewAccessCommand(clients)
 		cmd.PreRunE = func(cmd *cobra.Command, args []string) error { return nil }
