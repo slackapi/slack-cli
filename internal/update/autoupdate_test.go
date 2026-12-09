@@ -49,6 +49,26 @@ func TestDownload(t *testing.T) {
 	require.Error(t, err, "Should return an error")
 }
 
+func TestUpgradeFromLocalFile_keepsBinaryAfterFailedSwap(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	require.NoError(t, os.MkdirAll(filepath.Join(dir, ".slack.tmp", "blocked"), 0700))
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.Error(t, err)
+	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
+	verifyFileContainsVersion(filepath.Join(dir, "bin", "backups", "v1.0.0", "slack"), "v1.0.0", t)
+}
+
 func TestUpgradeFromLocalFile_multiFile(t *testing.T) {
 	oldVersion := "v1.0.1"
 	newVersion := "v2.0.0"
