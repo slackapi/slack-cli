@@ -572,6 +572,17 @@ go mod graph | grep <module name>
 Conventions for how commands handle inputs and format outputs are documented in
 the [style guide][style-guide].
 
+#### Doc comments
+
+Each function and method declaration, exported or unexported, gets a doc comment that starts with its name and says what it does or why, beyond what the name and signature already show:
+
+```go
+// parseParams converts key=value arguments into url.Values
+func parseParams(params []string) (url.Values, error) {
+```
+
+A comment that only repeats the name, like `// getAppName gets the app name`, adds nothing: describe the inputs, outputs, edge cases or reason instead. `Test_*` functions skip the doc comment, since their names follow the [test naming conventions](#test-naming-conventions). Comments inside function bodies stay rare: prefer a clearer variable or function name, unless a new function would be harder to follow than the inline code.
+
 ### Deprecating features and flags
 
 Many good things come to an end. This can sometimes include commands and flags.
