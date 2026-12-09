@@ -69,8 +69,6 @@ func Test_API_TeamInfoResponse(t *testing.T) {
 			actual, err := c.TeamsInfo(ctx, tc.argsToken, tc.argsTeamID)
 
 			// Assertions
-
-			// Assertions
 			if tc.expectedErrorContains == "" {
 				require.NoError(t, err)
 				require.Equal(t, tc.expectedTeamsInfo, actual)
