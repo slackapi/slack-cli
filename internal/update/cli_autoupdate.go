@@ -150,7 +150,7 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 		err = replaceFile(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
 	}
 	if err != nil {
-		err = slackerror.Wrapf(err, "failed to create hardlink")
+		err = slackerror.Wrapf(err, "failed to place the updated binary")
 		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 
@@ -205,9 +205,7 @@ func download(ctx context.Context, url string, dstFilePath string) error {
 	return err
 }
 
-// backupBinary copies the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary.
-// Windows moves the binary instead, since a running binary there can't be replaced until it's moved, and so
-// does a binary that can't be linked, like one owned by another user on Linux with protected hard links.
+// backupBinary copies the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary
 func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, error) {
 	// Create folder for the current binary to be moved to
 	backupFolderForOldBinaries := filepath.Join(binaryFolderPath, "backups")
@@ -227,7 +225,7 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	if runtime.GOOS != "windows" {
 		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 	}
-	if runtime.GOOS == "windows" || errors.Is(err, fs.ErrPermission) {
+	if movesInsteadOfLinks(err) {
 		err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 	}
 	if err != nil {
@@ -238,8 +236,13 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	return newPathToOldBinary, nil
 }
 
-// replaceFile hard links src to a temporary name next to dst and then renames it over dst, so dst
-// always holds either its old file or src. A temporary file left from an interrupted swap is replaced.
+// movesInsteadOfLinks reports whether a backup moves the binary, since Windows can't replace a running binary
+// and Linux with protected hard links can't link one owned by another user
+func movesInsteadOfLinks(err error) bool {
+	return runtime.GOOS == "windows" || errors.Is(err, fs.ErrPermission)
+}
+
+// replaceFile renames a hard link to src over dst
 func replaceFile(src string, dst string) error {
 	tempPath := filepath.Join(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp")
 	if err := os.Remove(tempPath); err != nil && !errors.Is(err, fs.ErrNotExist) {

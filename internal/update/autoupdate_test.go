@@ -206,6 +206,27 @@ func TestUpgradeFromLocalFile_restoresAfterBadUpgrade(t *testing.T) {
 	verifyFileContainsVersion(oldBinary, oldVersion, t)
 }
 
+func TestUpgradeFromLocalFile_retriesAfterRestore(t *testing.T) {
+	dir := t.TempDir()
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	upgrade := func(version string, content string) error {
+		archive := filepath.Join(dir, "slack-"+version+".zip")
+		zipArchive([]testFile{{path: "slack", content: content}}, archive, t)
+		return UpgradeFromLocalFile(cliUpgrade{
+			UpgradeArchivePath: archive,
+			ExistingBinaryPath: oldBinary,
+			ExecutablePath:     oldBinary,
+			CurrentVersion:     "v1.0.0",
+			NewVersion:         version,
+			PrintDebug:         func(string, ...interface{}) {},
+		})
+	}
+	require.Error(t, upgrade("v2.0.0", fmt.Sprintf(scriptTemplate, "vBadVersion")))
+	require.NoError(t, upgrade("v2.0.1", fmt.Sprintf(scriptTemplate, "v2.0.1")))
+	verifyFileContainsVersion(oldBinary, "v2.0.1", t)
+}
+
 func verifyFileContainsVersion(file, version string, t *testing.T) {
 	contents, err := os.ReadFile(file)
 	if err != nil {
