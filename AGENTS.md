@@ -201,6 +201,17 @@ When deprecating features, commands, or flags:
 
 See [`.github/STYLE_GUIDE.md`](.github/STYLE_GUIDE.md) for conventions on command inputs and outputs.
 
+### Doc Comments
+
+Each function and method declaration, exported or unexported, gets a doc comment that starts with its name and says what it does or why, beyond what the name and signature already show:
+
+```go
+// parseParams converts key=value arguments into url.Values
+func parseParams(params []string) (url.Values, error) {
+```
+
+A comment that only repeats the name, like `// getAppName gets the app name`, adds nothing: describe the inputs, outputs, edge cases or reason instead. Test functions, `Test_*` and older `TestXxx` alike, skip the doc comment, since their names follow the test naming conventions above. Comments inside function bodies stay rare: prefer a clearer variable or function name, unless a new function would be harder to follow than the inline code.
+
 ## Important Configuration Files
 
 - `.golangci.yml` - Linter configuration with custom initialisms (CLI, API, SDK, etc.) and staticcheck rules
