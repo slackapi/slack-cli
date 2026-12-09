@@ -315,7 +315,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 					ProviderName: "Google",
 					ProviderKey:  "provider_a",
 					ExternalTokens: []types.ExternalTokenInfo{
-						{ExternalTokenID: "Et0548LABCDE", ExternalUserID: "user@example.com"},
+						{ExternalTokenID: "Et0548LFIXTURE", ExternalUserID: "user@example.com"},
 					},
 				}
 				originalProviderSelectionFunc := providerSelectionFunc
