@@ -199,7 +199,9 @@ func Test_List(t *testing.T) {
 		localApps         []types.App
 		localErr          error
 		authsErr          error
+		authWithTeamIDErr error
 		expectedApps      []types.App
+		expectedSaveLocal bool
 		expectedEnvName   string
 		expectedErrorCode string
 	}{
@@ -211,7 +213,16 @@ func Test_List(t *testing.T) {
 				{AppID: team2AppID, TeamID: team2TeamID, TeamDomain: team2TeamDomain + " (local)", IsDev: true, InstallStatus: types.AppInstallationStatusUnknown},
 				{AppID: "A3", TeamID: "T3", TeamDomain: "team3", InstallStatus: types.AppInstallationStatusUnknown},
 			},
-			expectedEnvName: "deployed",
+			expectedEnvName:   "deployed",
+			expectedSaveLocal: true,
+		},
+		"returns local apps untagged when the team auth cannot be found": {
+			localApps:         []types.App{{AppID: team2AppID, TeamID: team2TeamID, TeamDomain: "dev", IsDev: true}},
+			authWithTeamIDErr: slackerror.New(slackerror.ErrCredentialsNotFound),
+			expectedApps: []types.App{
+				{AppID: team2AppID, TeamID: team2TeamID, TeamDomain: "dev", IsDev: true, InstallStatus: types.AppInstallationStatusUnknown},
+			},
+			expectedSaveLocal: false,
 		},
 		"returns an apps list error when deployed apps cannot be read": {
 			deployedErr:       slackerror.New(slackerror.ErrAppNotFound),
@@ -231,7 +242,7 @@ func Test_List(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, tc.authsErr)
-			clientsMock.Auth.On("AuthWithTeamID", mock.Anything, team2TeamID).Return(authTeam2, nil)
+			clientsMock.Auth.On("AuthWithTeamID", mock.Anything, team2TeamID).Return(authTeam2, tc.authWithTeamIDErr)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 			appClientMock := &app.AppClientMock{}
@@ -249,8 +260,10 @@ func Test_List(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedApps, apps)
 			assert.Equal(t, tc.expectedEnvName, envName)
-			if len(tc.localApps) > 0 {
+			if tc.expectedSaveLocal {
 				appClientMock.AssertCalled(t, "SaveLocal", mock.Anything)
+			} else {
+				appClientMock.AssertNotCalled(t, "SaveLocal", mock.Anything)
 			}
 		})
 	}
