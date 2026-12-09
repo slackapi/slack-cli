@@ -117,6 +117,14 @@ func Test_Tracking_FlushToLogstash(t *testing.T) {
 				require.Contains(t, string(payload), fmt.Sprintf("\"event\":\"%s\"", "error"))
 			},
 		},
+		"should set event name to 'error' if exit code is another failure": {
+			exitCode: iostreams.ExitCode(2),
+			assertOnRequest: func(t *testing.T, req *http.Request) {
+				payload, err := io.ReadAll(req.Body)
+				require.NoError(t, err)
+				require.Contains(t, string(payload), fmt.Sprintf("\"event\":\"%s\"", "error"))
+			},
+		},
 		"should not send an event tracking request if Do Not Track configuration is set to true": {
 			setup: func(cfg *config.Config) {
 				cfg.DisableTelemetryFlag = true
