@@ -73,6 +73,7 @@ func Test_API_TeamInfoResponse(t *testing.T) {
 				require.Equal(t, tc.expectedTeamsInfo, actual)
 			} else {
 				require.Contains(t, err.Error(), tc.expectedErrorContains, "Expect error contains the message")
+				require.Contains(t, err.Error(), teamsInfoMethod)
 			}
 		})
 	}
