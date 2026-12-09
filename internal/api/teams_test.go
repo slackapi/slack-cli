@@ -15,6 +15,7 @@
 package api
 
 import (
+	"net/http"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -74,6 +75,66 @@ func Test_API_TeamInfoResponse(t *testing.T) {
 			} else {
 				require.Contains(t, err.Error(), tc.expectedErrorContains, "Expect error contains the message")
 				require.Contains(t, err.Error(), teamsInfoMethod)
+			}
+		})
+	}
+}
+
+func Test_Client_AuthTeamsList(t *testing.T) {
+	tests := map[string]struct {
+		httpResponseJSON      string
+		statusCode            int
+		expectedTeams         []types.TeamInfo
+		expectedCursor        string
+		expectedErrorContains string
+	}{
+		"returns the workspaces sorted by name with the next cursor": {
+			httpResponseJSON: `{"ok": true, "teams": [{"id": "T2", "name": "Zebra"}, {"id": "T1", "name": "Apple"}], "response_metadata": {"next_cursor": "dXNlcjpVMDYxTkZUVDI="}}`,
+			expectedTeams: []types.TeamInfo{
+				{ID: "T1", Name: "Apple"},
+				{ID: "T2", Name: "Zebra"},
+			},
+			expectedCursor: "dXNlcjpVMDYxTkZUVDI=",
+		},
+		"returns the api error when the response is not ok": {
+			httpResponseJSON:      `{"ok": false, "error": "invalid_auth"}`,
+			expectedErrorContains: "invalid_auth",
+		},
+		"returns an invalid response error when the body is not json": {
+			httpResponseJSON:      `this is not valid json {"ok": true}`,
+			expectedErrorContains: errHTTPResponseInvalid.Code,
+		},
+		"returns a request failed error when the server errors": {
+			statusCode:            http.StatusInternalServerError,
+			expectedErrorContains: errHTTPRequestFailed.Code,
+		},
+	}
+
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+
+			c, teardown := NewFakeClient(t, FakeClientParams{
+				ExpectedMethod:  authTeamsListMethod,
+				ExpectedRequest: `limit=2&token=xoxp-123`,
+				Response:        tc.httpResponseJSON,
+				StatusCode:      tc.statusCode,
+			})
+			defer teardown()
+
+			// Execute test
+			teams, cursor, err := c.AuthTeamsList(ctx, "xoxp-123", 2)
+
+			// Assertions
+			if tc.expectedErrorContains == "" {
+				require.NoError(t, err)
+				require.Equal(t, tc.expectedTeams, teams)
+				require.Equal(t, tc.expectedCursor, cursor)
+			} else {
+				require.Error(t, err)
+				require.Contains(t, err.Error(), tc.expectedErrorContains)
+				require.Nil(t, teams)
+				require.Empty(t, cursor)
 			}
 		})
 	}
