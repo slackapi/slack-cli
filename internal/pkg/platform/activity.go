@@ -150,24 +150,31 @@ func Activity(
 	}
 }
 
+// refreshedAuth returns the saved login for the team and user of the auth, or
+// the auth itself when none is saved. Reading saved credentials rotates tokens
+// that are close to expiring.
+func refreshedAuth(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth) types.SlackAuth {
+	auths, err := clients.Auth().Auths(ctx)
+	if err != nil {
+		clients.IO.PrintDebug(ctx, "Failed to refresh the token from saved credentials: %s", err)
+		return auth
+	}
+	for _, saved := range auths {
+		if saved.TeamID == auth.TeamID && saved.UserID == auth.UserID && saved.Token != "" {
+			return saved
+		}
+	}
+	return auth
+}
+
 // refreshedToken returns the saved token for the user and team of the session
-// when it differs from the expired token. Reading saved credentials rotates
-// tokens that have expired.
+// when it differs from the expired token.
 func refreshedToken(ctx context.Context, clients *shared.ClientFactory, session api.AuthSession, expired string) (string, bool) {
 	if session.UserID == nil || session.TeamID == nil {
 		return "", false
 	}
-	auths, err := clients.Auth().Auths(ctx)
-	if err != nil {
-		clients.IO.PrintDebug(ctx, "Failed to refresh the expired token: %s", err)
-		return "", false
-	}
-	for _, auth := range auths {
-		if auth.UserID == *session.UserID && auth.TeamID == *session.TeamID && auth.Token != "" && auth.Token != expired {
-			return auth.Token, true
-		}
-	}
-	return "", false
+	auth := refreshedAuth(ctx, clients, types.SlackAuth{Token: expired, TeamID: *session.TeamID, UserID: *session.UserID})
+	return auth.Token, auth.Token != expired
 }
 
 // isAuthError returns true if the error means the token is no longer valid

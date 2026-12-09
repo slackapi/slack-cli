@@ -842,12 +842,25 @@ func Test_closeWatcherOnDone_drainsAnUnreadEvent(t *testing.T) {
 
 func Test_LocalServer_watchManifestEvents(t *testing.T) {
 	for name, tc := range map[string]struct {
+		auth           types.SlackAuth
 		cancel         bool
 		expectedOutput string
+		expectedToken  string
+		localManifest  bool
+		savedAuths     []types.SlackAuth
 		unexpected     string
 	}{
 		"should log a remote manifest change": {
 			expectedOutput: "Manifest change detected: manifest.json, skipped reinstalling app because manifest.source=remote",
+		},
+		"should reinstall the app with a refreshed token when the login token has expired": {
+			auth:           types.SlackAuth{TeamID: "T123", UserID: "U123", Token: "xoxp-expired", RefreshToken: "xoxe-expired", ExpiresAt: 1},
+			expectedOutput: "App successfully reinstalled",
+			expectedToken:  "xoxp-refreshed",
+			localManifest:  true,
+			savedAuths: []types.SlackAuth{
+				{TeamID: "T123", UserID: "U123", Token: "xoxp-refreshed", RefreshToken: "xoxe-refreshed", ExpiresAt: 4102444800},
+			},
 		},
 		"should not reinstall the app after the context is canceled": {
 			cancel:     true,
@@ -858,20 +871,29 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
 			defer cancel()
 			clientsMock := shared.NewClientsMock()
+			clientsMock.Auth.On("Auths", mock.Anything).Return(tc.savedAuths, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 			server := LocalServer{clients: clients}
+			var installedToken string
+			originalInstallLocalAppFunc := installLocalAppFunc
+			installLocalAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ string, auth types.SlackAuth, app types.App) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+				installedToken = auth.Token
+				return app, api.DeveloperAppInstallResult{}, types.InstallSuccess, nil
+			}
+			t.Cleanup(func() { installLocalAppFunc = originalInstallLocalAppFunc })
 			if !tc.cancel {
 				w := watcher.New()
 				done := make(chan struct{})
 				go func() {
-					server.watchManifestEvents(ctx, w, true, types.SlackAuth{}, types.App{})
+					server.watchManifestEvents(ctx, w, !tc.localManifest, tc.auth, types.App{})
 					close(done)
 				}()
 				w.Event <- watcher.Event{Path: "manifest.json"}
 				close(w.Closed)
 				<-done
 				assert.Contains(t, clientsMock.GetStdoutOutput(), tc.expectedOutput)
+				assert.Equal(t, tc.expectedToken, installedToken)
 				return
 			}
 			// A select picks at random between ready cases, so repeat to catch a regression

@@ -215,6 +215,9 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 
 func deleteAppOnTerminate(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, app types.App, teamName string) {
 	clients.IO.PrintDebug(ctx, "Removing the local version of this app from the workspace")
+	if auth.ShouldRotateToken() {
+		auth = refreshedAuth(ctx, clients, auth)
+	}
 	_, _, err := apps.Delete(ctx, clients, app.TeamDomain, app, auth)
 	if err != nil {
 		clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf(`Cleaning up local app install for "%s" failed.`, teamName)))

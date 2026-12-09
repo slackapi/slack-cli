@@ -32,7 +32,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/pkg/apps"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -445,7 +444,10 @@ func (r *LocalServer) watchManifestEvents(ctx context.Context, w *watcher.Watche
 				r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("Manifest change detected: %s, reinstalling app...", event.Path)))
 
 				// Reinstall the app when manifest changes
-				if _, _, _, err := apps.InstallLocalApp(ctx, r.clients, "", auth, app); err != nil {
+				if auth.ShouldRotateToken() {
+					auth = refreshedAuth(ctx, r.clients, auth)
+				}
+				if _, _, _, err := installLocalAppFunc(ctx, r.clients, "", auth, app); err != nil {
 					r.clients.IO.PrintError(ctx, "Error: %s", err)
 				} else {
 					r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary("App successfully reinstalled"))
