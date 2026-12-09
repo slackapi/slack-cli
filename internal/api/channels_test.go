@@ -41,4 +41,10 @@ func TestClient_ChannelsInfo_CommonErrors(t *testing.T) {
 		_, err := c.ChannelsInfo(ctx, "xoxp-123", "C123")
 		return err
 	})
+	t.Run("invalid json names the method", func(t *testing.T) {
+		c, teardown := NewFakeClient(t, FakeClientParams{ExpectedMethod: channelsInfoMethod, Response: `{`})
+		defer teardown()
+		_, err := c.ChannelsInfo(ctx, "xoxp-123", "C123")
+		require.ErrorContains(t, err, channelsInfoMethod)
+	})
 }

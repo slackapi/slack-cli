@@ -41,4 +41,10 @@ func TestClient_UsersInfo_CommonErrors(t *testing.T) {
 		_, err := c.UsersInfo(ctx, "xoxp-123", "U123")
 		return err
 	})
+	t.Run("invalid json names the method", func(t *testing.T) {
+		c, teardown := NewFakeClient(t, FakeClientParams{ExpectedMethod: usersInfoMethod, Response: `{`})
+		defer teardown()
+		_, err := c.UsersInfo(ctx, "xoxp-123", "U123")
+		require.ErrorContains(t, err, usersInfoMethod)
+	})
 }
