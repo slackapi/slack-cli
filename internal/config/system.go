@@ -56,11 +56,6 @@ type SystemConfigManager interface {
 	SetSystemID(ctx context.Context, systemID string) (string, error)
 	GetSurveyConfig(ctx context.Context, id string) (SurveyConfig, error)
 	SetSurveyConfig(ctx context.Context, id string, surveyConfig SurveyConfig) error
-	initializeConfigFiles(ctx context.Context, dir string) error
-	readConfigFile(configFilePath string) ([]byte, error)
-	writeConfigFile(configFilePath string, configFileBytes []byte) error
-	lock()
-	unlock()
 }
 
 // SystemConfig contains the system-level config file
@@ -93,14 +88,6 @@ func NewSystemConfig(fs afero.Fs, os types.Os) *SystemConfig {
 	}
 
 	return systemConfig
-}
-
-func (c *SystemConfig) lock() {
-	c.configFileLock.Lock()
-}
-
-func (c *SystemConfig) unlock() {
-	c.configFileLock.Unlock()
 }
 
 // SetCustomConfigDirPath sanitizes and sets a custom system config directory path

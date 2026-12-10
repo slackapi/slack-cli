@@ -15,6 +15,7 @@
 package experiment
 
 import (
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -94,4 +95,11 @@ func Test_IsValid(t *testing.T) {
 			require.Equal(t, tc.expectedRes, isValid(tc.experiment))
 		})
 	}
+}
+
+// isValid returns true if experiment follows standard
+func isValid(experimentToCheck string) bool {
+	experimentPattern := regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
+	match := experimentPattern.Match([]byte(experimentToCheck))
+	return match
 }
