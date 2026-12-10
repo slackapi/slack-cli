@@ -359,10 +359,8 @@ func (c *Client) rotateTokenAll(ctx context.Context, auths types.AuthByTeamDomai
 func (c *Client) rotateSavedToken(ctx context.Context, auth types.SlackAuth) (types.SlackAuth, bool) {
 	updatedAuth, tokenIsUpdated, err := c.rotateToken(ctx, auth)
 	if err != nil {
-		// When the rotation does not succeed, we do not want to delete the entry.
-		// We also do not want to stop the entire process: so we will not return here.
-		// The user should go ahead with the bad token and the api will handle the
-		// return of the appropriate error to the user.
+		// When the rotation does not succeed, keep the saved entry so the
+		// API returns the appropriate error to the user
 		c.io.PrintDebug(ctx, "Your auth token for '%s' is outdated. Tried refreshing the credentials but encountered the following error:\n%s", auth.TeamDomain, err.Error())
 		if slackerror.ToSlackError(err).Code == slackerror.ErrInvalidRefreshToken {
 			// The refresh token can never succeed again, so remove it to stop
