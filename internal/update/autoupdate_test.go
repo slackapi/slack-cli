@@ -82,6 +82,33 @@ func TestUpgradeFromLocalFile_copiesUnlinkableBinary(t *testing.T) {
 	require.Equal(t, os.FileMode(0700), info.Mode().Perm())
 }
 
+func TestUpgradeFromLocalFile_keepsBinaryWhenBackupFails(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	originalLinkFile := linkFile
+	t.Cleanup(func() { linkFile = originalLinkFile })
+	linkFile = func(src string, dst string) error {
+		if src == oldBinary {
+			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrInvalid}
+		}
+		return os.Link(src, dst)
+	}
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.ErrorIs(t, err, fs.ErrInvalid)
+	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
+	require.NoFileExists(t, filepath.Join(dir, "bin", "backups", "v1.0.0", "slack"))
+}
+
 func TestUpgradeFromLocalFile_movesUncopyableBinary(t *testing.T) {
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
@@ -310,6 +337,9 @@ func TestUpgradeFromLocalFile_restoresAfterBadUpgrade(t *testing.T) {
 }
 
 func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root removes files from a folder without write permission")
+	}
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
 	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
@@ -337,6 +367,8 @@ func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
 	})
 	require.ErrorIs(t, err, fs.ErrInvalid)
 	require.ErrorIs(t, err, fs.ErrPermission)
+	require.Contains(t, err.Error(), "restored the previous version, but failed to remove the extracted update")
+	require.NotContains(t, err.Error(), "failed to restore the previous version")
 	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
 }
 

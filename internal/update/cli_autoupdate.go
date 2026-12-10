@@ -176,7 +176,6 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 		if _, statErr := os.Lstat(cliUpgradeData.ExistingBinaryPath); errors.Is(statErr, fs.ErrNotExist) {
 			restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
 			if restoreErr != nil {
-				restoreErr = fmt.Errorf("failed to restore the previous version: %w", restoreErr)
 				return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
 			}
 		}
@@ -192,7 +191,6 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 		err = slackerror.Wrapf(err, "failed to verify new install")
 		restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
 		if restoreErr != nil {
-			restoreErr = fmt.Errorf("failed to restore the previous version: %w", restoreErr)
 			return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
 		}
 		return err
@@ -261,7 +259,7 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 		if errors.Is(err, fs.ErrPermission) {
 			err = replaceFileWithCopy(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 		}
-		if err != nil {
+		if errors.Is(err, fs.ErrPermission) {
 			err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 		}
 	}
@@ -321,9 +319,12 @@ func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, or
 		err = os.Rename(newPathToOldBinary, originalOldBinaryLocation)
 	}
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to restore the previous version: %w", err)
 	}
-	return os.RemoveAll(updatedBinaryFolderPath)
+	if err := os.RemoveAll(updatedBinaryFolderPath); err != nil {
+		return fmt.Errorf("restored the previous version, but failed to remove the extracted update: %w", err)
+	}
+	return nil
 }
 
 // getUpdateFilename returns name of the archive that contains the upgrade for
