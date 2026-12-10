@@ -758,3 +758,62 @@ func Test_FilterKnownAuthErrors(t *testing.T) {
 		})
 	}
 }
+
+func Test_MapAuthTokensToDomains(t *testing.T) {
+	devAPIHost := defaultDevAPIClientHost
+	prodAPIHost := defaultProdAPIClientHost
+	invalidAPIHost := "://invalid"
+	tests := map[string]struct {
+		auths    types.AuthByTeamDomain
+		expected string
+	}{
+		"returns an empty string when no credentials are saved": {
+			auths:    nil,
+			expected: "",
+		},
+		"maps an auth without an api host to the default host": {
+			auths: types.AuthByTeamDomain{
+				"workspace-a": {TeamDomain: "workspace-a", TeamID: "T001", Token: "xoxp-a"},
+			},
+			expected: "xoxp-a@slack.com",
+		},
+		"maps an auth to the host of its api host": {
+			auths: types.AuthByTeamDomain{
+				"workspace-a": {APIHost: &prodAPIHost, TeamDomain: "workspace-a", TeamID: "T001", Token: "xoxp-a"},
+			},
+			expected: "xoxp-a@slack.com",
+		},
+		"sorts the longest domain first": {
+			auths: types.AuthByTeamDomain{
+				"workspace-a": {APIHost: &prodAPIHost, TeamDomain: "workspace-a", TeamID: "T001", Token: "xoxp-a"},
+				"workspace-b": {APIHost: &devAPIHost, TeamDomain: "workspace-b", TeamID: "T002", Token: "xoxp-b"},
+			},
+			expected: "xoxp-b@dev.slack.com;xoxp-a@slack.com",
+		},
+		"skips an auth with an api host that cannot be parsed": {
+			auths: types.AuthByTeamDomain{
+				"workspace-a": {APIHost: &invalidAPIHost, TeamDomain: "workspace-a", TeamID: "T001", Token: "xoxp-a"},
+				"workspace-b": {APIHost: &devAPIHost, TeamDomain: "workspace-b", TeamID: "T002", Token: "xoxp-b"},
+			},
+			expected: "xoxp-b@dev.slack.com",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fsMock := slackdeps.NewFsMock()
+			osMock := slackdeps.NewOsMock()
+			osMock.AddDefaultMocks()
+			config := config.NewConfig(fsMock, osMock)
+			ioMock := iostreams.NewIOStreamsMock(config, fsMock, osMock)
+			ioMock.AddDefaultMocks()
+			authClient := NewClient(nil, nil, config, ioMock, fsMock)
+			if tc.auths != nil {
+				_, err := authClient.setAuths(ctx, tc.auths)
+				require.NoError(t, err)
+			}
+			actual := authClient.MapAuthTokensToDomains(ctx)
+			assert.Equal(t, tc.expected, actual)
+		})
+	}
+}
