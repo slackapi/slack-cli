@@ -55,6 +55,97 @@ func Test_AccessLabels(t *testing.T) {
 	}
 }
 
+func Test_ChooseNamedEntityPrompt(t *testing.T) {
+	tests := map[string]struct {
+		grantFlag      bool
+		revokeFlag     bool
+		selectResponse iostreams.SelectPromptResponse
+		selectErr      error
+		inputResponse  string
+		inputErr       error
+		expectedAction string
+		expectedUsers  string
+		expectedInput  bool
+		expectedErr    error
+	}{
+		"returns add with trimmed user IDs when granting access from the prompt": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			inputResponse:  "U00001, U00002",
+			expectedAction: "add",
+			expectedUsers:  "U00001,U00002",
+			expectedInput:  true,
+		},
+		"returns remove when revoking access from the prompt": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 1},
+			inputResponse:  "U00001",
+			expectedAction: "remove",
+			expectedUsers:  "U00001",
+			expectedInput:  true,
+		},
+		"returns cancel without asking for user IDs": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 2},
+			expectedAction: "cancel",
+		},
+		"returns add when the grant flag is set": {
+			grantFlag:      true,
+			selectResponse: iostreams.SelectPromptResponse{Flag: true},
+			inputResponse:  "U00003",
+			expectedAction: "add",
+			expectedUsers:  "U00003",
+			expectedInput:  true,
+		},
+		"returns remove when the revoke flag is set": {
+			revokeFlag:     true,
+			selectResponse: iostreams.SelectPromptResponse{Flag: true},
+			inputResponse:  "U00004",
+			expectedAction: "remove",
+			expectedUsers:  "U00004",
+			expectedInput:  true,
+		},
+		"returns the error when the action prompt fails": {
+			selectErr:   slackerror.New(slackerror.ErrProcessInterrupted),
+			expectedErr: slackerror.New(slackerror.ErrProcessInterrupted),
+		},
+		"returns the error when the user IDs prompt fails": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			inputErr:       slackerror.New(slackerror.ErrPrompt),
+			expectedInput:  true,
+			expectedErr:    slackerror.New(slackerror.ErrPrompt),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			var grant, revoke bool
+			clientsMock.Config.Flags.BoolVar(&grant, "grant", false, "mock grant flag")
+			clientsMock.Config.Flags.BoolVar(&revoke, "revoke", false, "mock revoke flag")
+			if tc.grantFlag {
+				_ = clientsMock.Config.Flags.Set("grant", "true")
+			}
+			if tc.revokeFlag {
+				_ = clientsMock.Config.Flags.Set("revoke", "true")
+			}
+			clientsMock.IO.On(SelectPrompt, mock.Anything, "Choose an action", mock.Anything, mock.Anything).
+				Return(tc.selectResponse, tc.selectErr)
+			clientsMock.IO.On("InputPrompt", mock.Anything, mock.Anything, iostreams.InputPromptConfig{Required: true}).
+				Return(tc.inputResponse, tc.inputErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			action, users, err := ChooseNamedEntityPrompt(ctx, clients)
+			assert.Equal(t, tc.expectedErr, err)
+			assert.Equal(t, tc.expectedAction, action)
+			assert.Equal(t, tc.expectedUsers, users)
+			if tc.expectedInput {
+				clientsMock.IO.AssertCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				clientsMock.IO.AssertNotCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
 func Test_TriggerAccessLabels(t *testing.T) {
 	tests := map[string]struct {
 		current         types.Permission

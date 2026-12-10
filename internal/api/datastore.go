@@ -242,11 +242,11 @@ func (c *Client) AppsDatastoreCount(ctx context.Context, token string, count typ
 	defer span.End()
 
 	args := struct {
-		Datastore            string                 `json:"datastore,omitempty"`
-		AppID                string                 `json:"app_id,omitempty"`
-		Expression           string                 `json:"expression,omitempty"`
-		ExpressionAttributes map[string]interface{} `json:"expression_attributes,omitempty"`
-		ExpressionValues     map[string]interface{} `json:"expression_values,omitempty"`
+		Datastore            string         `json:"datastore,omitempty"`
+		AppID                string         `json:"app_id,omitempty"`
+		Expression           string         `json:"expression,omitempty"`
+		ExpressionAttributes map[string]any `json:"expression_attributes,omitempty"`
+		ExpressionValues     map[string]any `json:"expression_values,omitempty"`
 	}{
 		count.Datastore,
 		count.App,

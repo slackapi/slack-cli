@@ -118,6 +118,14 @@ func Activity(
 			// the token can no longer be used and every later request would fail
 			newLatestCreatedTimestamp, count, err := printLatestActivity(ctx, clients, token, activityRequest, token)
 			if err != nil {
+				if slackerror.ToSlackError(err).Code == slackerror.ErrTokenExpired {
+					if refreshed, ok := refreshedToken(ctx, clients, authSession, token); ok {
+						clients.IO.PrintDebug(ctx, "Continuing to poll activity with a refreshed token")
+						token = refreshed
+						ctx = config.SetContextToken(ctx, token)
+						continue
+					}
+				}
 				if isAuthError(err) {
 					return err
 				}
@@ -140,6 +148,26 @@ func Activity(
 			}
 		}
 	}
+}
+
+// refreshedToken returns the saved token for the user and team of the session
+// when it differs from the expired token. Reading saved credentials rotates
+// tokens that have expired.
+func refreshedToken(ctx context.Context, clients *shared.ClientFactory, session api.AuthSession, expired string) (string, bool) {
+	if session.UserID == nil || session.TeamID == nil {
+		return "", false
+	}
+	auths, err := clients.Auth().Auths(ctx)
+	if err != nil {
+		clients.IO.PrintDebug(ctx, "Failed to refresh the expired token: %s", err)
+		return "", false
+	}
+	for _, auth := range auths {
+		if auth.UserID == *session.UserID && auth.TeamID == *session.TeamID && auth.Token != "" && auth.Token != expired {
+			return auth.Token, true
+		}
+	}
+	return "", false
 }
 
 // isAuthError returns true if the error means the token is no longer valid
