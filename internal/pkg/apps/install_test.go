@@ -699,7 +699,7 @@ func TestInstall(t *testing.T) {
 	}
 }
 
-func TestInstallLocalApp(t *testing.T) {
+func TestInstallDev(t *testing.T) {
 	mockEnterpriseID := "E001"
 	mockTeamID := "T001"
 	mockTeamDomain := "sandbox"
@@ -1187,6 +1187,60 @@ func TestInstallLocalApp(t *testing.T) {
 				IsDev:  true,
 				TeamID: mockTeamID,
 				UserID: mockUserID,
+			},
+			expectedCreate:       false,
+			expectedInstallState: types.InstallSuccess,
+			expectedUpdate:       false,
+		},
+		"update and install an existing bolt app saves the enterprise ID of the session": {
+			mockApp: types.App{
+				AppID:  "A004",
+				IsDev:  true,
+				TeamID: mockTeamID,
+				UserID: mockUserID,
+			},
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				EnterpriseID: &mockEnterpriseID,
+				TeamID:       &mockTeamID,
+				TeamName:     &mockTeamDomain,
+				UserID:       &mockUserID,
+			},
+			mockManifest: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					DisplayInformation: types.DisplayInformation{
+						Name: "example-3",
+					},
+					Features: &types.AppFeatures{
+						BotUser: types.BotUser{
+							DisplayName: "example-3",
+						},
+					},
+					Settings: &types.AppSettings{
+						SocketModeEnabled: &mockTrue,
+					},
+				},
+			},
+			mockAPICreateError: slackerror.New(slackerror.ErrAppCreate),
+			mockAPIUpdate: api.UpdateAppResult{
+				AppID: "A004",
+			},
+			mockAPIInstallState:     types.InstallSuccess,
+			mockManifestSource:      config.ManifestSourceLocal,
+			mockManifestHashInitial: cache.Hash("123"),
+			mockManifestHashUpdated: cache.Hash("789"),
+			mockIsTTY:               true,
+			expectedApp: types.App{
+				AppID:        "A004",
+				EnterpriseID: mockEnterpriseID,
+				IsDev:        true,
+				TeamID:       mockTeamID,
+				UserID:       mockUserID,
 			},
 			expectedCreate:       false,
 			expectedInstallState: types.InstallSuccess,

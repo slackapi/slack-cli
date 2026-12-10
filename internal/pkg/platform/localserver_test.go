@@ -874,12 +874,12 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 			server := LocalServer{clients: clients}
 			var installedToken string
-			originalInstallLocalAppFunc := installLocalAppFunc
-			installLocalAppFunc = func(_ context.Context, _ *shared.ClientFactory, auth types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+			originalInstallAppFunc := installAppFunc
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, auth types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
 				installedToken = auth.Token
 				return app, api.DeveloperAppInstallResult{}, types.InstallSuccess, nil
 			}
-			t.Cleanup(func() { installLocalAppFunc = originalInstallLocalAppFunc })
+			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
 			if !tc.cancel {
 				w := watcher.New()
 				done := make(chan struct{})

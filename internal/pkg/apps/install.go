@@ -73,9 +73,7 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 	if authSession.EnterpriseID != nil {
 		ctx = config.SetContextEnterpriseID(ctx, *authSession.EnterpriseID)
 		clients.EventTracker.SetAuthEnterpriseID(*authSession.EnterpriseID)
-		if !dev {
-			app.EnterpriseID = *authSession.EnterpriseID
-		}
+		app.EnterpriseID = *authSession.EnterpriseID
 	}
 
 	var slackManifest types.SlackYaml
@@ -155,7 +153,6 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		app.TeamID = *authSession.TeamID
 		app.TeamDomain = auth.TeamDomain
 		if dev {
-			app.EnterpriseID = config.GetContextEnterpriseID(ctx)
 			app.UserID = *authSession.UserID
 		}
 	}
