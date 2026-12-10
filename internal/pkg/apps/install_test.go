@@ -660,6 +660,14 @@ func TestInstall(t *testing.T) {
 			}
 			assert.Equal(t, tc.expectedInstallState, state)
 			assert.Equal(t, tc.expectedApp, app)
+			if tc.expectedError == nil {
+				deployed, err := clients.AppClient().GetDeployed(ctx, app.TeamID)
+				require.NoError(t, err)
+				assert.Equal(t, app.AppID, deployed.AppID)
+				local, err := clients.AppClient().GetLocal(ctx, app.TeamID)
+				require.NoError(t, err)
+				assert.Empty(t, local.AppID)
+			}
 			if tc.expectedUpdate {
 				clientsMock.API.AssertCalled(
 					t,
@@ -1533,6 +1541,12 @@ func TestInstallDev(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedInstallState, state)
 			assert.Equal(t, tc.expectedApp, app)
+			local, err := clients.AppClient().GetLocal(ctx, app.TeamID)
+			require.NoError(t, err)
+			assert.Equal(t, app.AppID, local.AppID)
+			deployed, err := clients.AppClient().GetDeployed(ctx, app.TeamID)
+			require.NoError(t, err)
+			assert.Empty(t, deployed.AppID)
 			if tc.expectedUpdate {
 				clientsMock.API.AssertCalled(
 					t,
