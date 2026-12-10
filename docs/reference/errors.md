@@ -627,7 +627,7 @@ Approval is pending review
 
 **Message**: Failed while managing datastore infrastructure
 
-**Remediation**: Please try again and reach out to feedback@slack.com if the problem persists.
+**Remediation**: Please try again and reach out to support if the problem persists: https://slack.com/help/requests/new
 
 ---
 
@@ -684,7 +684,7 @@ View feedback options with `slack feedback --help`
 
 **Message**: The feedback could not be sent
 
-**Remediation**: Share feedback another way with `slack feedback` or send a message to feedback@slack.com
+**Remediation**: Share feedback another way with `slack feedback` or contact us at https://slack.com/help/requests/new
 
 ---
 
@@ -806,7 +806,7 @@ View feedback options with `slack feedback --help`
 
 **Message**: An internal error has occurred with the Slack platform
 
-**Remediation**: Please reach out to feedback@slack.com if the problem persists.
+**Remediation**: Please reach out to support if the problem persists: https://slack.com/help/requests/new
 
 ---
 
@@ -1003,7 +1003,7 @@ Read about manifest sourcing with the `slack manifest info --help` command
 
 **Message**: An internal error occurred
 
-**Remediation**: Please reach out to feedback@slack.com if the problem persists.
+**Remediation**: Please reach out to support if the problem persists: https://slack.com/help/requests/new
 
 ---
 
