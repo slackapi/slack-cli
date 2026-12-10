@@ -431,6 +431,94 @@ func Test_UpdateNotification_PrintAndPromptUpdates(t *testing.T) {
 	}
 }
 
+func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
+	tests := map[string]struct {
+		args           []string
+		command        string
+		isTTY          bool
+		savedResult    *AutoUpdateResult
+		expectedKept   bool
+		expectedStderr string
+		expectedStdout string
+	}{
+		"prints the update once": {
+			args:           []string{"auth", "list"},
+			command:        "auth list",
+			isTTY:          true,
+			savedResult:    &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
+			expectedStderr: "Updated the Slack CLI from v4.11.0 to v4.12.0 · https://docs.slack.dev/changelog",
+		},
+		"prints the notice after a failed update": {
+			args:           []string{"auth", "list"},
+			command:        "auth list",
+			isTTY:          true,
+			savedResult:    &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0", Error: "permission denied"},
+			expectedStdout: "A new version of the Slack CLI is available",
+		},
+		"prints nothing without a record": {
+			args:    []string{"auth", "list"},
+			command: "auth list",
+			isTTY:   true,
+		},
+		"keeps the record when not a terminal": {
+			args:         []string{"auth", "list"},
+			command:      "auth list",
+			isTTY:        false,
+			savedResult:  &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
+			expectedKept: true,
+		},
+		"keeps the record for ignored commands": {
+			args:         []string{"_autoupdate", "4.12.0"},
+			command:      "_autoupdate",
+			isTTY:        true,
+			savedResult:  &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
+			expectedKept: true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			for _, env := range []string{envSkipUpdate, "CI", "BUILD_NUMBER", "RUN_ID"} {
+				t.Setenv(env, "")
+			}
+			args := os.Args
+			t.Cleanup(func() { os.Args = args })
+			os.Args = append([]string{"placeholder"}, tc.args...)
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.IO.On("IsTTY").Return(tc.isTTY)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			clients.Config.Command = tc.command
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			testutil.MockCmdIO(clients.IO, cmd)
+			if tc.savedResult != nil {
+				require.NoError(t, writeAutoUpdateResult(ctx, clients, *tc.savedResult))
+			}
+			u := New(clients, "v4.12.0")
+			u.PrintAutoUpdateResult(cmd)
+			u.PrintAutoUpdateResult(cmd)
+			if tc.expectedStderr != "" {
+				assert.Equal(t, 1, strings.Count(clientsMock.GetStderrOutput(), tc.expectedStderr))
+			} else {
+				assert.Empty(t, clientsMock.GetStderrOutput())
+			}
+			if tc.expectedStdout != "" {
+				assert.Equal(t, 1, strings.Count(clientsMock.GetStdoutOutput(), tc.expectedStdout))
+			} else {
+				assert.Empty(t, clientsMock.GetStdoutOutput())
+			}
+			result, err := readAutoUpdateResult(ctx, clients)
+			require.NoError(t, err)
+			if tc.expectedKept {
+				assert.Equal(t, tc.savedResult, result)
+			} else {
+				assert.Nil(t, result)
+			}
+		})
+	}
+}
+
 func Test_UpdateNotification_isEnabled(t *testing.T) {
 	tests := map[string]struct {
 		args           []string
