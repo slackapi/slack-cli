@@ -28,6 +28,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/telemetry"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -37,10 +38,11 @@ import (
 const envHelperProcess = "SLACK_TEST_HELPER_PROCESS"
 
 type helperProcessReport struct {
-	Args         []string `json:"args"`
-	ConfigDirEnv string   `json:"config_dir_env"`
-	Detached     bool     `json:"detached"`
-	Dir          string   `json:"dir"`
+	Args                []string `json:"args"`
+	ConfigDirEnv        string   `json:"config_dir_env"`
+	Detached            bool     `json:"detached"`
+	Dir                 string   `json:"dir"`
+	DisableTelemetryEnv string   `json:"disable_telemetry_env"`
 }
 
 func TestMain(m *testing.M) {
@@ -111,6 +113,7 @@ func Test_startBackgroundUpdate(t *testing.T) {
 			require.NoError(t, os.MkdirAll(reportDir, 0o755))
 			t.Setenv(envHelperProcess, reportDir)
 			t.Setenv("SLACK_CONFIG_DIR", tc.configDirFlag)
+			t.Setenv(telemetry.EnvDisable, "false")
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.Os.On("Executable").Return(filepath.Join(dir, tc.executablePath), nil)
@@ -153,6 +156,7 @@ func Test_startBackgroundUpdate(t *testing.T) {
 			assert.Equal(t, filepath.Dir(resolvedInstallPath), resolvedDir)
 			assert.True(t, report.Detached, "the binary runs detached from the terminal")
 			assert.Equal(t, tc.expectedConfigDir, report.ConfigDirEnv)
+			assert.Equal(t, "true", report.DisableTelemetryEnv, "the binary sends no telemetry")
 			require.Eventually(t, func() bool {
 				logs, err := os.ReadFile(filepath.Join(logsDir, "autoupdate.log"))
 				return err == nil && string(logs) == "helper process output\n"
@@ -175,8 +179,8 @@ func copyFile(t *testing.T, source string, destination string) {
 
 // runHelperProcess stands in for the binary that startBackgroundUpdate starts. It prints to
 // the output, waits for the test to signal that the start returned, then reports its
-// arguments, config directory, working directory, and whether it is detached. A start that
-// waits for the process never signals it.
+// arguments, config directory, working directory, telemetry setting, and whether it is
+// detached. A start that waits for the process never signals it.
 func runHelperProcess(dir string) int {
 	_, _ = os.Stdout.WriteString("helper process output\n")
 	deadline := time.Now().Add(10 * time.Second)
@@ -194,10 +198,11 @@ func runHelperProcess(dir string) int {
 		return 1
 	}
 	data, err := json.Marshal(helperProcessReport{
-		Args:         os.Args,
-		ConfigDirEnv: os.Getenv("SLACK_CONFIG_DIR"),
-		Detached:     isDetached(),
-		Dir:          workingDir,
+		Args:                os.Args,
+		ConfigDirEnv:        os.Getenv("SLACK_CONFIG_DIR"),
+		Detached:            isDetached(),
+		Dir:                 workingDir,
+		DisableTelemetryEnv: os.Getenv(telemetry.EnvDisable),
 	})
 	if err != nil {
 		return 1

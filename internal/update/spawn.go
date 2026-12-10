@@ -24,6 +24,7 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/telemetry"
 )
 
 const AutoUpdateCommandName = "_autoupdate"
@@ -34,8 +35,9 @@ const autoUpdateLogFileName = "autoupdate.log"
 // without waiting for it. The process runs the binary only from a folder that the installation
 // scripts write to, so nothing starts when the running path follows a binary that an update
 // moved to the backups folder. It runs from that folder so a project in the current directory
-// isn't read or changed. Output goes to the autoupdate log in the logs folder, which is opened
-// with os because the process writes to a file descriptor.
+// isn't read or changed. Telemetry is disabled so the process sends no events or traces.
+// Output goes to the autoupdate log in the logs folder, which is opened with os because the
+// process writes to a file descriptor.
 func startBackgroundUpdate(ctx context.Context, clients *shared.ClientFactory, targetVersion string) error {
 	binaryPath, ok := installScriptPath(ctx, clients)
 	if !ok {
@@ -57,8 +59,9 @@ func startBackgroundUpdate(ctx context.Context, clients *shared.ClientFactory, t
 	newCommand := func() *exec.Cmd {
 		command := exec.Command(binaryPath, backgroundUpdateArgs(targetVersion, configDir)...)
 		command.Dir = filepath.Dir(binaryPath)
+		command.Env = append(os.Environ(), telemetry.EnvDisable+"=true")
 		if configDir != "" {
-			command.Env = append(os.Environ(), config.SlackConfigDirEnv+"="+configDir)
+			command.Env = append(command.Env, config.SlackConfigDirEnv+"="+configDir)
 		}
 		command.Stdout = logFile
 		command.Stderr = logFile
