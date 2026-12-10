@@ -133,7 +133,6 @@ func NewRootCommand(clients *shared.ClientFactory) *cobra.Command {
 				}
 			})
 
-			// Report the last background update, then check for a CLI update in the background while the command runs
 			updateNotification = update.New(clients, version.Raw())
 			updateNotification.PrintAutoUpdateResult(cmd)
 			updateNotification.CheckForUpdateInBackground(ctx)
