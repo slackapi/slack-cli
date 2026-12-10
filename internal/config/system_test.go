@@ -438,6 +438,74 @@ func Test_SystemConfig_GetSystemID(t *testing.T) {
 	})
 }
 
+func Test_SystemConfig_SetSurveyConfig(t *testing.T) {
+	tests := map[string]struct {
+		existingConfig    string
+		surveyName        string
+		surveyConfig      SurveyConfig
+		expectedSurveys   map[string]SurveyConfig
+		expectedSystemID  string
+		expectedErrorCode string
+	}{
+		"adds a new survey and keeps the other settings": {
+			existingConfig:   `{"system_id":"S123","surveys":{"older":{"asked_at":"2026-01-01T00:00:00Z","completed_at":""}}}`,
+			surveyName:       "newer",
+			surveyConfig:     SurveyConfig{AskedAt: "2026-02-01T00:00:00Z", CompletedAt: "2026-02-02T00:00:00Z"},
+			expectedSystemID: "S123",
+			expectedSurveys: map[string]SurveyConfig{
+				"older": {AskedAt: "2026-01-01T00:00:00Z"},
+				"newer": {AskedAt: "2026-02-01T00:00:00Z", CompletedAt: "2026-02-02T00:00:00Z"},
+			},
+		},
+		"replaces a survey that is already saved": {
+			existingConfig: `{"surveys":{"feedback":{"asked_at":"2026-01-01T00:00:00Z","completed_at":""}}}`,
+			surveyName:     "feedback",
+			surveyConfig:   SurveyConfig{AskedAt: "2026-03-01T00:00:00Z", CompletedAt: "2026-03-02T00:00:00Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"feedback": {AskedAt: "2026-03-01T00:00:00Z", CompletedAt: "2026-03-02T00:00:00Z"},
+			},
+		},
+		"adds a survey to an empty config file": {
+			existingConfig: "",
+			surveyName:     "feedback",
+			surveyConfig:   SurveyConfig{AskedAt: "2026-04-01T00:00:00Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"feedback": {AskedAt: "2026-04-01T00:00:00Z"},
+			},
+		},
+		"returns an error when the config file is not valid JSON": {
+			existingConfig:    "{",
+			surveyName:        "feedback",
+			surveyConfig:      SurveyConfig{AskedAt: "2026-05-01T00:00:00Z"},
+			expectedErrorCode: slackerror.ErrUnableToParseJSON,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fs := slackdeps.NewFsMock()
+			os := slackdeps.NewOsMock()
+			os.AddDefaultMocks()
+			configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
+			err := afero.WriteFile(fs, configFilePath, []byte(tc.existingConfig), 0600)
+			require.NoError(t, err)
+			config := NewConfig(fs, os)
+
+			err = config.SystemConfig.SetSurveyConfig(ctx, tc.surveyName, tc.surveyConfig)
+			if tc.expectedErrorCode != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedErrorCode, slackerror.ToSlackError(err).Code)
+				return
+			}
+			require.NoError(t, err)
+			userConfig, err := config.SystemConfig.UserConfig(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedSurveys, userConfig.Surveys)
+			assert.Equal(t, tc.expectedSystemID, userConfig.SystemID)
+		})
+	}
+}
+
 func Test_SystemConfig_SetSystemID(t *testing.T) {
 	t.Run("Should update the system_id", func(t *testing.T) {
 		ctx := slackcontext.MockContext(t.Context())
