@@ -34,6 +34,7 @@ import (
 // It provides the release information for the latest update of each dependency.
 type UpdateNotification struct {
 	clients      *shared.ClientFactory
+	cliVersion   string
 	hoursToWait  float64
 	wg           sync.WaitGroup
 	dependencies []Dependency
@@ -59,6 +60,7 @@ const envSkipUpdate = "SLACK_SKIP_UPDATE"
 func New(clients *shared.ClientFactory, cliVersion string) *UpdateNotification {
 	return &UpdateNotification{
 		clients:     clients,
+		cliVersion:  cliVersion,
 		hoursToWait: defaultHoursToWait,
 		dependencies: []Dependency{
 			NewCLIDependency(clients, cliVersion),
@@ -124,8 +126,9 @@ func (u *UpdateNotification) installsWithoutPrompt(ctx context.Context, dependen
 
 // PrintAutoUpdateResult reports the result of the last background update once, then clears it.
 // An update that installed prints the new version on stderr, and one that failed prints the
-// update notice. The result is kept for the next command without an interactive terminal or
-// when update checks are skipped, which includes the background update itself.
+// update notice unless the running version is already up to date. The result is kept for the
+// next command without an interactive terminal or when update checks are skipped, which
+// includes the background update itself.
 func (u *UpdateNotification) PrintAutoUpdateResult(cmd *cobra.Command) {
 	ctx := cmd.Context()
 	if !u.isEnabled() || !u.clients.IO.IsTTY() {
@@ -144,7 +147,10 @@ func (u *UpdateNotification) PrintAutoUpdateResult(cmd *cobra.Command) {
 		return
 	}
 	if result.Error != "" {
-		cli := NewCLIDependency(u.clients, result.From)
+		if newer, err := SemVerGreaterThan(result.To, u.cliVersion); err == nil && !newer {
+			return
+		}
+		cli := NewCLIDependency(u.clients, u.cliVersion)
 		cli.releaseInfo = &LatestCLIRelease{Version: result.To}
 		cli.printNotice(cmd)
 		return

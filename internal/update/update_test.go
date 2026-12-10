@@ -434,6 +434,7 @@ func Test_UpdateNotification_PrintAndPromptUpdates(t *testing.T) {
 func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 	tests := map[string]struct {
 		args           []string
+		cliVersion     string
 		command        string
 		isTTY          bool
 		savedResult    *AutoUpdateResult
@@ -443,6 +444,7 @@ func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 	}{
 		"prints the update once": {
 			args:           []string{"auth", "list"},
+			cliVersion:     "v4.12.0",
 			command:        "auth list",
 			isTTY:          true,
 			savedResult:    &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
@@ -450,18 +452,28 @@ func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 		},
 		"prints the notice after a failed update": {
 			args:           []string{"auth", "list"},
+			cliVersion:     "v4.11.0",
 			command:        "auth list",
 			isTTY:          true,
 			savedResult:    &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0", Error: "permission denied"},
 			expectedStdout: "A new version of the Slack CLI is available",
 		},
+		"skips the notice when the failed update was installed since": {
+			args:        []string{"auth", "list"},
+			cliVersion:  "v4.12.0",
+			command:     "auth list",
+			isTTY:       true,
+			savedResult: &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0", Error: "permission denied"},
+		},
 		"prints nothing without a record": {
-			args:    []string{"auth", "list"},
-			command: "auth list",
-			isTTY:   true,
+			args:       []string{"auth", "list"},
+			cliVersion: "v4.12.0",
+			command:    "auth list",
+			isTTY:      true,
 		},
 		"keeps the record when not a terminal": {
 			args:         []string{"auth", "list"},
+			cliVersion:   "v4.12.0",
 			command:      "auth list",
 			isTTY:        false,
 			savedResult:  &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
@@ -469,6 +481,7 @@ func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 		},
 		"keeps the record for ignored commands": {
 			args:         []string{"_autoupdate", "4.12.0"},
+			cliVersion:   "v4.11.0",
 			command:      "_autoupdate",
 			isTTY:        true,
 			savedResult:  &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
@@ -495,7 +508,7 @@ func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 			if tc.savedResult != nil {
 				require.NoError(t, writeAutoUpdateResult(ctx, clients, *tc.savedResult))
 			}
-			u := New(clients, "v4.12.0")
+			u := New(clients, tc.cliVersion)
 			u.PrintAutoUpdateResult(cmd)
 			u.PrintAutoUpdateResult(cmd)
 			if tc.expectedStderr != "" {
