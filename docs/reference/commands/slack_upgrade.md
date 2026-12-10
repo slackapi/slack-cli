@@ -13,6 +13,9 @@ update checks still run but the auto-update prompt is skipped.
 To suppress update checks entirely on other commands, use
 --skip-update or set SLACK_SKIP_UPDATE.
 
+With the auto-update experiment, a Slack CLI from the installation
+scripts updates without a prompt, in non-interactive environments too.
+
 The changelog can be found at [https://docs.slack.dev/changelog](https://docs.slack.dev/changelog)
 
 ```
