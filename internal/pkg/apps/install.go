@@ -30,6 +30,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/slackapi/slack-cli/internal/tracer"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 var manifestSyncFunc = manifestpkg.Sync
@@ -43,6 +44,7 @@ const additionalManifestInfoNotice = "App manifest contains some components that
 func Install(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, app types.App, orgGrantWorkspaceID string, dev bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
 	ctx, span := tracer.Start(ctx, "pkg.apps.install")
 	defer span.End()
+	span.SetAttributes(attribute.Bool("dev", dev))
 
 	manifestUpdates, err := shouldUpdateManifest(ctx, clients, app, auth)
 	if err != nil {

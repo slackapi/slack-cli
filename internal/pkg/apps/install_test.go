@@ -32,6 +32,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestInstall(t *testing.T) {
@@ -530,6 +534,10 @@ func TestInstall(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
+			recorder := tracetest.NewSpanRecorder()
+			previousTracerProvider := otel.GetTracerProvider()
+			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			t.Cleanup(func() { otel.SetTracerProvider(previousTracerProvider) })
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.IO.On("IsTTY").Return(tc.mockIsTTY)
@@ -648,6 +656,13 @@ func TestInstall(t *testing.T) {
 				tc.mockOrgGrantWorkspaceID,
 				false,
 			)
+			var installAttributes []attribute.KeyValue
+			for _, span := range recorder.Ended() {
+				if span.Name() == "pkg.apps.install" {
+					installAttributes = span.Attributes()
+				}
+			}
+			assert.Contains(t, installAttributes, attribute.Bool("dev", false))
 
 			if tc.expectedError != nil {
 				assert.Equal(
@@ -1200,7 +1215,7 @@ func TestInstallDev(t *testing.T) {
 			expectedInstallState: types.InstallSuccess,
 			expectedUpdate:       false,
 		},
-		"update and install an existing bolt app saves the enterprise ID of the session": {
+		"reinstall an existing bolt app saves the enterprise ID of the session": {
 			mockApp: types.App{
 				AppID:  "A004",
 				IsDev:  true,
@@ -1419,6 +1434,10 @@ func TestInstallDev(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
+			recorder := tracetest.NewSpanRecorder()
+			previousTracerProvider := otel.GetTracerProvider()
+			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			t.Cleanup(func() { otel.SetTracerProvider(previousTracerProvider) })
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.IO.On("IsTTY").Return(tc.mockIsTTY)
@@ -1537,6 +1556,13 @@ func TestInstallDev(t *testing.T) {
 				tc.mockOrgGrantWorkspaceID,
 				true,
 			)
+			var installAttributes []attribute.KeyValue
+			for _, span := range recorder.Ended() {
+				if span.Name() == "pkg.apps.install" {
+					installAttributes = span.Attributes()
+				}
+			}
+			assert.Contains(t, installAttributes, attribute.Bool("dev", true))
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedInstallState, state)
