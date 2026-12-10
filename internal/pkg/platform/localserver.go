@@ -444,7 +444,7 @@ func (r *LocalServer) watchManifestEvents(ctx context.Context, w *watcher.Watche
 				r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("Manifest change detected: %s, reinstalling app...", event.Path)))
 
 				// Reinstall the app when manifest changes
-				if auth.ShouldRotateToken() {
+				if auth.ShouldRotateToken() || auth.TokenIsExpired() {
 					auth = refreshedAuth(ctx, r.clients, auth)
 				}
 				if _, _, _, err := installLocalAppFunc(ctx, r.clients, "", auth, app); err != nil {

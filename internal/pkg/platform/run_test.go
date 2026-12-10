@@ -147,6 +147,26 @@ func Test_deleteAppOnTerminate(t *testing.T) {
 			expectedToken:  "xoxp-refreshed",
 			unexpected:     "Local app cleanup failed",
 		},
+		"deletes the app with the saved login when the expired login can no longer rotate": {
+			app:  types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
+			auth: types.SlackAuth{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-expired", ExpiresAt: 1},
+			savedAuths: []types.SlackAuth{
+				{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-login", RefreshToken: "xoxe-login", ExpiresAt: 4102444800},
+			},
+			expectedOutput: []string{`Cleaned up local app install for "Team"`},
+			expectedToken:  "xoxp-login",
+			unexpected:     "Local app cleanup failed",
+		},
+		"deletes the app with the given token when the login does not expire": {
+			app:  types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
+			auth: types.SlackAuth{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-given"},
+			savedAuths: []types.SlackAuth{
+				{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-saved", RefreshToken: "xoxe-saved", ExpiresAt: 4102444800},
+			},
+			expectedOutput: []string{`Cleaned up local app install for "Team"`},
+			expectedToken:  "xoxp-given",
+			unexpected:     "Local app cleanup failed",
+		},
 		"prints that the local app was cleaned up when the delete succeeds": {
 			app:            types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
 			expectedOutput: []string{`Cleaned up local app install for "Team"`},
