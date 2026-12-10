@@ -14,20 +14,9 @@
 
 package types
 
-import "fmt"
-
 type SlackChannel struct {
 	ID          string `json:"channel_id,omitempty" yaml:"channel_id,omitempty"`
 	ChannelName string `json:"channel_name,omitempty" yaml:"channel_name,omitempty"`
-}
-
-func (c *SlackChannel) String() string {
-	if c.ID != "" && c.ChannelName != "" {
-		return fmt.Sprintf("%s (%s)", c.ChannelName, c.ID)
-	} else if c.ChannelName != "" {
-		return fmt.Sprintf("(%s)", c.ChannelName)
-	}
-	return c.ChannelName
 }
 
 // Channel model with fields that match what is returned from the conversations.info method
