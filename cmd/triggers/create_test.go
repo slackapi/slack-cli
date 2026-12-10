@@ -336,6 +336,7 @@ func TestTriggersCreateCommand_ManifestSourceFlag_InvalidValue(t *testing.T) {
 	err := cmd.ExecuteContext(ctx)
 	require.Error(t, err)
 	assert.Equal(t, slackerror.ErrInvalidFlag, slackerror.ToSlackError(err).Code)
+	assert.Contains(t, err.Error(), `Invalid value "invalid"`)
 }
 
 func TestTriggersCreateCommand_MissingParameters(t *testing.T) {

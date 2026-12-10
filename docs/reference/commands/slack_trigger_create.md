@@ -63,7 +63,7 @@ $ slack trigger create --trigger-def "triggers/shortcut_trigger.ts"
 # Create a trigger for a workflow
 $ slack trigger create --workflow "#/workflows/my_workflow"
 
-# Install with the project manifest when app settings differ
+# Create a trigger and use the project manifest if an install is needed
 $ slack trigger create --manifest-source=local
 ```
 

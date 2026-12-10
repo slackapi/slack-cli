@@ -69,7 +69,7 @@ func NewCreateCommand(clients *shared.ClientFactory) *cobra.Command {
 			{Command: "trigger create", Meaning: "Create a trigger by selecting an app and trigger definition"},
 			{Command: "trigger create --trigger-def \"triggers/shortcut_trigger.ts\"", Meaning: "Create a trigger from a definition file"},
 			{Command: "trigger create --workflow \"#/workflows/my_workflow\"", Meaning: "Create a trigger for a workflow"},
-			{Command: "trigger create --manifest-source=local", Meaning: "Install with the project manifest when app settings differ"},
+			{Command: "trigger create --manifest-source=local", Meaning: "Create a trigger and use the project manifest if an install is needed"},
 		}),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			clients.Config.SetFlags(cmd)
