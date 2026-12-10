@@ -307,9 +307,8 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 					TeamID: new("T0123456789"),
 					UserID: new("U0123456789"),
 				}, nil)
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					{Token: "sometoken", TeamID: "T0123456789", UserID: "U0123456789"},
-				}, nil)
+				cm.Auth.On("RefreshAuth", mock.Anything, "T0123456789", "U0123456789").
+					Return(types.SlackAuth{Token: "sometoken", TeamID: "T0123456789", UserID: "U0123456789"}, nil)
 				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
 					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
 				return ctx
@@ -333,7 +332,7 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 			ExpectedError: slackerror.New(slackerror.ErrTokenExpired),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNumberOfCalls(t, "Activity", 2)
-				cm.Auth.AssertNotCalled(t, "Auths", mock.Anything)
+				cm.Auth.AssertNotCalled(t, "RefreshAuth", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		"should return error if TailArg is set and activity request fails with an expired token when saved credentials cannot be read": {
@@ -347,7 +346,8 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 					TeamID: new("T0123456789"),
 					UserID: new("U0123456789"),
 				}, nil)
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{}, slackerror.New("mock_broken_credentials"))
+				cm.Auth.On("RefreshAuth", mock.Anything, "T0123456789", "U0123456789").
+					Return(types.SlackAuth{}, slackerror.New("mock_broken_credentials"))
 				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
 					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
 				return ctx
@@ -355,7 +355,7 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 			ExpectedError: slackerror.New(slackerror.ErrTokenExpired),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNumberOfCalls(t, "Activity", 2)
-				cm.Auth.AssertCalled(t, "Auths", mock.Anything)
+				cm.Auth.AssertCalled(t, "RefreshAuth", mock.Anything, "T0123456789", "U0123456789")
 			},
 		},
 		"should return nil and keep polling with a refreshed token if TailArg is set and the token expires while polling": {
@@ -370,10 +370,8 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 					TeamID: new("T0123456789"),
 					UserID: new("U0123456789"),
 				}, nil)
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					{Token: "othertoken", TeamID: "T0123456789", UserID: "U9876543210"},
-					{Token: "refreshedtoken", TeamID: "T0123456789", UserID: "U0123456789"},
-				}, nil)
+				cm.Auth.On("RefreshAuth", mock.Anything, "T0123456789", "U0123456789").
+					Return(types.SlackAuth{Token: "refreshedtoken", TeamID: "T0123456789", UserID: "U0123456789"}, nil)
 				cm.API.On("Activity", mock.Anything, "sometoken", mock.Anything).
 					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
 				cm.API.On("Activity", mock.Anything, "refreshedtoken", mock.Anything).

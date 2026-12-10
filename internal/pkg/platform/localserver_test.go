@@ -847,7 +847,7 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 		expectedOutput string
 		expectedToken  string
 		localManifest  bool
-		savedAuths     []types.SlackAuth
+		savedAuth      types.SlackAuth
 		unexpected     string
 	}{
 		"should log a remote manifest change": {
@@ -858,9 +858,7 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 			expectedOutput: "App successfully reinstalled",
 			expectedToken:  "xoxp-refreshed",
 			localManifest:  true,
-			savedAuths: []types.SlackAuth{
-				{TeamID: "T123", UserID: "U123", Token: "xoxp-refreshed", RefreshToken: "xoxe-refreshed", ExpiresAt: 4102444800},
-			},
+			savedAuth:      types.SlackAuth{TeamID: "T123", UserID: "U123", Token: "xoxp-refreshed", RefreshToken: "xoxe-refreshed", ExpiresAt: 4102444800},
 		},
 		"should not reinstall the app after the context is canceled": {
 			cancel:     true,
@@ -871,7 +869,7 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
 			defer cancel()
 			clientsMock := shared.NewClientsMock()
-			clientsMock.Auth.On("Auths", mock.Anything).Return(tc.savedAuths, nil)
+			clientsMock.Auth.On("RefreshAuth", mock.Anything, "T123", "U123").Return(tc.savedAuth, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 			server := LocalServer{clients: clients}
