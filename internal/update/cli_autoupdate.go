@@ -26,7 +26,6 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 )
@@ -39,8 +38,9 @@ type cliUpgrade struct {
 	// The resolved path to the existing binary we're going to upgrade. This file will be replaced
 	// with a hard link to the new binary, after its been copied to the backup directory.
 	ExistingBinaryPath string
-	// The name of the current executable. After upgrade, we'll run the `version` command
-	// against this executable and verify the reported version matches `NewVersion`.
+	// The path to the current executable, which is the same resolved binary as ExistingBinaryPath.
+	// After upgrade, we'll run the `version` command against this executable and verify the
+	// reported version matches `NewVersion`.
 	ExecutablePath string
 	// The version of the current binary being upgraded.
 	CurrentVersion string
@@ -51,8 +51,38 @@ type cliUpgrade struct {
 	PrintDebug func(format string, a ...interface{})
 }
 
-// InstallUpdate grabs the latest version of the CLI binary and installs it onto the system
+// InstallUpdate waits for another update to finish, then installs the latest version of the CLI
+// unless the binary already reports it. A lock that can't be taken doesn't block the install.
 func (c *CLIDependency) InstallUpdate(ctx context.Context) error {
+	lock, binaryPath, err := newUpdateLock(ctx, c.clients)
+	if err != nil {
+		return slackerror.Wrap(err, slackerror.ErrCLIAutoUpdate)
+	}
+	locked, err := lock.TryLock()
+	if err != nil {
+		c.clients.IO.PrintDebug(ctx, "Installing without the update lock: %s", err)
+		return installUpdateFunc(ctx, c, binaryPath)
+	}
+	if !locked {
+		c.clients.IO.PrintInfo(ctx, false, "%s", style.Indent(style.Secondary("Waiting for another update to finish...")))
+		if _, err := lock.TryLockContext(ctx, lockRetryDelay); err != nil {
+			return slackerror.Wrap(err, slackerror.ErrCLIAutoUpdate)
+		}
+	}
+	defer func() {
+		if err := lock.Unlock(); err != nil {
+			c.clients.IO.PrintDebug(ctx, "Failed to release the update lock: %s", err)
+		}
+	}()
+	if isInstalled(ctx, binaryPath, c.releaseInfo.Version) {
+		c.clients.IO.PrintInfo(ctx, false, "%s You are using the latest Slack CLI version", style.Green("✔"))
+		return nil
+	}
+	return installUpdateFunc(ctx, c, binaryPath)
+}
+
+// installUpdate grabs the latest version of the CLI binary and installs it over the binaryPath
+func (c *CLIDependency) installUpdate(ctx context.Context, binaryPath string) error {
 	fmt.Print(style.SectionSecondaryf("Starting the auto-update..."))
 
 	fmt.Print(style.SectionSecondaryf("Downloading version %s...", c.releaseInfo.Version))
@@ -84,23 +114,14 @@ func (c *CLIDependency) InstallUpdate(ctx context.Context) error {
 	}
 	c.clients.IO.PrintDebug(ctx, "Downloaded to: %s", dstFilePath)
 
-	executablePath, err := os.Executable()
-	if err != nil {
-		err = slackerror.Wrapf(err, "failed to get current process name")
-		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
-	}
-
-	currentBinaryPath, err := getCurrentResolvedBinaryPath(ctx, c.clients, executablePath)
-	if err != nil {
-		return err
-	}
+	fmt.Print(style.SectionSecondaryf("Found current install path: %s", binaryPath))
 
 	cliUpgradeData := cliUpgrade{
 		UpgradeArchivePath: dstFilePath,
 		CurrentVersion:     c.version,
 		NewVersion:         c.releaseInfo.Version,
-		ExecutablePath:     executablePath,
-		ExistingBinaryPath: currentBinaryPath,
+		ExecutablePath:     binaryPath,
+		ExistingBinaryPath: binaryPath,
 		PrintDebug: func(format string, a ...interface{}) {
 			c.clients.IO.PrintDebug(ctx, format, a...)
 		},
@@ -282,35 +303,6 @@ func getUpdateFileName(version, operatingSys, architecture string) (filename str
 		err = slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 	return
-}
-
-// getCurrentResolvedBinaryPath returns the resolved path to the current executable which should be overwritten by the upgrade,
-// following symlinks
-func getCurrentResolvedBinaryPath(ctx context.Context, clients *shared.ClientFactory, executablePath string) (string, error) {
-	// the executablePath may either be the symlink path or the actual path to the binary
-	// Gets the path to the current binary
-	clients.IO.PrintDebug(ctx, "Path to current binary: %s", executablePath)
-
-	// Get the name of the current binary
-	binaryName := filepath.Base(executablePath)
-	clients.IO.PrintDebug(ctx, "Binary Name: %s", binaryName)
-
-	// Gets the path to the actual binary if the executablePath is a symlink, otherwise it just returns the executablePath
-	// We always want the actual binary path, not the symlink. By replacing the actual binary with the updated binary, the symlink will be updated as well
-	pathToOldBinary, err := filepath.EvalSymlinks(executablePath)
-	if err != nil {
-		err = slackerror.Wrapf(err, "failed to get path to actual binary")
-		return "", slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
-	}
-	clients.IO.PrintDebug(ctx, "isSymLink: %s", pathToOldBinary)
-	if pathToOldBinary == executablePath {
-		clients.IO.PrintDebug(ctx, "Binary is not a symlink")
-	} else {
-		clients.IO.PrintDebug(ctx, "Binary is a symlink")
-	}
-
-	fmt.Print(style.SectionSecondaryf("Found current install path: %s", pathToOldBinary))
-	return pathToOldBinary, nil
 }
 
 // verifyUpgrade runs the `version` command on the newly upgraded binary and ensures that it returns the expected version number
