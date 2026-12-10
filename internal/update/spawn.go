@@ -54,18 +54,21 @@ func startBackgroundUpdate(ctx context.Context, clients *shared.ClientFactory, t
 		return err
 	}
 	defer logFile.Close()
-	command := exec.Command(binaryPath, backgroundUpdateArgs(targetVersion, configDir)...)
-	command.Dir = filepath.Dir(binaryPath)
-	if configDir != "" {
-		command.Env = append(os.Environ(), config.SlackConfigDirEnv+"="+configDir)
+	newCommand := func() *exec.Cmd {
+		command := exec.Command(binaryPath, backgroundUpdateArgs(targetVersion, configDir)...)
+		command.Dir = filepath.Dir(binaryPath)
+		if configDir != "" {
+			command.Env = append(os.Environ(), config.SlackConfigDirEnv+"="+configDir)
+		}
+		command.Stdout = logFile
+		command.Stderr = logFile
+		return command
 	}
-	command.Stdout = logFile
-	command.Stderr = logFile
-	detach(command)
-	if err := command.Start(); err != nil {
+	process, err := startDetached(newCommand)
+	if err != nil {
 		return err
 	}
-	if err := command.Process.Release(); err != nil {
+	if err := process.Release(); err != nil {
 		clients.IO.PrintDebug(ctx, "Failed to release the update process: %s", err)
 	}
 	return nil

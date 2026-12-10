@@ -17,17 +17,37 @@
 package update
 
 import (
+	"errors"
+	"os"
 	"os/exec"
 	"syscall"
 
 	"golang.org/x/sys/windows"
 )
 
-// detach starts the command with a hidden console of its own and in a new process group so
-// it keeps running after the console closes and doesn't receive its interrupts. A hidden
+// detachedCreationFlags start the command with a hidden console of its own and in a new process
+// group so it keeps running after the console closes and doesn't receive its interrupts. A hidden
 // console is used instead of none so the commands it runs don't each open a console window.
-func detach(command *exec.Cmd) {
-	command.SysProcAttr = &syscall.SysProcAttr{
-		CreationFlags: windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP,
+const detachedCreationFlags = windows.CREATE_NO_WINDOW | windows.CREATE_NEW_PROCESS_GROUP
+
+var startCommandFunc = (*exec.Cmd).Start
+
+// startDetached starts the command from newCommand detached from the console and outside the job
+// of the terminal, so a job that kills its processes when the terminal closes doesn't stop an
+// update mid-install. A job that doesn't allow breaking away denies access, and the command then
+// starts again within the job, from a new command since a command can only start once.
+func startDetached(newCommand func() *exec.Cmd) (*os.Process, error) {
+	process, err := startWithCreationFlags(newCommand(), detachedCreationFlags|windows.CREATE_BREAKAWAY_FROM_JOB)
+	if errors.Is(err, windows.ERROR_ACCESS_DENIED) {
+		return startWithCreationFlags(newCommand(), detachedCreationFlags)
 	}
+	return process, err
+}
+
+func startWithCreationFlags(command *exec.Cmd, creationFlags uint32) (*os.Process, error) {
+	command.SysProcAttr = &syscall.SysProcAttr{CreationFlags: creationFlags}
+	if err := startCommandFunc(command); err != nil {
+		return nil, err
+	}
+	return command.Process, nil
 }
