@@ -156,22 +156,20 @@ func Activity(
 var refreshMutex sync.Mutex
 
 // refreshedAuth returns the saved login for the team and user of the auth, or
-// the auth itself when none is saved. Reading saved credentials rotates tokens
-// that are close to expiring.
+// the auth itself when none is saved. Only the matching saved login is rotated
+// when it is close to expiring.
 func refreshedAuth(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth) types.SlackAuth {
 	refreshMutex.Lock()
 	defer refreshMutex.Unlock()
-	auths, err := clients.Auth().Auths(ctx)
+	saved, err := clients.Auth().RefreshAuth(ctx, auth.TeamID, auth.UserID)
 	if err != nil {
 		clients.IO.PrintDebug(ctx, "Failed to refresh the token from saved credentials: %s", err)
 		return auth
 	}
-	for _, saved := range auths {
-		if saved.TeamID == auth.TeamID && saved.UserID == auth.UserID && saved.Token != "" {
-			return saved
-		}
+	if saved.Token == "" {
+		return auth
 	}
-	return auth
+	return saved
 }
 
 // refreshedToken returns the saved token for the user and team of the session
