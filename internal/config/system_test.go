@@ -535,7 +535,7 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 		expectedConfigFileData := "{\"hello\":\"world\"}\n"
 
 		// Write a config file
@@ -544,7 +544,7 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		require.NoError(t, err)
 
 		// Assert reading the file
-		configFileBytes, err := config.SystemConfig.readConfigFile(configFilePath)
+		configFileBytes, err := systemConfig.readConfigFile(configFilePath)
 		require.NoError(t, err)
 		assert.Equal(t, expectedConfigFileData, string(configFileBytes))
 	})
@@ -557,12 +557,12 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
 		expectedConfigFileData := "{\"hello\":\"world\"}\n"
 
 		// Write a config file to be read later
-		err := config.SystemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
+		err := systemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
 		require.NoError(t, err)
 
 		// Setup the WaitGroup
@@ -570,11 +570,11 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		wg.Add(2)
 
 		// Step 1) Lock the file; it will be unlocked in Step 4)
-		config.SystemConfig.lock()
+		systemConfig.configFileLock.Lock()
 
 		// Step 2) Try to read the file, which will block on the internal file locking
 		go func() {
-			configFileBytes, err := config.SystemConfig.readConfigFile(configFilePath)
+			configFileBytes, err := systemConfig.readConfigFile(configFilePath)
 			require.NoError(t, err)
 			require.Equal(t, expectedConfigFileData, string(configFileBytes))
 			wg.Done()
@@ -585,7 +585,7 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 
 		// Step 4) Unlock the file so that Step 2) can stop waiting and read the config file
 		go func() {
-			config.SystemConfig.unlock()
+			systemConfig.configFileLock.Unlock()
 			wg.Done()
 		}()
 
@@ -602,11 +602,11 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 
 		// Write a config file that doesn't end with a newline
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
-		err := config.SystemConfig.writeConfigFile(configFilePath, []byte("{}"))
+		err := systemConfig.writeConfigFile(configFilePath, []byte("{}"))
 		require.NoError(t, err)
 
 		// Assert that a newline was appended to the end of the file
@@ -624,11 +624,11 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 
 		// Write a config file that doesn't end with a newline
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
-		err := config.SystemConfig.writeConfigFile(configFilePath, []byte("{}\n"))
+		err := systemConfig.writeConfigFile(configFilePath, []byte("{}\n"))
 		require.NoError(t, err)
 
 		// Assert that a newline was appended to the end of the file
@@ -647,7 +647,7 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
 		expectedConfigFileData := "{\"hello\":\"world\"}\n"
 
@@ -656,11 +656,11 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		wg.Add(2)
 
 		// Step 1) Lock the file; it will be unlocked in Step 4)
-		config.SystemConfig.lock()
+		systemConfig.configFileLock.Lock()
 
 		// Step 2) Try to write the file, which will block on the internal file locking
 		go func() {
-			err := config.SystemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
+			err := systemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
 			require.NoError(t, err)
 			wg.Done()
 		}()
@@ -670,7 +670,7 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 
 		// Step 4) Unlock the file so that Step 2) can stop waiting and write the config file
 		go func() {
-			config.SystemConfig.unlock()
+			systemConfig.configFileLock.Unlock()
 			wg.Done()
 		}()
 

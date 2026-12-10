@@ -43,15 +43,6 @@ var (
 	newDevApp           = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{IsDev: true}}
 )
 
-type AppCmdMock struct {
-	mock.Mock
-}
-
-func (m *AppCmdMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, args []string, selectedApp *prompts.SelectedApp) (context.Context, types.InstallState, types.App, error) {
-	m.Called()
-	return ctx, "", types.App{}, nil
-}
-
 func TestTriggersCreateCommand(t *testing.T) {
 	var appSelectTeardown func()
 

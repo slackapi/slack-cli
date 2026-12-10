@@ -382,11 +382,6 @@ func (c *Client) GetPresignedS3PostParams(ctx context.Context, token string, app
 	return resp.GenerateS3PresignedPostResult, nil
 }
 
-type UploadAppArgs struct {
-	AppID       string `json:"app_id,omitempty"`
-	ArchiveFile string `json:"file,omitempty"`
-}
-
 type uploadAppResponse struct {
 	extendedBaseResponse
 }

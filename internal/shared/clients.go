@@ -314,11 +314,6 @@ func (c *ClientFactory) InitSDKConfigFromJSON(ctx context.Context, configFileByt
 	return nil
 }
 
-// DebugMode is an example of defining a functional options helper
-func DebugMode(c *ClientFactory) {
-	c.Config.DebugEnabled = true
-}
-
 // getDevHostname returns the hostname of the given URL if it is dev or a numbered dev instance
 func getDevHostname(host string) string {
 	if host == "" {

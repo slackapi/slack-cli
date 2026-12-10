@@ -15,7 +15,6 @@
 package experiment
 
 import (
-	"regexp"
 	"slices"
 )
 
@@ -59,11 +58,4 @@ var EnabledExperiments = []Experiment{}
 // Includes checks that a supplied experiment is included within AllExperiments
 func Includes(expToCheck Experiment) bool {
 	return slices.Contains(AllExperiments, expToCheck)
-}
-
-// isValid returns true if experiment follows standard
-func isValid(experimentToCheck string) bool {
-	experimentPattern := regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	match := experimentPattern.Match([]byte(experimentToCheck))
-	return match
 }
