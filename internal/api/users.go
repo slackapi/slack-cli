@@ -59,11 +59,11 @@ func (c *Client) UsersInfo(ctx context.Context, token, userID string) (*types.Us
 	err = goutils.JSONUnmarshal(b, &resp)
 
 	if err != nil {
-		return nil, errHTTPResponseInvalid.WithRootCause(err).AddAPIMethod(workflowsTriggersPermissionsListMethod)
+		return nil, errHTTPResponseInvalid.WithRootCause(err).AddAPIMethod(usersInfoMethod)
 	}
 
 	if !resp.Ok {
-		return nil, slackerror.NewAPIError(resp.Error, resp.Description, resp.Errors, workflowsTriggersPermissionsListMethod)
+		return nil, slackerror.NewAPIError(resp.Error, resp.Description, resp.Errors, usersInfoMethod)
 	}
 
 	return &resp.User, nil

@@ -182,12 +182,12 @@ func (e *EventTracker) FlushToLogstash(ctx context.Context, cfg *config.Config, 
 
 	var eventName EventType
 	switch exitCode {
+	case iostreams.ExitOK:
+		eventName = Success
 	case iostreams.ExitCancel:
 		eventName = Interrupt
-	case iostreams.ExitError:
-		eventName = Error
 	default:
-		eventName = Success
+		eventName = Error
 	}
 
 	var event = LogstashEvent{

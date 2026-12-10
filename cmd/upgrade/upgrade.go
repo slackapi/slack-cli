@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/slackapi/slack-cli/internal/update"
@@ -45,6 +46,9 @@ func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 			"To suppress update checks entirely on other commands, use",
 			"--skip-update or set SLACK_SKIP_UPDATE.",
 			"",
+			"With the auto-update experiment, a Slack CLI from the installation",
+			"scripts updates without a prompt, in non-interactive environments too.",
+			"",
 			fmt.Sprintf(`The changelog can be found at {{LinkText "%s"}}`, changelogURL),
 		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
@@ -65,7 +69,13 @@ func checkForUpdates(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	// Force an update check that is blocking and synchronous
 	checkErr := updateNotification.CheckForUpdate(ctx, true)
 
-	if err := updateNotification.PrintAndPromptUpdates(cmd); err != nil {
+	var err error
+	if clients.Config.WithExperimentOn(experiment.AutoUpdate) {
+		err = updateNotification.InstallUpdates(cmd)
+	} else {
+		err = updateNotification.PrintAndPromptUpdates(cmd)
+	}
+	if err != nil {
 		return err
 	}
 	if checkErr != nil {
