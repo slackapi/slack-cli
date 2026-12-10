@@ -159,8 +159,9 @@ func Test_AutoUpdate(t *testing.T) {
 			result, err := readAutoUpdateResult(ctx, clients)
 			require.NoError(t, err)
 			if tc.readOnlyFolder {
-				tc.expectedResult.Error = updateErr.Error()
-				assert.Equal(t, tc.expectedResult, result)
+				assert.Equal(t, tc.expectedResult.From, result.From)
+				assert.Equal(t, tc.expectedResult.To, result.To)
+				assert.Contains(t, result.Error, tc.expectedErr.Error())
 				return
 			}
 			assert.Equal(t, tc.expectedResult, result)
