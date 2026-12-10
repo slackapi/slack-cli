@@ -127,8 +127,9 @@ func (u *UpdateNotification) installsWithoutPrompt(ctx context.Context, dependen
 // PrintAutoUpdateResult reports the result of the last background update once, then clears it.
 // An update that installed prints the new version on stderr, and one that failed prints the
 // update notice unless the running version is already up to date. The result is kept for the
-// next command without an interactive terminal or when update checks are skipped, which
-// includes the background update itself.
+// next command without an interactive terminal, when update checks are skipped, which includes
+// the background update itself, or when the running version is older than the installed one,
+// such as a binary from Homebrew that shares the config folder.
 func (u *UpdateNotification) PrintAutoUpdateResult(cmd *cobra.Command) {
 	ctx := cmd.Context()
 	if !u.isEnabled() || !u.clients.IO.IsTTY() {
@@ -142,12 +143,16 @@ func (u *UpdateNotification) PrintAutoUpdateResult(cmd *cobra.Command) {
 	if result == nil {
 		return
 	}
+	newer, compareErr := SemVerGreaterThan(result.To, u.cliVersion)
+	if result.Error == "" && compareErr == nil && newer {
+		return
+	}
 	if err := clearAutoUpdateResult(ctx, u.clients); err != nil {
 		u.clients.IO.PrintDebug(ctx, "Failed to clear the result of the background update: %s", err)
 		return
 	}
 	if result.Error != "" {
-		if newer, err := SemVerGreaterThan(result.To, u.cliVersion); err == nil && !newer {
+		if compareErr == nil && !newer {
 			return
 		}
 		cli := NewCLIDependency(u.clients, u.cliVersion)

@@ -450,6 +450,14 @@ func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 			savedResult:    &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
 			expectedStderr: "Updated the Slack CLI from v4.11.0 to v4.12.0 · https://docs.slack.dev/changelog",
 		},
+		"keeps the record for a binary that was not updated": {
+			args:         []string{"auth", "list"},
+			cliVersion:   "v4.11.0",
+			command:      "auth list",
+			isTTY:        true,
+			savedResult:  &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
+			expectedKept: true,
+		},
 		"prints the notice after a failed update": {
 			args:           []string{"auth", "list"},
 			cliVersion:     "v4.11.0",
@@ -481,7 +489,7 @@ func Test_UpdateNotification_PrintAutoUpdateResult(t *testing.T) {
 		},
 		"keeps the record for ignored commands": {
 			args:         []string{"_autoupdate", "4.12.0"},
-			cliVersion:   "v4.11.0",
+			cliVersion:   "v4.12.0",
 			command:      "_autoupdate",
 			isTTY:        true,
 			savedResult:  &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
