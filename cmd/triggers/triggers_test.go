@@ -190,3 +190,103 @@ func Test_sprintTrigger(t *testing.T) {
 		})
 	}
 }
+
+func Test_sprintTriggers(t *testing.T) {
+	tests := map[string]struct {
+		triggers        []types.DeployedTrigger
+		setup           func(cm *shared.ClientsMock)
+		expectedOutputs []string
+		expectedErr     error
+	}{
+		"groups triggers by type and lists each group oldest first": {
+			triggers: []types.DeployedTrigger{
+				{ID: "Ft104", Name: "Newer hook", Type: "webhook", DateCreated: 1700000400},
+				{ID: "Ft103", Name: "Shortcut", Type: "shortcut", DateCreated: 1700000300},
+				{ID: "Ft102", Name: "Schedule", Type: "scheduled", DateCreated: 1700000200},
+				{ID: "Ft101", Name: "Event", Type: "event", DateCreated: 1700000100},
+				{ID: "Ft100", Name: "Older hook", Type: "webhook", DateCreated: 1700000000},
+			},
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).
+					Return([]types.SlackUser{}, nil)
+				cm.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionAppCollaborators, []string{}, nil)
+			},
+			expectedOutputs: []string{
+				"Event trigger:",
+				"Event",
+				"Scheduled trigger:",
+				"Schedule",
+				"Shortcut trigger:",
+				"Shortcut",
+				"Webhook triggers:",
+				"Older hook",
+				"Newer hook",
+			},
+		},
+		"returns no text when there are no triggers": {
+			triggers:        []types.DeployedTrigger{},
+			setup:           func(cm *shared.ClientsMock) {},
+			expectedOutputs: []string{},
+		},
+		"returns the error when an event trigger fails to print": {
+			triggers: []types.DeployedTrigger{{ID: "Ft201", Type: "event"}},
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).
+					Return([]types.SlackUser{}, errors.New("event_error"))
+			},
+			expectedErr: errors.New("event_error"),
+		},
+		"returns the error when a scheduled trigger fails to print": {
+			triggers: []types.DeployedTrigger{{ID: "Ft202", Type: "scheduled"}},
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).
+					Return([]types.SlackUser{}, errors.New("scheduled_error"))
+			},
+			expectedErr: errors.New("scheduled_error"),
+		},
+		"returns the error when a shortcut trigger fails to print": {
+			triggers: []types.DeployedTrigger{{ID: "Ft203", Type: "shortcut"}},
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).
+					Return([]types.SlackUser{}, errors.New("shortcut_error"))
+			},
+			expectedErr: errors.New("shortcut_error"),
+		},
+		"returns the error when a webhook trigger fails to print": {
+			triggers: []types.DeployedTrigger{{ID: "Ft204", Type: "webhook"}},
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).
+					Return([]types.SlackUser{}, errors.New("webhook_error"))
+			},
+			expectedErr: errors.New("webhook_error"),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			tc.setup(clientsMock)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			text, err := sprintTriggers(ctx, tc.triggers, clients, types.App{AppID: "A001"})
+			if tc.expectedErr != nil {
+				assert.Equal(t, tc.expectedErr, err)
+				assert.Empty(t, text)
+				return
+			}
+			assert.NoError(t, err)
+			output := strings.Join(text, "\n")
+			lastIndex := -1
+			for _, expected := range tc.expectedOutputs {
+				index := strings.Index(output[lastIndex+1:], expected)
+				assert.GreaterOrEqual(t, index, 0, "expected %q in order", expected)
+				lastIndex += index + 1
+			}
+			if len(tc.expectedOutputs) == 0 {
+				assert.Empty(t, text)
+			}
+		})
+	}
+}
