@@ -1058,6 +1058,77 @@ func Test_printCurrentAuthorizedEntities(t *testing.T) {
 	}
 }
 
+func Test_promptForAccessType(t *testing.T) {
+	tests := map[string]struct {
+		changedFlags       []string
+		currentAccessType  types.Permission
+		selection          iostreams.SelectPromptResponse
+		selectErr          error
+		expectedPermission types.Permission
+		expectedErr        error
+	}{
+		"returns the current access type when it is chosen in the prompt": {
+			currentAccessType:  types.PermissionAppCollaborators,
+			selection:          iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			expectedPermission: types.PermissionAppCollaborators,
+		},
+		"returns named entities when a named entity flag is set": {
+			changedFlags:       []string{"users"},
+			currentAccessType:  types.PermissionEveryone,
+			selection:          iostreams.SelectPromptResponse{Flag: true},
+			expectedPermission: types.PermissionNamedEntities,
+		},
+		"returns app collaborators when the app collaborators flag is set": {
+			changedFlags:       []string{"app-collaborators"},
+			currentAccessType:  types.PermissionEveryone,
+			selection:          iostreams.SelectPromptResponse{Flag: true},
+			expectedPermission: types.PermissionAppCollaborators,
+		},
+		"returns everyone when the everyone flag is set": {
+			changedFlags:       []string{"everyone"},
+			currentAccessType:  types.PermissionAppCollaborators,
+			selection:          iostreams.SelectPromptResponse{Flag: true},
+			expectedPermission: types.PermissionEveryone,
+		},
+		"returns named entities when named entity flags are mixed with each other": {
+			changedFlags:       []string{"channels", "users"},
+			currentAccessType:  types.PermissionEveryone,
+			selectErr:          slackerror.New(slackerror.ErrMismatchedFlags),
+			expectedPermission: types.PermissionNamedEntities,
+		},
+		"returns the error when the prompt fails": {
+			currentAccessType: types.PermissionEveryone,
+			selectErr:         slackerror.New(slackerror.ErrPrompt),
+			expectedErr:       slackerror.New(slackerror.ErrPrompt),
+		},
+		"returns no access type when neither a flag nor the prompt made a choice": {
+			currentAccessType: types.PermissionEveryone,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			for _, flag := range []string{"channels", "organizations", "users", "workspaces"} {
+				clientsMock.Config.Flags.String(flag, "", "mock "+flag+" flag")
+			}
+			clientsMock.Config.Flags.Bool("app-collaborators", false, "mock app-collaborators flag")
+			clientsMock.Config.Flags.Bool("everyone", false, "mock everyone flag")
+			for _, flag := range tc.changedFlags {
+				clientsMock.Config.Flags.Lookup(flag).Changed = true
+			}
+			clientsMock.IO.On("SelectPrompt", mock.Anything, "Who can find and run this trigger?", mock.Anything, mock.Anything).
+				Return(tc.selection, tc.selectErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			permission, err := promptForAccessType(ctx, clients, "xoxp-example", tc.currentAccessType)
+			assert.Equal(t, tc.expectedErr, err)
+			assert.Equal(t, tc.expectedPermission, permission)
+		})
+	}
+}
+
 func setupMockAccessAppSelection(selectedApp prompts.SelectedApp) func() {
 	appSelectMock := prompts.NewAppSelectMock()
 	var originalPromptFunc = accessAppSelectPromptFunc
