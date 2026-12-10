@@ -130,10 +130,43 @@ func Test_Run(t *testing.T) {
 func Test_deleteAppOnTerminate(t *testing.T) {
 	tests := map[string]struct {
 		app            types.App
+		auth           types.SlackAuth
+		savedAuths     []types.SlackAuth
 		deleteErr      error
 		expectedOutput []string
+		expectedToken  string
 		unexpected     string
 	}{
+		"deletes the app with a refreshed token when the login token has expired": {
+			app:  types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
+			auth: types.SlackAuth{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-expired", RefreshToken: "xoxe-expired", ExpiresAt: 1},
+			savedAuths: []types.SlackAuth{
+				{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-refreshed", RefreshToken: "xoxe-refreshed", ExpiresAt: 4102444800},
+			},
+			expectedOutput: []string{`Cleaned up local app install for "Team"`},
+			expectedToken:  "xoxp-refreshed",
+			unexpected:     "Local app cleanup failed",
+		},
+		"deletes the app with the saved login when the expired login can no longer rotate": {
+			app:  types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
+			auth: types.SlackAuth{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-expired", ExpiresAt: 1},
+			savedAuths: []types.SlackAuth{
+				{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-login", RefreshToken: "xoxe-login", ExpiresAt: 4102444800},
+			},
+			expectedOutput: []string{`Cleaned up local app install for "Team"`},
+			expectedToken:  "xoxp-login",
+			unexpected:     "Local app cleanup failed",
+		},
+		"deletes the app with the given token when the login does not expire": {
+			app:  types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
+			auth: types.SlackAuth{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-given"},
+			savedAuths: []types.SlackAuth{
+				{TeamDomain: "ws", TeamID: "T123", UserID: "U123", Token: "xoxp-saved", RefreshToken: "xoxe-saved", ExpiresAt: 4102444800},
+			},
+			expectedOutput: []string{`Cleaned up local app install for "Team"`},
+			expectedToken:  "xoxp-given",
+			unexpected:     "Local app cleanup failed",
+		},
 		"prints that the local app was cleaned up when the delete succeeds": {
 			app:            types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
 			expectedOutput: []string{`Cleaned up local app install for "Team"`},
@@ -166,9 +199,13 @@ func Test_deleteAppOnTerminate(t *testing.T) {
 			clientsMock.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("logstash host")
 			clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{TeamName: &teamDomain}, nil)
 			clientsMock.API.On("DeleteApp", mock.Anything, mock.Anything, mock.Anything).Return(tc.deleteErr)
+			clientsMock.Auth.On("Auths", mock.Anything).Return(tc.savedAuths, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			auth := types.SlackAuth{TeamDomain: "ws", TeamID: "T123", Token: "xoxb-example"}
+			auth := tc.auth
+			if auth.Token == "" {
+				auth = types.SlackAuth{TeamDomain: "ws", TeamID: "T123", Token: "xoxb-example"}
+			}
 
 			deleteAppOnTerminate(ctx, clients, auth, tc.app, "Team")
 
@@ -176,6 +213,9 @@ func Test_deleteAppOnTerminate(t *testing.T) {
 				assert.Contains(t, clientsMock.GetCombinedOutput(), expected)
 			}
 			assert.NotContains(t, clientsMock.GetCombinedOutput(), tc.unexpected)
+			if tc.expectedToken != "" {
+				clientsMock.API.AssertCalled(t, "DeleteApp", mock.Anything, tc.expectedToken, tc.app.AppID)
+			}
 		})
 	}
 }
