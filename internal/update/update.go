@@ -74,6 +74,18 @@ func (u *UpdateNotification) Dependencies() []Dependency {
 // PrintAndPromptUpdates displays an update message and prompts the user if they want to update, if applicable
 // Invoked from root command's post-run method and the upgrade command. If an error occurs, we return it so it is raised to the user.
 func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command) error {
+	return u.installUpdates(cmd, false)
+}
+
+// InstallUpdates is PrintAndPromptUpdates without the notice or prompt for a Slack CLI that
+// the installation scripts placed. Invoked from the upgrade command with the auto-update experiment.
+func (u *UpdateNotification) InstallUpdates(cmd *cobra.Command) error {
+	return u.installUpdates(cmd, true)
+}
+
+// installUpdates prints the update notice for each update and installs those that the user accepts.
+// With installCLIWithoutPrompt, a Slack CLI that the installation scripts placed installs without either.
+func (u *UpdateNotification) installUpdates(cmd *cobra.Command, installCLIWithoutPrompt bool) error {
 	ctx := cmd.Context()
 
 	// Wait for the background check, if one was started
@@ -86,9 +98,12 @@ func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command) error {
 		}
 
 		if hasUpdate {
-			shouldSelfUpdate, err := dependency.PrintUpdateNotification(cmd)
-			if err != nil {
-				return err
+			shouldSelfUpdate := installCLIWithoutPrompt && u.installsWithoutPrompt(ctx, dependency)
+			if !shouldSelfUpdate {
+				shouldSelfUpdate, err = dependency.PrintUpdateNotification(cmd)
+				if err != nil {
+					return err
+				}
 			}
 			if shouldSelfUpdate {
 				if err := dependency.InstallUpdate(ctx); err != nil {
@@ -98,6 +113,12 @@ func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command) error {
 		}
 	}
 	return nil
+}
+
+// installsWithoutPrompt is true for a Slack CLI that the installation scripts placed.
+func (u *UpdateNotification) installsWithoutPrompt(ctx context.Context, dependency Dependency) bool {
+	_, ok := dependency.(*CLIDependency)
+	return ok && isInstallScript(ctx, u.clients)
 }
 
 // CheckForUpdateInBackground starts a Go routine that checks for an update every hoursSinceLastUpdateCheck (e.g. 24 hours).
@@ -185,9 +206,11 @@ func (u *UpdateNotification) shouldCheckForUpdate(ctx context.Context, shouldFor
 
 // isEnabled returns false when update checks are skipped by the environment, a flag, or the command.
 func (u *UpdateNotification) isEnabled() bool {
-	// The upgrade command runs its own check. This matches the parsed command because
-	// os.Args can't tell "slack --verbose upgrade" apart from other commands.
-	if u.clients.Config.Command == "upgrade" {
+	// The upgrade command runs its own check and the background update installs one. This
+	// matches the parsed command because os.Args can't tell "slack --verbose upgrade" apart
+	// from other commands.
+	switch u.clients.Config.Command {
+	case AutoUpdateCommandName, "upgrade":
 		return false
 	}
 	return os.Getenv(envSkipUpdate) == "" &&
