@@ -20,8 +20,6 @@ import (
 	"gopkg.in/yaml.v2"
 )
 
-const SchemaVersion = 1
-
 // omitempty should be consistent across yaml and json marshalling
 // for yaml, are we always using flow style? most properties have it, but when
 

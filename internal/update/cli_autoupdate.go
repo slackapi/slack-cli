@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"strings"
 
+	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 )
@@ -172,6 +173,12 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 	}
 	if err != nil {
 		err = slackerror.Wrapf(err, "failed to place the updated binary")
+		if _, statErr := os.Lstat(cliUpgradeData.ExistingBinaryPath); errors.Is(statErr, fs.ErrNotExist) {
+			restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
+			if restoreErr != nil {
+				return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
+			}
+		}
 		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 
@@ -184,7 +191,6 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 		err = slackerror.Wrapf(err, "failed to verify new install")
 		restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
 		if restoreErr != nil {
-			restoreErr = fmt.Errorf("failed to restore the previous version: %w", restoreErr)
 			return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
 		}
 		return err
@@ -226,9 +232,10 @@ func download(ctx context.Context, url string, dstFilePath string) error {
 	return err
 }
 
-// backupBinary copies the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary.
-// Windows moves the binary instead, since a running binary there can't be replaced until it's moved, and so
-// does a binary that can't be linked, like one owned by another user on Linux with protected hard links.
+// backupBinary links the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary.
+// A binary that can't be linked, like one owned by another user on Linux with protected hard links, is copied instead,
+// and moved when it can't be copied either. Windows moves the binary, since a running binary there can't be replaced
+// until it's moved.
 func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, error) {
 	// Create folder for the current binary to be moved to
 	backupFolderForOldBinaries := filepath.Join(binaryFolderPath, "backups")
@@ -245,11 +252,16 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	cliUpgradeData.PrintDebug("Binary Name: %s", binaryName)
 
 	newPathToOldBinary := filepath.Join(backupFolderForOldBinaries, cliUpgradeData.CurrentVersion, binaryName)
-	if runtime.GOOS != "windows" {
-		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
-	}
-	if runtime.GOOS == "windows" || errors.Is(err, fs.ErrPermission) {
+	if runtime.GOOS == "windows" {
 		err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	} else {
+		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		if errors.Is(err, fs.ErrPermission) {
+			err = replaceFileWithCopy(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		}
+		if errors.Is(err, fs.ErrPermission) {
+			err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		}
 	}
 	if err != nil {
 		err = slackerror.Wrapf(err, "failed to back up current binary")
@@ -259,6 +271,29 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	return newPathToOldBinary, nil
 }
 
+// replaceFileWithCopy copies src with its mode to a temporary name next to dst and then renames it over dst, so
+// dst always holds either its old file or a full copy of src.
+func replaceFileWithCopy(src string, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	tempPath := filepath.Join(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp")
+	defer func() {
+		_ = os.Remove(tempPath)
+	}()
+	if err := goutils.Copy(src, tempPath); err != nil {
+		return err
+	}
+	if err := os.Chmod(tempPath, info.Mode()); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, dst)
+}
+
+// linkFile creates hard links for replaceFile, and tests can replace it
+var linkFile = os.Link
+
 // replaceFile hard links src to a temporary name next to dst and then renames it over dst, so dst
 // always holds either its old file or src. A temporary file left from an interrupted swap is replaced.
 func replaceFile(src string, dst string) error {
@@ -266,7 +301,7 @@ func replaceFile(src string, dst string) error {
 	if err := os.Remove(tempPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	if err := os.Link(src, tempPath); err != nil {
+	if err := linkFile(src, tempPath); err != nil {
 		return err
 	}
 	defer func() {
@@ -275,20 +310,21 @@ func replaceFile(src string, dst string) error {
 	return os.Rename(tempPath, dst)
 }
 
-// restoreBinary undoes a partial upgrade and replaces the old binary in its original location. A backup
+// restoreBinary undoes a partial upgrade and replaces the old binary in its original location before it
+// removes the extracted update, so a failed cleanup still leaves the previous version in place. A backup
 // that can't be linked, like one owned by another user on Linux with protected hard links, is moved back.
 func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, originalOldBinaryLocation string) error {
-	// Delete the folder create for the new binary
-	err := os.RemoveAll(updatedBinaryFolderPath)
-	if err != nil {
-		return err
-	}
-
-	err = replaceFile(newPathToOldBinary, originalOldBinaryLocation)
+	err := replaceFile(newPathToOldBinary, originalOldBinaryLocation)
 	if errors.Is(err, fs.ErrPermission) {
 		err = os.Rename(newPathToOldBinary, originalOldBinaryLocation)
 	}
-	return err
+	if err != nil {
+		return fmt.Errorf("failed to restore the previous version: %w", err)
+	}
+	if err := os.RemoveAll(updatedBinaryFolderPath); err != nil {
+		return fmt.Errorf("restored the previous version, but failed to remove the extracted update: %w", err)
+	}
+	return nil
 }
 
 // getUpdateFilename returns name of the archive that contains the upgrade for

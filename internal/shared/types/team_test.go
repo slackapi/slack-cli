@@ -20,36 +20,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func Test_SlackTeam_String(t *testing.T) {
-	tests := map[string]struct {
-		slackTeam      *SlackTeam
-		expectedString string
-	}{
-		"ID and TeamName exists": {
-			slackTeam:      &SlackTeam{ID: "T1234", TeamName: "Team Cats"},
-			expectedString: "Team Cats (T1234)",
-		},
-		"Only TeamName exists": {
-			slackTeam:      &SlackTeam{ID: "", TeamName: "Team Cats"},
-			expectedString: "(Team Cats)", // TODO - confirm that this is the actual format that's desired
-		},
-		"Only ID exists": {
-			slackTeam:      &SlackTeam{ID: "T1234", TeamName: ""},
-			expectedString: "", // TODO - confirm that this is the actual format that's desired
-		},
-		"None exists": {
-			slackTeam:      &SlackTeam{ID: "", TeamName: ""},
-			expectedString: "",
-		},
-	}
-	for name, tc := range tests {
-		t.Run(name, func(t *testing.T) {
-			returnedString := tc.slackTeam.String()
-			require.Equal(t, tc.expectedString, returnedString)
-		})
-	}
-}
-
 func Test_SlackTeam_Team_Workspace_Enterprise_Identifiers(t *testing.T) {
 	var validEnterpriseID = "E013A7H7BBL"
 	var validWorkspaceTeamID = "T014W0LPQNN"

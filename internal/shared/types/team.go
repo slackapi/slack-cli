@@ -14,24 +14,7 @@
 
 package types
 
-import (
-	"fmt"
-	"strings"
-)
-
-type SlackTeam struct {
-	ID       string `json:"team_id,omitempty" yaml:"team_id,omitempty"`
-	TeamName string `json:"team_name,omitempty" yaml:"team_name,omitempty"`
-}
-
-func (c *SlackTeam) String() string {
-	if c.ID != "" && c.TeamName != "" {
-		return fmt.Sprintf("%s (%s)", c.TeamName, c.ID)
-	} else if c.TeamName != "" {
-		return fmt.Sprintf("(%s)", c.TeamName)
-	}
-	return c.TeamName
-}
+import "strings"
 
 // Team model with fields that match what is returned from the team.info method
 // Method documentation: https://docs.slack.dev/reference/methods/team.info
