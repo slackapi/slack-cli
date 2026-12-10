@@ -33,8 +33,10 @@ const autoUpdateLockFileName = "autoupdate.lock"
 
 const downloadTimeout = 10 * time.Minute
 
-var installUpdateFunc = func(ctx context.Context, c *CLIDependency) error {
-	return c.InstallUpdate(ctx)
+const lockRetryDelay = 250 * time.Millisecond
+
+var installUpdateFunc = func(ctx context.Context, c *CLIDependency, binaryPath string) error {
+	return c.installUpdate(ctx, binaryPath)
 }
 
 var versionPattern = regexp.MustCompile(`v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?`)
@@ -45,15 +47,10 @@ var versionPattern = regexp.MustCompile(`v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?`)
 func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersion string, targetVersion string) error {
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
-	executablePath, err := clients.Os.Executable()
+	lock, binaryPath, err := newUpdateLock(ctx, clients)
 	if err != nil {
 		return err
 	}
-	binaryPath, err := filepath.EvalSymlinks(executablePath)
-	if err != nil {
-		return err
-	}
-	lock := flock.New(filepath.Join(filepath.Dir(binaryPath), autoUpdateLockFileName))
 	locked, err := lock.TryLock()
 	if err != nil {
 		return err
@@ -74,7 +71,7 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 
 	cli := NewCLIDependency(clients, currentVersion)
 	cli.releaseInfo = &LatestCLIRelease{Version: targetVersion}
-	installErr := installUpdateFunc(ctx, cli)
+	installErr := installUpdateFunc(ctx, cli, binaryPath)
 
 	result := AutoUpdateResult{
 		From: ensureVPrefix(currentVersion),
@@ -85,6 +82,15 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 	}
 	writeErr := writeAutoUpdateResult(ctx, clients, result)
 	return errors.Join(installErr, writeErr)
+}
+
+// newUpdateLock returns the lock next to the binary in the installation folder, and that binary.
+func newUpdateLock(ctx context.Context, clients *shared.ClientFactory) (*flock.Flock, string, error) {
+	binaryPath, ok := installScriptPath(ctx, clients)
+	if !ok {
+		return nil, "", errors.New("the running binary is not in a folder that the installation scripts write to")
+	}
+	return flock.New(filepath.Join(filepath.Dir(binaryPath), autoUpdateLockFileName)), binaryPath, nil
 }
 
 // isInstalled reports whether the binary is at the targetVersion or newer, so an update that
