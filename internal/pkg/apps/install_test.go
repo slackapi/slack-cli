@@ -1570,6 +1570,7 @@ func TestInstallDev(t *testing.T) {
 			local, err := clients.AppClient().GetLocal(ctx, app.TeamID)
 			require.NoError(t, err)
 			assert.Equal(t, app.AppID, local.AppID)
+			assert.Equal(t, app.EnterpriseID, local.EnterpriseID)
 			deployed, err := clients.AppClient().GetDeployed(ctx, app.TeamID)
 			require.NoError(t, err)
 			assert.Empty(t, deployed.AppID)
