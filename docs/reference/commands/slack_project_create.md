@@ -59,6 +59,9 @@ $ slack create --name my-project
 # Create from a subdirectory of a template
 $ slack create my-project -t org/monorepo --subdir apps/my-app
 
+# Create a project in the current empty directory
+$ slack create . -t slack-samples/bolt-js-starter-template
+
 # Create from template and link to an existing app
 $ slack create my-project -t slack-samples/bolt-js-starter-template --app A0123456789 --environment local
 ```

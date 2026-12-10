@@ -120,7 +120,8 @@ const (
 	ErrFailedToGetUser                               = "failed_to_get_user"
 	ErrFailedToSaveExtensionLogs                     = "failed_to_save_extension_logs"
 	ErrFeedbackNameInvalid                           = "feedback_name_invalid"
-	ErrFeedbackNameRequired                          = "feedback_name_required"
+	ErrFeedbackNameRequired                          = "feedback_name_required" // DEPRECATED: No longer returned since feedback options are printed without prompts
+	ErrFeedbackNotSent                               = "feedback_not_sent"
 	ErrFileRejected                                  = "file_rejected"
 	ErrForbiddenTeam                                 = "forbidden_team"
 	ErrFreeTeamNotAllowed                            = "free_team_not_allowed"
@@ -154,6 +155,7 @@ const (
 	ErrInvalidDatastore                              = "invalid_datastore"
 	ErrInvalidDatastoreExpression                    = "invalid_datastore_expression"
 	ErrInvalidDistributionType                       = "invalid_distribution_type"
+	ErrInvalidFieldName                              = "invalid_field_name"
 	ErrInvalidFlag                                   = "invalid_flag"
 	ErrInvalidInteractiveTriggerInputs               = "invalid_interactive_trigger_inputs"
 	ErrInvalidManifest                               = "invalid_manifest"
@@ -264,6 +266,7 @@ const (
 	ErrTokenRevoked                                  = "token_revoked"
 	ErrTokenRotation                                 = "token_rotation_error"
 	ErrTooManyCustomizableInputs                     = "too_many_customizable_inputs"
+	ErrTooManyFields                                 = "too_many_fields"
 	ErrTooManyIdsProvided                            = "too_many_ids_provided"
 	ErrTooManyNamedEntities                          = "too_many_named_entities"
 	ErrTosNotAccepted                                = "tos_not_accepted"
@@ -276,6 +279,7 @@ const (
 	ErrUnableToOpenFile                              = "unable_to_open_file"
 	ErrUnableToParseJSON                             = "unable_to_parse_json"
 	ErrUninstallHalted                               = "uninstall_halted"
+	ErrUninstallRequired                             = "uninstall_required"
 	ErrUnknownFileType                               = "unknown_file_type"
 	ErrUnknownFunctionID                             = "unknown_function_id"
 	ErrUnknownMethod                                 = "unknown_method"
@@ -596,8 +600,9 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	},
 
 	ErrCannotDeleteApp: {
-		Code:    ErrCannotDeleteApp,
-		Message: "Unable to delete app",
+		Code:        ErrCannotDeleteApp,
+		Message:     "Unable to delete app",
+		Remediation: "If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again",
 	},
 
 	ErrCannotListCollaborators: {
@@ -844,6 +849,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		}, "\n"),
 	},
 
+	ErrFeedbackNotSent: {
+		Code:        ErrFeedbackNotSent,
+		Message:     "The feedback could not be sent",
+		Remediation: fmt.Sprintf("Share feedback another way with %s or send a message to feedback@slack.com", style.Commandf("feedback", false)),
+	},
+
 	ErrFileRejected: {
 		Code:    ErrFileRejected,
 		Message: "Not an acceptable S3 file",
@@ -1032,6 +1043,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrInvalidDistributionType: {
 		Code:    ErrInvalidDistributionType,
 		Message: "This function requires distribution_type to be set as named_entities before adding users",
+	},
+
+	ErrInvalidFieldName: {
+		Code:        ErrInvalidFieldName,
+		Message:     "A feedback field name is invalid",
+		Remediation: "Field names must be lowercase snake_case with 1 to 64 characters of a-z, 0-9, or underscores",
 	},
 
 	ErrInvalidFlag: {
@@ -1628,6 +1645,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Message: "Cannot have more than 10 customizable inputs",
 	},
 
+	ErrTooManyFields: {
+		Code:        ErrTooManyFields,
+		Message:     "Too many feedback fields were provided",
+		Remediation: "Provide fewer fields with the feedback",
+	},
+
 	ErrTooManyIdsProvided: {
 		Code:    ErrTooManyIdsProvided,
 		Message: "Ensure you provide only app_id OR request_id",
@@ -1687,6 +1710,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrUninstallHalted: {
 		Code:    ErrUninstallHalted,
 		Message: "The uninstall process was interrupted",
+	},
+
+	ErrUninstallRequired: {
+		Code:        ErrUninstallRequired,
+		Message:     "The app must be uninstalled before it can be deleted",
+		Remediation: "Uninstall the app with `slack uninstall`, then try deleting it again",
 	},
 
 	ErrUnknownFileType: {

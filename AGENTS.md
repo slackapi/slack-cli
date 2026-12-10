@@ -186,6 +186,8 @@ LDFLAGS=-X 'github.com/slackapi/slack-cli/internal/version.Version=`git describe
 - `semver:minor` - New features (once experiments are removed)
 - `semver:major` - Breaking changes
 
+User-facing changes include a changeset in `.changeset/` with the bump level from these rules. Changes behind an experiment flag don't include a changeset until the experiment is removed. See the [maintainers guide](.github/MAINTAINERS_GUIDE.md#updating-changesets) for the format. Merging changesets to `main` opens or updates the release PR.
+
 ## Deprecation Process
 
 When deprecating features, commands, or flags:
@@ -198,6 +200,17 @@ When deprecating features, commands, or flags:
 ## Style Guide
 
 See [`.github/STYLE_GUIDE.md`](.github/STYLE_GUIDE.md) for conventions on command inputs and outputs.
+
+### Doc Comments
+
+Each function and method declaration, exported or unexported, gets a doc comment that starts with its name and says what it does or why, beyond what the name and signature already show:
+
+```go
+// parseParams converts key=value arguments into url.Values
+func parseParams(params []string) (url.Values, error) {
+```
+
+A comment that only repeats the name, like `// getAppName gets the app name`, adds nothing: describe the inputs, outputs, edge cases or reason instead. Test functions, `Test_*` and older `TestXxx` alike, skip the doc comment, since their names follow the test naming conventions above. Comments inside function bodies stay rare: prefer a clearer variable or function name, unless a new function would be harder to follow than the inline code.
 
 ## Important Configuration Files
 

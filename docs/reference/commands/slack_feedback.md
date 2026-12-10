@@ -4,7 +4,7 @@ Share feedback about your experience or project
 
 ## Description
 
-Help us make the Slack Platform better with your feedback
+Help us make Slack's platform better with your feedback!
 
 ```
 slack feedback [flags]
@@ -40,7 +40,7 @@ slack feedback [flags]
 ## Examples
 
 ```
-# Choose to give feedback on part of the Slack Platform
+# Share feedback about Slack's developer tools
 $ slack feedback
 $ slack feedback --name slack-cli  # Give feedback on the Slack CLI
 ```

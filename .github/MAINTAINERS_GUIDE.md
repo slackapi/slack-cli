@@ -481,6 +481,35 @@ for download with the installation scripts. Check out
 
 Internal runbooks detail the process for official releases of stable versions.
 
+### Updating changesets
+
+This project uses [Changesets](https://github.com/changesets/changesets) to track changes and automate the release pull request.
+
+Each changeset describes a change to the CLI and its [semver][semver] impact, and a new changeset should be added when updating the CLI with some change that affects developers:
+
+```zsh
+npm ci
+npx changeset add
+```
+
+Alternatively, hand-write a file named `.changeset/<anything>.md`, with this format:
+
+```md
+---
+"slack-cli": minor
+---
+
+The `slack example` command now does something new
+```
+
+The frontmatter key is always `"slack-cli"`; the value is the [semver][semver] bump level, like `patch`, `minor`, or `major`, following the [versioning](#versioning) rules. The body becomes the changelog entry, so write it for a reader of the release notes.
+
+Updates to documentation, tests, or CI might not require new entries.
+
+Changes behind an experiment flag don't include a changeset or the `changelog` label, since experiments aren't documented. The pull request that removes the experiment adds the changeset.
+
+When a PR containing changesets is merged to `main`, a draft release PR is opened or updated using [changesets/action](https://github.com/changesets/action) which consumes the pending changesets, bumps the version in `package.json`, updates the `CHANGELOG.md`, and regenerates the docs with `make rc` in preparation to release. Merging the release PR tags the version and publishes its GitHub release with the new `CHANGELOG.md` section, which starts the production build.
+
 ### Updating
 
 The code this project relies upon have occasional updates that can be pulled in
@@ -542,6 +571,17 @@ go mod graph | grep <module name>
 
 Conventions for how commands handle inputs and format outputs are documented in
 the [style guide][style-guide].
+
+#### Doc comments
+
+Each function and method declaration, exported or unexported, gets a doc comment that starts with its name and says what it does or why, beyond what the name and signature already show:
+
+```go
+// parseParams converts key=value arguments into url.Values
+func parseParams(params []string) (url.Values, error) {
+```
+
+A comment that only repeats the name, like `// getAppName gets the app name`, adds nothing: describe the inputs, outputs, edge cases or reason instead. Test functions, `Test_*` and older `TestXxx` alike, skip the doc comment, since their names follow the [test naming conventions](#test-naming-conventions). Comments inside function bodies stay rare: prefer a clearer variable or function name, unless a new function would be harder to follow than the inline code.
 
 ### Deprecating features and flags
 
@@ -780,7 +820,7 @@ Steps to triage a pull request:
         API Docs release notes
       - Learn about labels in the [Issue management section](#issue-management)
    2. A semver label
-      - Semver labels are used to determine the next release's version
+      - Semver labels match the bump level of the pull request's changesets, which decide the next release's version
       - Example: `semver:major`, `semver:minor`, or `semver:patch`
       - Learn more about semver in the [Versioning section](#versioning)
 4. **Milestone**:

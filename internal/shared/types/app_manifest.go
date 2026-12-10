@@ -104,6 +104,7 @@ type RichPreviewsSlug struct {
 type AssistantView struct {
 	AssistantDescription string             `json:"assistant_description,omitempty" yaml:"assistant_description,omitempty"`
 	SuggestedPrompts     []SuggestedPrompts `json:"suggested_prompts,omitempty" yaml:"suggested_prompts,flow,omitempty"`
+	Actions              []AgentViewAction  `json:"actions,omitempty" yaml:"actions,flow,omitempty"`
 }
 
 type SuggestedPrompts struct {
@@ -123,9 +124,11 @@ type AgentViewAction struct {
 }
 
 type OAuthConfig struct {
-	RedirectURLs           []string        `json:"redirect_urls,omitempty" yaml:"redirect_urls,flow,omitempty"`
-	Scopes                 *ManifestScopes `json:"scopes,omitempty" yaml:"scopes,flow,omitempty"`
-	TokenManagementEnabled *bool           `json:"token_management_enabled,omitempty" yaml:"token_management_enabled,omitempty"`
+	RedirectURLs                     []string        `json:"redirect_urls,omitempty" yaml:"redirect_urls,flow,omitempty"`
+	Scopes                           *ManifestScopes `json:"scopes,omitempty" yaml:"scopes,flow,omitempty"`
+	TokenManagementEnabled           *bool           `json:"token_management_enabled,omitempty" yaml:"token_management_enabled,omitempty"`
+	PKCEEnabled                      *bool           `json:"pkce_enabled,omitempty" yaml:"pkce_enabled,omitempty"`
+	IsEnterpriseManagedAuthSupported *bool           `json:"is_enterprise_managed_auth_supported,omitempty" yaml:"is_enterprise_managed_auth_supported,omitempty"`
 }
 
 type AppSettings struct {
@@ -191,6 +194,8 @@ type MCPServer struct {
 	URL             string `json:"url" yaml:"url"`
 	AuthProviderKey string `json:"auth_provider_key,omitempty" yaml:"auth_provider_key,omitempty"`
 	AuthType        string `json:"auth_type,omitempty" yaml:"auth_type,omitempty"`
+	Description     string `json:"description,omitempty" yaml:"description,omitempty"`
+	IconEmoji       string `json:"icon_emoji,omitempty" yaml:"icon_emoji,omitempty"`
 }
 
 type RawJSON struct {
@@ -213,7 +218,7 @@ func (r *RawJSON) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func (r *RawJSON) UnmarshalYAML(unmarshal func(interface{}) error) error {
+func (r *RawJSON) UnmarshalYAML(unmarshal func(any) error) error {
 	return unmarshal(&r.Data)
 }
 
@@ -224,20 +229,20 @@ func (r *RawJSON) UnmarshalYAML(unmarshal func(interface{}) error) error {
 //
 //	[{Key: "name", Value: "foo"}, {Key: "age", Value: "1"}] will turn into
 //	map[string]interface{}{"name": "foo", "age": "1"}
-func (r *RawJSON) convertData(val interface{}) interface{} {
+func (r *RawJSON) convertData(val any) any {
 	switch val := val.(type) {
 	case yaml.MapSlice:
 		// convert the MapSlice into a proper golang map[string]interface{}{}
-		var res = map[string]interface{}{}
+		var res = map[string]any{}
 		for _, mi := range val {
 			res[mi.Key.(string)] = r.convertData(mi.Value)
 		}
 		return res
-	case []interface{}:
+	case []any:
 		// if the value is rather a slice of any type, we cannot assume
 		// that there are no yaml.MapSlice values in there so we have to
 		// recursively convert all the contents.
-		var res []interface{}
+		var res []any
 		for _, v := range val {
 			res = append(res, r.convertData(v))
 		}
@@ -301,9 +306,16 @@ type ManifestSlashCommandsItem struct {
 
 // Search contains the search function of an app.
 type Search struct {
-	SearchFunctionCallbackID        string `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
-	SearchFiltersFunctionCallbackID string `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
-	EnableAIAnswers                 *bool  `json:"enable_ai_answers,omitempty" yaml:"enable_ai_answers,omitempty"`
+	SearchFunctionCallbackID        string                  `json:"search_function_callback_id,omitempty" yaml:"search_function_callback_id,omitempty"`
+	SearchFiltersFunctionCallbackID string                  `json:"search_filters_function_callback_id,omitempty" yaml:"search_filters_function_callback_id,omitempty"`
+	SlackbotMetadata                *SearchSlackbotMetadata `json:"slackbot_metadata,omitempty" yaml:"slackbot_metadata,flow,omitempty"`
+}
+
+// SearchSlackbotMetadata describes how AI interacts with a search connector.
+type SearchSlackbotMetadata struct {
+	Description  string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Examples     []string `json:"examples,omitempty" yaml:"examples,flow,omitempty"`
+	ExampleQuery string   `json:"example_query,omitempty" yaml:"example_query,omitempty"`
 }
 
 // CodeChannels contains settings for apps that create code channels: dedicated
@@ -311,8 +323,9 @@ type Search struct {
 // pointer so an explicit `false` (feature turned off) is distinguishable from
 // an unset field.
 type CodeChannels struct {
-	Enabled         *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
-	SlashCommandURL string `json:"slash_command_url,omitempty" yaml:"slash_command_url,omitempty"`
+	Enabled                  *bool  `json:"enabled,omitempty" yaml:"enabled,omitempty"`
+	SlashCommandURL          string `json:"slash_command_url,omitempty" yaml:"slash_command_url,omitempty"`
+	SuppressMentionEphemeral *bool  `json:"suppress_mention_ephemeral,omitempty" yaml:"suppress_mention_ephemeral,omitempty"`
 }
 
 // UserConnections contains settings for apps that use the standardized user
@@ -342,10 +355,10 @@ type Step struct {
 // SuggestedTrigger defines the structure of a suggested trigger in the app
 // manifest.
 type SuggestedTrigger struct {
-	Type        string            `json:"type" yaml:"type"`
-	Name        string            `json:"name,omitempty" yaml:"name,omitempty"`
-	Description string            `json:"description,omitempty" yaml:"description,omitempty"`
-	Inputs      map[string]string `json:"inputs" yaml:"inputs,flow"`
+	Type        string   `json:"type" yaml:"type"`
+	Name        string   `json:"name,omitempty" yaml:"name,omitempty"`
+	Description string   `json:"description,omitempty" yaml:"description,omitempty"`
+	Inputs      *RawJSON `json:"inputs" yaml:"inputs,flow"`
 }
 
 // Constraint defines the structure of a constraint in the app manifest.

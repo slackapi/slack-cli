@@ -28,9 +28,8 @@ environments.yaml
 # goreleaser
 dist/
 
-# json
-/package.json
-package-lock.json
+# Node
+node_modules/
 
 # VSCode extensions
 *.http

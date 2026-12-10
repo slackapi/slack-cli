@@ -83,8 +83,9 @@ type LocalServer struct {
 	cliConfig          hooks.SDKCLIConfig
 	appFilePath        string
 	Connection         WebSocketConnection
-	delegateCmd        hooks.ShellCommand // track running delegated process
-	delegateCmdMutex   sync.Mutex         // protect concurrent access
+	delegateCmd        hooks.ShellCommand  // track running delegated process
+	delegateCmdMutex   sync.Mutex          // protect concurrent access
+	shellExec          hooks.ExecInterface // runs the start hook, defaults to hooks.ShellExec
 }
 
 // Start establishes a socket connection to Slack, which will receive app-relevant events. It does so in a loop to support for re-establishing the socket connection.
@@ -291,9 +292,13 @@ func (r *LocalServer) StartDelegate(ctx context.Context) error {
 		env["SLACK_APP_PATH"] = r.appFilePath
 		env["SLACK_CLI_CUSTOM_FILE_PATH"] = r.appFilePath
 	}
+	var shellExec = r.shellExec
+	if shellExec == nil {
+		shellExec = hooks.ShellExec{}
+	}
 	var sdkManagedConnectionStartHookOpts = hooks.HookExecOpts{
 		Env:  env,
-		Exec: hooks.ShellExec{},
+		Exec: shellExec,
 		Hook: r.clients.SDKConfig.Hooks.Start,
 	}
 
