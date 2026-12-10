@@ -102,7 +102,7 @@ func Test_Run(t *testing.T) {
 			}
 			installed := false
 			originalInstallLocalAppFunc := installLocalAppFunc
-			installLocalAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ string, _ types.SlackAuth, app types.App) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+			installLocalAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
 				installed = true
 				return app, api.DeveloperAppInstallResult{}, tc.installState, tc.installErr
 			}

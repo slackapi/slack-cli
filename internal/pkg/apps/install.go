@@ -32,28 +32,25 @@ import (
 	"github.com/slackapi/slack-cli/internal/tracer"
 )
 
-// Constants for onlyCreateUpdateAppManifest parameter
-const (
-	CreateAppManifestOnly       = true
-	CreateAppManifestAndInstall = false
-)
-
 var manifestSyncFunc = manifestpkg.Sync
 
 const additionalManifestInfoNotice = "App manifest contains some components that may require additional information"
 
-// Install installs the app to a team
-func Install(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, onlyCreateUpdateAppManifest bool, app types.App, orgGrantWorkspaceID string) (types.App, types.InstallState, error) {
+// Install creates or updates the app from its manifest and installs it to the
+// team of auth. A dev install is the app that "run" starts: its names get a
+// "(local)" tag, a Run on Slack app uses socket mode, and the app saves to the
+// local apps file instead of the deployed one.
+func Install(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, app types.App, orgGrantWorkspaceID string, dev bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
 	ctx, span := tracer.Start(ctx, "pkg.apps.install")
 	defer span.End()
 
 	manifestUpdates, err := shouldUpdateManifest(ctx, clients, app, auth)
 	if err != nil {
-		return types.App{}, "", err
+		return types.App{}, api.DeveloperAppInstallResult{}, "", err
 	}
 	manifestCreates, err := shouldCreateManifest(ctx, clients, app)
 	if err != nil {
-		return types.App{}, "", err
+		return types.App{}, api.DeveloperAppInstallResult{}, "", err
 	}
 
 	// Get the token for the authenticated workspace
@@ -61,7 +58,7 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 	token := auth.Token
 	authSession, err := apiInterface.ValidateSession(ctx, token)
 	if err != nil {
-		return types.App{}, "", slackerror.Wrap(err, slackerror.ErrInvalidAuth)
+		return types.App{}, api.DeveloperAppInstallResult{}, "", slackerror.Wrap(err, slackerror.ErrInvalidAuth)
 	}
 
 	// Set the user_id, team id, team_domain of team that app belongs to on context
@@ -74,42 +71,51 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		clients.EventTracker.SetAuthUserID(*authSession.UserID)
 	}
 	if authSession.EnterpriseID != nil {
-		config.SetContextEnterpriseID(ctx, *authSession.EnterpriseID)
+		ctx = config.SetContextEnterpriseID(ctx, *authSession.EnterpriseID)
 		clients.EventTracker.SetAuthEnterpriseID(*authSession.EnterpriseID)
-		app.EnterpriseID = *authSession.EnterpriseID
+		if !dev {
+			app.EnterpriseID = *authSession.EnterpriseID
+		}
 	}
 
 	var slackManifest types.SlackYaml
 	manifestSource, err := clients.Config.ProjectConfig.GetManifestSource(ctx)
 	if err != nil {
-		return app, "", err
+		return app, api.DeveloperAppInstallResult{}, "", err
 	}
 	flagSource := config.ManifestSource(clients.Config.ManifestSourceFlag)
 	if usesLocalManifest(manifestSource, flagSource, manifestCreates) {
 		slackManifest, err = clients.AppClient().Manifest.GetManifestLocal(ctx, clients.SDKConfig, clients.HookExecutor)
 		if err != nil {
-			return app, "", err
+			return app, api.DeveloperAppInstallResult{}, "", err
 		}
 	} else {
 		slackManifest, err = clients.AppClient().Manifest.GetManifestRemote(ctx, auth.Token, app.AppID)
 		if err != nil {
-			return app, "", err
+			return app, api.DeveloperAppInstallResult{}, "", err
 		}
 	}
 
 	manifest := slackManifest.AppManifest
-	if slackManifest.IsFunctionRuntimeSlackHosted() {
-		configureHostedManifest(ctx, clients, &manifest)
+	if dev {
+		appendLocalToDisplayName(&manifest)
+	}
+	if manifest.IsFunctionRuntimeSlackHosted() {
+		if dev {
+			configureLocalManifest(ctx, clients, &manifest)
+		} else {
+			configureHostedManifest(ctx, clients, &manifest)
+		}
 	}
 
 	err = validateManifestOrgReady(app, auth, manifest)
 	if err != nil {
-		return app, "", err
+		return app, api.DeveloperAppInstallResult{}, "", err
 	}
 
 	err = validateManifestForInstall(ctx, clients, token, app, manifest)
 	if err != nil {
-		return app, "", err
+		return app, api.DeveloperAppInstallResult{}, "", err
 	}
 
 	start := time.Now()
@@ -125,7 +131,8 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		clients.IO.PrintDebug(ctx, "updating app %s", app.AppID)
 		_, err := apiInterface.UpdateApp(ctx, token, app.AppID, manifest, clients.Config.ForceFlag, true)
 		if err != nil {
-			return app, "", err
+			clients.IO.PrintDebug(ctx, "failed updating app %s: %s", app.AppID, err)
+			return app, api.DeveloperAppInstallResult{}, "", err
 		}
 	case manifestCreates:
 		_, _ = clients.IO.WriteOut().Write([]byte(style.Sectionf(style.TextSection{
@@ -139,7 +146,7 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		result, err := apiInterface.CreateApp(ctx, token, manifest, false)
 		if err != nil {
 			err = slackerror.Wrap(err, slackerror.ErrAppInstall)
-			return app, "", err
+			return app, api.DeveloperAppInstallResult{}, "", err
 		}
 		clients.IO.PrintDebug(ctx, "created new app ID %s", result.AppID)
 
@@ -147,43 +154,48 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		app.AppID = result.AppID
 		app.TeamID = *authSession.TeamID
 		app.TeamDomain = auth.TeamDomain
-		// TODO: add enterprise ID and user ID to app? See InstallLocalApp.
-		// app.EnterpriseID = config.GetContextEnterpriseID(ctx)
+		if dev {
+			app.EnterpriseID = config.GetContextEnterpriseID(ctx)
+			app.UserID = *authSession.UserID
+		}
 	}
 
+	if dev {
+		app.IsDev = true
+	}
 	if !clients.Config.SkipLocalFs() {
-		if err := clients.AppClient().SaveDeployed(ctx, app); err != nil {
-			return types.App{}, "", err
+		if dev {
+			err = clients.AppClient().SaveLocal(ctx, app)
+		} else {
+			err = clients.AppClient().SaveDeployed(ctx, app)
+		}
+		if err != nil {
+			return types.App{}, api.DeveloperAppInstallResult{}, "", err
 		}
 	}
 	caches, err := shouldCacheManifest(ctx, clients, app)
 	if err != nil {
-		return types.App{}, "", err
+		return types.App{}, api.DeveloperAppInstallResult{}, "", err
 	}
 	if caches {
 		saved, err := clients.Config.ProjectConfig.Cache().GetManifestHash(ctx, app.AppID)
 		if err != nil {
-			return types.App{}, "", err
+			return types.App{}, api.DeveloperAppInstallResult{}, "", err
 		}
 		upstream, err := clients.API().ExportAppManifest(ctx, auth.Token, app.AppID)
 		if err != nil {
-			return types.App{}, "", err
+			return types.App{}, api.DeveloperAppInstallResult{}, "", err
 		}
 		hash, err := clients.Config.ProjectConfig.Cache().NewManifestHash(ctx, upstream.Manifest.AppManifest)
 		if err != nil {
-			return types.App{}, "", err
+			return types.App{}, api.DeveloperAppInstallResult{}, "", err
 		}
 		if !hash.Equals(saved) {
 			err := clients.Config.ProjectConfig.Cache().SetManifestHash(ctx, app.AppID, hash)
 			if err != nil {
-				return types.App{}, "", err
+				return types.App{}, api.DeveloperAppInstallResult{}, "", err
 			}
 		}
-	}
-
-	// Install the app to a workspace
-	if onlyCreateUpdateAppManifest {
-		return app, "", nil
 	}
 
 	botScopes := []string{}
@@ -209,17 +221,17 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 	result, installState, err := apiInterface.DeveloperAppInstall(ctx, clients.IO, token, app, botScopes, outgoingDomains, orgGrantWorkspaceID, clients.Config.AutoRequestAAAFlag)
 	if err != nil {
 		err = slackerror.Wrap(err, slackerror.ErrAppInstall)
-		return app, "", err
+		return app, api.DeveloperAppInstallResult{}, "", err
 	}
 
 	if installState != types.InstallSuccess {
 		printNonSuccessInstallState(ctx, clients, installState)
-		return app, installState, nil
+		return app, api.DeveloperAppInstallResult{}, installState, nil
 	}
 
 	if manifest.FunctionRuntime() != types.SlackHosted {
 		if err := setAppEnvironmentTokens(ctx, clients, result); err != nil {
-			return app, installState, err
+			return app, result, installState, err
 		}
 	}
 
@@ -232,21 +244,11 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		} else {
 			_, _ = clients.IO.WriteOut().Write([]byte(style.SectionSecondaryf("Updated app icon: %s", iconPath)))
 		}
-		// TODO: Optimization.
-		// Save a md5 hash of the icon in environments.yaml
-		// var iconHash string
-		// iconHash, err = getIconHash(iconPath)
-		// if err != nil {
-		// 	return env, err
-		// }
-		// env.IconHash = iconHash
 	}
-	// update config with latest yaml hash
-	// env.Hash = slackYaml.Hash
 
 	_, _ = clients.IO.WriteOut().Write([]byte(style.SectionSecondaryf("Finished in %.1fs", time.Since(start).Seconds())))
 
-	return app, types.InstallSuccess, nil
+	return app, result, types.InstallSuccess, nil
 }
 
 func printNonSuccessInstallState(ctx context.Context, clients *shared.ClientFactory, installState types.InstallState) {
@@ -357,227 +359,6 @@ func validateManifestForInstall(ctx context.Context, clients *shared.ClientFacto
 
 	return nil
 }
-
-// InstallLocalApp installs a non-hosted local app to a workspace.
-func InstallLocalApp(ctx context.Context, clients *shared.ClientFactory, orgGrantWorkspaceID string, auth types.SlackAuth, app types.App) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
-	ctx, span := tracer.Start(ctx, "installLocalApp")
-	defer span.End()
-
-	manifestUpdates, err := shouldUpdateManifest(ctx, clients, app, auth)
-	if err != nil {
-		return types.App{}, api.DeveloperAppInstallResult{}, "", err
-	}
-	manifestCreates, err := shouldCreateManifest(ctx, clients, app)
-	if err != nil {
-		return types.App{}, api.DeveloperAppInstallResult{}, "", err
-	}
-
-	apiInterface := clients.API()
-	token := auth.Token
-	authSession, err := apiInterface.ValidateSession(ctx, token)
-	if err != nil {
-		return app, api.DeveloperAppInstallResult{}, "", slackerror.Wrap(err, slackerror.ErrInvalidAuth)
-	}
-
-	// Set the user_id, team id, team_domain of team that app belongs to on context
-	// TODO: we should probably pick one place to store team/user/enterprise ID
-	ctx = config.SetContextTeamID(ctx, *authSession.TeamID)
-	clients.EventTracker.SetAuthTeamID(*authSession.TeamID)
-	ctx = config.SetContextTeamDomain(ctx, auth.TeamDomain)
-	if authSession.UserID != nil {
-		ctx = config.SetContextUserID(ctx, *authSession.UserID)
-		clients.EventTracker.SetAuthUserID(*authSession.UserID)
-	}
-	if authSession.EnterpriseID != nil {
-		ctx = config.SetContextEnterpriseID(ctx, *authSession.EnterpriseID)
-		clients.EventTracker.SetAuthEnterpriseID(*authSession.EnterpriseID)
-		// TODO: add enterprise ID to app? See Install.
-		// app.EnterpriseID = *authSession.EnterpriseID
-	}
-
-	var slackManifest types.SlackYaml
-	manifestSource, err := clients.Config.ProjectConfig.GetManifestSource(ctx)
-	if err != nil {
-		return app, api.DeveloperAppInstallResult{}, "", err
-	}
-	flagSource := config.ManifestSource(clients.Config.ManifestSourceFlag)
-	if usesLocalManifest(manifestSource, flagSource, manifestCreates) {
-		slackManifest, err = clients.AppClient().Manifest.GetManifestLocal(ctx, clients.SDKConfig, clients.HookExecutor)
-		if err != nil {
-			return app, api.DeveloperAppInstallResult{}, "", err
-		}
-	} else {
-		slackManifest, err = clients.AppClient().Manifest.GetManifestRemote(ctx, auth.Token, app.AppID)
-		if err != nil {
-			return app, api.DeveloperAppInstallResult{}, "", err
-		}
-	}
-
-	manifest := slackManifest.AppManifest
-	appendLocalToDisplayName(&manifest)
-	if manifest.IsFunctionRuntimeSlackHosted() {
-		configureLocalManifest(ctx, clients, &manifest)
-	}
-
-	err = validateManifestOrgReady(app, auth, manifest)
-	if err != nil {
-		return app, api.DeveloperAppInstallResult{}, "", err
-	}
-
-	err = validateManifestForInstall(ctx, clients, token, app, manifest)
-	if err != nil {
-		return app, api.DeveloperAppInstallResult{}, "", err
-	}
-
-	start := time.Now()
-	switch {
-	case manifestUpdates:
-		_, _ = clients.IO.WriteOut().Write([]byte("\n" + style.Sectionf(style.TextSection{
-			Emoji: "books",
-			Text:  "App Manifest",
-			Secondary: []string{
-				fmt.Sprintf(`Updated app manifest for "%s" in "%s"`, slackManifest.DisplayInformation.Name, *authSession.TeamName),
-			},
-		})))
-		clients.IO.PrintDebug(ctx, "updating app %s", app.AppID)
-		_, err := apiInterface.UpdateApp(ctx, token, app.AppID, manifest, clients.Config.ForceFlag, true)
-		if err != nil {
-			clients.IO.PrintDebug(ctx, "failed updating app %s: %s", app.AppID, err)
-			return app, api.DeveloperAppInstallResult{}, "", err
-		}
-	case manifestCreates:
-		_, _ = clients.IO.WriteOut().Write([]byte(style.Sectionf(style.TextSection{
-			Emoji: "books",
-			Text:  "App Manifest",
-			Secondary: []string{
-				fmt.Sprintf(`Creating app manifest for "%s" in "%s"`, slackManifest.DisplayInformation.Name, *authSession.TeamName),
-			},
-		})))
-		clients.IO.PrintDebug(ctx, "app not found so creating a new app")
-		result, err := apiInterface.CreateApp(ctx, token, manifest, false)
-		if err != nil {
-			err = slackerror.Wrap(err, slackerror.ErrAppInstall)
-			return app, api.DeveloperAppInstallResult{}, "", err
-		}
-		clients.IO.PrintDebug(ctx, "created new app ID %s", result.AppID)
-
-		// Set properties on app
-		app.AppID = result.AppID
-		// TODO: should we be using context to store this information? seems risky
-		app.TeamID = config.GetContextTeamID(ctx)
-		app.TeamDomain = config.GetContextTeamDomain(ctx)
-		app.EnterpriseID = config.GetContextEnterpriseID(ctx)
-		app.UserID = *authSession.UserID
-	}
-
-	// specifically set app.IsDev to be true for dev installation
-	app.IsDev = true
-
-	// save updated or created app to apps.dev.json
-	if !clients.Config.SkipLocalFs() {
-		if err := clients.AppClient().SaveLocal(ctx, app); err != nil {
-			return types.App{}, api.DeveloperAppInstallResult{}, "", err
-		}
-	}
-	caches, err := shouldCacheManifest(ctx, clients, app)
-	if err != nil {
-		return types.App{}, api.DeveloperAppInstallResult{}, "", err
-	}
-	if caches {
-		saved, err := clients.Config.ProjectConfig.Cache().GetManifestHash(ctx, app.AppID)
-		if err != nil {
-			return types.App{}, api.DeveloperAppInstallResult{}, "", err
-		}
-		upstream, err := clients.API().ExportAppManifest(ctx, auth.Token, app.AppID)
-		if err != nil {
-			return types.App{}, api.DeveloperAppInstallResult{}, "", err
-		}
-		hash, err := clients.Config.ProjectConfig.Cache().NewManifestHash(ctx, upstream.Manifest.AppManifest)
-		if err != nil {
-			return types.App{}, api.DeveloperAppInstallResult{}, "", err
-		}
-		if !hash.Equals(saved) {
-			err := clients.Config.ProjectConfig.Cache().SetManifestHash(ctx, app.AppID, hash)
-			if err != nil {
-				return types.App{}, api.DeveloperAppInstallResult{}, "", err
-			}
-		}
-	}
-
-	// install the app
-	var botScopes []string
-	if manifest.OAuthConfig != nil {
-		botScopes = manifest.OAuthConfig.Scopes.Bot
-	}
-
-	outgoingDomains := []string{}
-	if manifest.OutgoingDomains != nil {
-		outgoingDomains = *manifest.OutgoingDomains
-	}
-
-	_, _ = clients.IO.WriteOut().Write([]byte("\n" + style.Sectionf(style.TextSection{
-		Emoji: "house",
-		Text:  "App Install",
-		Secondary: []string{
-			fmt.Sprintf(`Installing "%s" app to "%s"`, manifest.DisplayInformation.Name, *authSession.TeamName),
-		},
-	})))
-	var installState types.InstallState
-	result, installState, err := apiInterface.DeveloperAppInstall(ctx, clients.IO, token, app, botScopes, outgoingDomains, orgGrantWorkspaceID, clients.Config.AutoRequestAAAFlag)
-
-	if err != nil {
-		err = slackerror.Wrap(err, slackerror.ErrAppInstall)
-		return app, api.DeveloperAppInstallResult{}, "", err
-	}
-
-	if installState != types.InstallSuccess {
-		printNonSuccessInstallState(ctx, clients, installState)
-		return app, api.DeveloperAppInstallResult{}, installState, nil
-	}
-
-	if err := setAppEnvironmentTokens(ctx, clients, result); err != nil {
-		return app, result, installState, err
-	}
-
-	iconPath := resolveIconPath(ctx, clients, slackManifest.Icon)
-	if iconPath != "" {
-		_, iconErr := clients.API().IconSet(ctx, clients.Fs, token, app.AppID, iconPath)
-		if iconErr != nil {
-			clients.IO.PrintDebug(ctx, "icon error: %s", iconErr)
-			_, _ = clients.IO.WriteOut().Write([]byte(style.SectionSecondaryf("Error updating app icon: %s", iconErr)))
-		} else {
-			_, _ = clients.IO.WriteOut().Write([]byte(style.SectionSecondaryf("Updated app icon: %s", iconPath)))
-		}
-	}
-
-	// update config with latest yaml hash
-	// env.Hash = slackYaml.Hash
-
-	_, _ = clients.IO.WriteOut().Write([]byte(style.SectionSecondaryf("Finished in %.1fs", time.Since(start).Seconds())))
-
-	return app, result, types.InstallSuccess, nil
-}
-
-// getIconHash returns the MD5 hash of the icon file
-// func getIconHash(iconPath string) (string, error) {
-// 	if iconPath == "" {
-// 		return "", slackerror.New("missing required args")
-// 	}
-
-// 	var icon *os.File
-// 	var err error
-// 	icon, err = os.Open(iconPath)
-// 	if err != nil {
-// 		return "", err
-// 	}
-// 	defer icon.Close()
-
-// 	var hash = md5.New()
-// 	if _, err := io.Copy(hash, icon); err != nil {
-// 		return "", err
-// 	}
-// 	return hex.EncodeToString(hash.Sum(nil)), nil
-// }
 
 // configureHostedManifest sets the expected manifest values for hosted runtimes
 //

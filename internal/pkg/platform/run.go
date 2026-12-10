@@ -33,7 +33,7 @@ import (
 )
 
 // installLocalAppFunc installs the local app for Run, and tests can replace it
-var installLocalAppFunc = apps.InstallLocalApp
+var installLocalAppFunc = apps.Install
 
 // RunArgs are the arguments passed into the Run function
 type RunArgs struct {
@@ -82,7 +82,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	}
 
 	// Update local install
-	installedApp, localInstallResult, installState, err := installLocalAppFunc(ctx, clients, runArgs.OrgGrantWorkspaceID, runArgs.Auth, runArgs.App)
+	installedApp, localInstallResult, installState, err := installLocalAppFunc(ctx, clients, runArgs.Auth, runArgs.App, runArgs.OrgGrantWorkspaceID, true)
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrLocalAppRun)
 	}

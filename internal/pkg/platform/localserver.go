@@ -447,7 +447,7 @@ func (r *LocalServer) watchManifestEvents(ctx context.Context, w *watcher.Watche
 				if auth.ShouldRotateToken() || auth.TokenIsExpired() {
 					auth = refreshedAuth(ctx, r.clients, auth)
 				}
-				if _, _, _, err := installLocalAppFunc(ctx, r.clients, "", auth, app); err != nil {
+				if _, _, _, err := installLocalAppFunc(ctx, r.clients, auth, app, "", true); err != nil {
 					r.clients.IO.PrintError(ctx, "Error: %s", err)
 				} else {
 					r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary("App successfully reinstalled"))

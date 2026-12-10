@@ -640,13 +640,13 @@ func TestInstall(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, state, err := Install(
+			app, _, state, err := Install(
 				ctx,
 				clients,
 				tc.mockAuth,
-				false,
 				tc.mockApp,
 				tc.mockOrgGrantWorkspaceID,
+				false,
 			)
 
 			if tc.expectedError != nil {
@@ -1467,12 +1467,13 @@ func TestInstallLocalApp(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, _, state, err := InstallLocalApp(
+			app, _, state, err := Install(
 				ctx,
 				clients,
-				tc.mockOrgGrantWorkspaceID,
 				tc.mockAuth,
 				tc.mockApp,
+				tc.mockOrgGrantWorkspaceID,
+				true,
 			)
 
 			require.NoError(t, err)
