@@ -563,6 +563,173 @@ func Test_Auths(t *testing.T) {
 	})
 }
 
+func Test_RefreshAuth(t *testing.T) {
+	fiveMinutesAgo := int(time.Now().Unix()) - 60*5
+	oneHourLater := int(time.Now().Unix()) + 60*60
+	expiringAuth := types.SlackAuth{
+		Token:        "xoxp-expiring",
+		RefreshToken: "xoxe-expiring",
+		ExpiresAt:    fiveMinutesAgo,
+		TeamDomain:   "workspace-a",
+		TeamID:       "T123456789A",
+		UserID:       "U123456789A",
+	}
+	otherExpiringAuth := types.SlackAuth{
+		Token:        "xoxp-other",
+		RefreshToken: "xoxe-other",
+		ExpiresAt:    fiveMinutesAgo,
+		TeamDomain:   "workspace-b",
+		TeamID:       "T123456789B",
+		UserID:       "U123456789B",
+	}
+	validAuth := types.SlackAuth{
+		Token:        "xoxp-valid",
+		RefreshToken: "xoxe-valid",
+		ExpiresAt:    oneHourLater,
+		TeamDomain:   "workspace-a",
+		TeamID:       "T123456789A",
+		UserID:       "U123456789A",
+	}
+	rotatedAuth := expiringAuth
+	rotatedAuth.Token = "xoxp-rotated"
+	rotatedAuth.RefreshToken = "xoxe-rotated"
+	rotatedAuth.ExpiresAt = oneHourLater
+	deadAuth := expiringAuth
+	deadAuth.RefreshToken = ""
+	tests := map[string]struct {
+		credentials    string
+		savedAuths     types.AuthByTeamDomain
+		teamID         string
+		userID         string
+		rotateResult   api.RotateTokenResult
+		rotateErr      error
+		expectedAuth   types.SlackAuth
+		expectedError  string
+		expectedSaved  types.AuthByTeamDomain
+		expectedRotate int
+	}{
+		"rotates only the matching login when other logins are close to expiring": {
+			savedAuths: types.AuthByTeamDomain{
+				expiringAuth.TeamID:      expiringAuth,
+				otherExpiringAuth.TeamID: otherExpiringAuth,
+			},
+			teamID:         expiringAuth.TeamID,
+			userID:         expiringAuth.UserID,
+			rotateResult:   api.RotateTokenResult{Token: "xoxp-rotated", RefreshToken: "xoxe-rotated", ExpiresAt: oneHourLater},
+			expectedAuth:   rotatedAuth,
+			expectedSaved:  types.AuthByTeamDomain{rotatedAuth.TeamID: rotatedAuth, otherExpiringAuth.TeamID: otherExpiringAuth},
+			expectedRotate: 1,
+		},
+		"returns the saved login without rotating when it is not close to expiring": {
+			savedAuths: types.AuthByTeamDomain{
+				validAuth.TeamID:         validAuth,
+				otherExpiringAuth.TeamID: otherExpiringAuth,
+			},
+			teamID:         validAuth.TeamID,
+			userID:         validAuth.UserID,
+			expectedAuth:   validAuth,
+			expectedSaved:  types.AuthByTeamDomain{validAuth.TeamID: validAuth, otherExpiringAuth.TeamID: otherExpiringAuth},
+			expectedRotate: 0,
+		},
+		"finds the matching login saved by team domain and saves it by team ID": {
+			savedAuths:     types.AuthByTeamDomain{validAuth.TeamDomain: validAuth},
+			teamID:         validAuth.TeamID,
+			userID:         validAuth.UserID,
+			expectedAuth:   validAuth,
+			expectedSaved:  types.AuthByTeamDomain{validAuth.TeamID: validAuth},
+			expectedRotate: 0,
+		},
+		"removes the refresh token when the matching login can no longer rotate": {
+			savedAuths:     types.AuthByTeamDomain{expiringAuth.TeamID: expiringAuth},
+			teamID:         expiringAuth.TeamID,
+			userID:         expiringAuth.UserID,
+			rotateErr:      slackerror.NewAPIError(slackerror.ErrInvalidRefreshToken, "", nil, "tooling.tokens.rotate"),
+			expectedAuth:   deadAuth,
+			expectedSaved:  types.AuthByTeamDomain{deadAuth.TeamID: deadAuth},
+			expectedRotate: 1,
+		},
+		"returns the saved login when rotation fails with a transient error": {
+			savedAuths:     types.AuthByTeamDomain{expiringAuth.TeamID: expiringAuth},
+			teamID:         expiringAuth.TeamID,
+			userID:         expiringAuth.UserID,
+			rotateErr:      slackerror.NewAPIError(slackerror.ErrInternal, "", nil, "tooling.tokens.rotate"),
+			expectedAuth:   expiringAuth,
+			expectedSaved:  types.AuthByTeamDomain{expiringAuth.TeamID: expiringAuth},
+			expectedRotate: 1,
+		},
+		"returns an error when the team is saved for another user": {
+			savedAuths:     types.AuthByTeamDomain{expiringAuth.TeamID: expiringAuth},
+			teamID:         expiringAuth.TeamID,
+			userID:         otherExpiringAuth.UserID,
+			expectedError:  slackerror.ErrCredentialsNotFound,
+			expectedSaved:  types.AuthByTeamDomain{expiringAuth.TeamID: expiringAuth},
+			expectedRotate: 0,
+		},
+		"returns an error when no login is saved for the team": {
+			savedAuths:     types.AuthByTeamDomain{otherExpiringAuth.TeamID: otherExpiringAuth},
+			teamID:         expiringAuth.TeamID,
+			userID:         expiringAuth.UserID,
+			expectedError:  slackerror.ErrCredentialsNotFound,
+			expectedSaved:  types.AuthByTeamDomain{otherExpiringAuth.TeamID: otherExpiringAuth},
+			expectedRotate: 0,
+		},
+		"returns an error when saved credentials cannot be parsed": {
+			credentials:    "{",
+			teamID:         expiringAuth.TeamID,
+			userID:         expiringAuth.UserID,
+			expectedError:  slackerror.ErrUnableToParseJSON,
+			expectedRotate: 0,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fsMock := slackdeps.NewFsMock()
+			osMock := slackdeps.NewOsMock()
+			osMock.AddDefaultMocks()
+			config := config.NewConfig(fsMock, osMock)
+			ioMock := iostreams.NewIOStreamsMock(config, fsMock, osMock)
+			ioMock.AddDefaultMocks()
+			apiMock := &api.APIMock{}
+			apiMock.AddDefaultMocks()
+			apiMock.On("SetHost", mock.Anything)
+			apiMock.On("RotateToken", mock.Anything, mock.Anything).Return(tc.rotateResult, tc.rotateErr)
+			authClient := NewClient(apiMock, nil, config, ioMock, fsMock)
+			if tc.credentials != "" {
+				dir, err := config.SystemConfig.SlackConfigDir(ctx)
+				require.NoError(t, err)
+				require.NoError(t, afero.WriteFile(fsMock, filepath.Join(dir, credentialsFileName), []byte(tc.credentials), 0600))
+			} else {
+				_, err := authClient.setAuths(ctx, tc.savedAuths)
+				require.NoError(t, err)
+			}
+
+			auth, err := authClient.RefreshAuth(ctx, tc.teamID, tc.userID)
+
+			if tc.expectedError != "" {
+				assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.expectedAuth.Token, auth.Token)
+				assert.Equal(t, tc.expectedAuth.RefreshToken, auth.RefreshToken)
+				assert.Equal(t, tc.expectedAuth.ExpiresAt, auth.ExpiresAt)
+			}
+			apiMock.AssertNumberOfCalls(t, "RotateToken", tc.expectedRotate)
+			if tc.expectedSaved != nil {
+				saved, err := authClient.readAuths(ctx)
+				require.NoError(t, err)
+				require.Len(t, saved, len(tc.expectedSaved))
+				for key, expected := range tc.expectedSaved {
+					require.Contains(t, saved, key)
+					assert.Equal(t, expected.Token, saved[key].Token)
+					assert.Equal(t, expected.RefreshToken, saved[key].RefreshToken)
+					assert.Equal(t, expected.ExpiresAt, saved[key].ExpiresAt)
+				}
+			}
+		})
+	}
+}
+
 func Test_migrateToAuthByTeamID(t *testing.T) {
 	var setup = func(t *testing.T) (context.Context, *Client) {
 		ctx := slackcontext.MockContext(t.Context())
