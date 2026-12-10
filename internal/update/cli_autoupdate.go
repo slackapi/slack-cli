@@ -50,7 +50,7 @@ type cliUpgrade struct {
 	NewVersion string
 
 	// A debug logging function, to cut down on dependencies being passed around
-	PrintDebug func(format string, a ...interface{})
+	PrintDebug func(format string, a ...any)
 }
 
 // InstallUpdate waits for another update to finish, then installs the latest version of the CLI
@@ -124,7 +124,7 @@ func (c *CLIDependency) installUpdate(ctx context.Context, binaryPath string) er
 		NewVersion:         c.releaseInfo.Version,
 		ExecutablePath:     binaryPath,
 		ExistingBinaryPath: binaryPath,
-		PrintDebug: func(format string, a ...interface{}) {
+		PrintDebug: func(format string, a ...any) {
 			c.clients.IO.PrintDebug(ctx, format, a...)
 		},
 	}
