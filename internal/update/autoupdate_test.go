@@ -50,6 +50,38 @@ func TestDownload(t *testing.T) {
 	require.Error(t, err, "Should return an error")
 }
 
+func TestUpgradeFromLocalFile_copiesUnlinkableBinary(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	originalLinkFile := linkFile
+	t.Cleanup(func() { linkFile = originalLinkFile })
+	linkFile = func(src string, dst string) error {
+		if src == oldBinary {
+			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrPermission}
+		}
+		require.FileExists(t, oldBinary, "the install path holds a binary while the update is placed")
+		return os.Link(src, dst)
+	}
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.NoError(t, err)
+	verifyFileContainsVersion(oldBinary, "v2.0.0", t)
+	backup := filepath.Join(dir, "bin", "backups", "v1.0.0", "slack")
+	verifyFileContainsVersion(backup, "v1.0.0", t)
+	info, err := os.Stat(backup)
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0700), info.Mode().Perm())
+}
+
 func TestUpgradeFromLocalFile_keepsBinaryAfterFailedSwap(t *testing.T) {
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
@@ -246,6 +278,35 @@ func TestUpgradeFromLocalFile_restoresAfterBadUpgrade(t *testing.T) {
 	}
 	require.Contains(t, err.Error(), "versions did not match")
 	verifyFileContainsVersion(oldBinary, oldVersion, t)
+}
+
+func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	updatedBinary := filepath.Join(dir, "bin", "v2.0.0", "slack")
+	originalLinkFile := linkFile
+	t.Cleanup(func() { linkFile = originalLinkFile })
+	linkFile = func(src string, dst string) error {
+		if src == updatedBinary {
+			require.NoError(t, os.Remove(oldBinary))
+			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrInvalid}
+		}
+		return os.Link(src, dst)
+	}
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.ErrorIs(t, err, fs.ErrInvalid)
+	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
+	require.NoDirExists(t, filepath.Dir(updatedBinary))
 }
 
 func TestUpgradeFromLocalFile_retriesAfterRestore(t *testing.T) {
