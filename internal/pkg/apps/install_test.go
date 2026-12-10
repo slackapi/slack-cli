@@ -32,6 +32,10 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
 func TestInstall(t *testing.T) {
@@ -530,6 +534,10 @@ func TestInstall(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
+			recorder := tracetest.NewSpanRecorder()
+			previousTracerProvider := otel.GetTracerProvider()
+			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			t.Cleanup(func() { otel.SetTracerProvider(previousTracerProvider) })
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.IO.On("IsTTY").Return(tc.mockIsTTY)
@@ -640,14 +648,21 @@ func TestInstall(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, state, err := Install(
+			app, _, state, err := Install(
 				ctx,
 				clients,
 				tc.mockAuth,
-				false,
 				tc.mockApp,
 				tc.mockOrgGrantWorkspaceID,
+				false,
 			)
+			var installAttributes []attribute.KeyValue
+			for _, span := range recorder.Ended() {
+				if span.Name() == "pkg.apps.install" {
+					installAttributes = span.Attributes()
+				}
+			}
+			assert.Contains(t, installAttributes, attribute.Bool("dev", false))
 
 			if tc.expectedError != nil {
 				assert.Equal(
@@ -660,6 +675,14 @@ func TestInstall(t *testing.T) {
 			}
 			assert.Equal(t, tc.expectedInstallState, state)
 			assert.Equal(t, tc.expectedApp, app)
+			if tc.expectedError == nil {
+				deployed, err := clients.AppClient().GetDeployed(ctx, app.TeamID)
+				require.NoError(t, err)
+				assert.Equal(t, app.AppID, deployed.AppID)
+				local, err := clients.AppClient().GetLocal(ctx, app.TeamID)
+				require.NoError(t, err)
+				assert.Empty(t, local.AppID)
+			}
 			if tc.expectedUpdate {
 				clientsMock.API.AssertCalled(
 					t,
@@ -699,7 +722,7 @@ func TestInstall(t *testing.T) {
 	}
 }
 
-func TestInstallLocalApp(t *testing.T) {
+func TestInstallDev(t *testing.T) {
 	mockEnterpriseID := "E001"
 	mockTeamID := "T001"
 	mockTeamDomain := "sandbox"
@@ -1192,6 +1215,60 @@ func TestInstallLocalApp(t *testing.T) {
 			expectedInstallState: types.InstallSuccess,
 			expectedUpdate:       false,
 		},
+		"reinstall an existing bolt app saves the enterprise ID of the session": {
+			mockApp: types.App{
+				AppID:  "A004",
+				IsDev:  true,
+				TeamID: mockTeamID,
+				UserID: mockUserID,
+			},
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				EnterpriseID: &mockEnterpriseID,
+				TeamID:       &mockTeamID,
+				TeamName:     &mockTeamDomain,
+				UserID:       &mockUserID,
+			},
+			mockManifest: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					DisplayInformation: types.DisplayInformation{
+						Name: "example-3",
+					},
+					Features: &types.AppFeatures{
+						BotUser: types.BotUser{
+							DisplayName: "example-3",
+						},
+					},
+					Settings: &types.AppSettings{
+						SocketModeEnabled: &mockTrue,
+					},
+				},
+			},
+			mockAPICreateError: slackerror.New(slackerror.ErrAppCreate),
+			mockAPIUpdate: api.UpdateAppResult{
+				AppID: "A004",
+			},
+			mockAPIInstallState:     types.InstallSuccess,
+			mockManifestSource:      config.ManifestSourceLocal,
+			mockManifestHashInitial: cache.Hash("123"),
+			mockManifestHashUpdated: cache.Hash("789"),
+			mockIsTTY:               true,
+			expectedApp: types.App{
+				AppID:        "A004",
+				EnterpriseID: mockEnterpriseID,
+				IsDev:        true,
+				TeamID:       mockTeamID,
+				UserID:       mockUserID,
+			},
+			expectedCreate:       false,
+			expectedInstallState: types.InstallSuccess,
+			expectedUpdate:       false,
+		},
 		"create and install a new bolt app when manifest is remote": {
 			mockApp: types.App{},
 			mockAPICreate: api.CreateAppResult{
@@ -1357,6 +1434,10 @@ func TestInstallLocalApp(t *testing.T) {
 
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
+			recorder := tracetest.NewSpanRecorder()
+			previousTracerProvider := otel.GetTracerProvider()
+			otel.SetTracerProvider(sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)))
+			t.Cleanup(func() { otel.SetTracerProvider(previousTracerProvider) })
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.IO.On("IsTTY").Return(tc.mockIsTTY)
@@ -1467,17 +1548,32 @@ func TestInstallLocalApp(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, _, state, err := InstallLocalApp(
+			app, _, state, err := Install(
 				ctx,
 				clients,
-				tc.mockOrgGrantWorkspaceID,
 				tc.mockAuth,
 				tc.mockApp,
+				tc.mockOrgGrantWorkspaceID,
+				true,
 			)
+			var installAttributes []attribute.KeyValue
+			for _, span := range recorder.Ended() {
+				if span.Name() == "pkg.apps.install" {
+					installAttributes = span.Attributes()
+				}
+			}
+			assert.Contains(t, installAttributes, attribute.Bool("dev", true))
 
 			require.NoError(t, err)
 			assert.Equal(t, tc.expectedInstallState, state)
 			assert.Equal(t, tc.expectedApp, app)
+			local, err := clients.AppClient().GetLocal(ctx, app.TeamID)
+			require.NoError(t, err)
+			assert.Equal(t, app.AppID, local.AppID)
+			assert.Equal(t, app.EnterpriseID, local.EnterpriseID)
+			deployed, err := clients.AppClient().GetDeployed(ctx, app.TeamID)
+			require.NoError(t, err)
+			assert.Empty(t, deployed.AppID)
 			if tc.expectedUpdate {
 				clientsMock.API.AssertCalled(
 					t,
