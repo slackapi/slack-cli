@@ -235,8 +235,9 @@ func download(ctx context.Context, url string, dstFilePath string) error {
 }
 
 // backupBinary links the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary.
-// A binary that can't be linked, like one owned by another user on Linux with protected hard links, is copied instead.
-// Windows moves the binary, since a running binary there can't be replaced until it's moved.
+// A binary that can't be linked, like one owned by another user on Linux with protected hard links, is copied instead,
+// and moved when it can't be copied either. Windows moves the binary, since a running binary there can't be replaced
+// until it's moved.
 func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, error) {
 	// Create folder for the current binary to be moved to
 	backupFolderForOldBinaries := filepath.Join(binaryFolderPath, "backups")
@@ -259,6 +260,9 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 		if errors.Is(err, fs.ErrPermission) {
 			err = replaceFileWithCopy(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		}
+		if err != nil {
+			err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 		}
 	}
 	if err != nil {
@@ -308,20 +312,18 @@ func replaceFile(src string, dst string) error {
 	return os.Rename(tempPath, dst)
 }
 
-// restoreBinary undoes a partial upgrade and replaces the old binary in its original location. A backup
+// restoreBinary undoes a partial upgrade and replaces the old binary in its original location before it
+// removes the extracted update, so a failed cleanup still leaves the previous version in place. A backup
 // that can't be linked, like one owned by another user on Linux with protected hard links, is moved back.
 func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, originalOldBinaryLocation string) error {
-	// Delete the folder create for the new binary
-	err := os.RemoveAll(updatedBinaryFolderPath)
-	if err != nil {
-		return err
-	}
-
-	err = replaceFile(newPathToOldBinary, originalOldBinaryLocation)
+	err := replaceFile(newPathToOldBinary, originalOldBinaryLocation)
 	if errors.Is(err, fs.ErrPermission) {
 		err = os.Rename(newPathToOldBinary, originalOldBinaryLocation)
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	return os.RemoveAll(updatedBinaryFolderPath)
 }
 
 // getUpdateFilename returns name of the archive that contains the upgrade for

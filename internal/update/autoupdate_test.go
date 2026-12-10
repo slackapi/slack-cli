@@ -82,6 +82,35 @@ func TestUpgradeFromLocalFile_copiesUnlinkableBinary(t *testing.T) {
 	require.Equal(t, os.FileMode(0700), info.Mode().Perm())
 }
 
+func TestUpgradeFromLocalFile_movesUncopyableBinary(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0100))
+	originalLinkFile := linkFile
+	t.Cleanup(func() { linkFile = originalLinkFile })
+	linkFile = func(src string, dst string) error {
+		if src == oldBinary {
+			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrPermission}
+		}
+		return os.Link(src, dst)
+	}
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.NoError(t, err)
+	verifyFileContainsVersion(oldBinary, "v2.0.0", t)
+	info, err := os.Stat(filepath.Join(dir, "bin", "backups", "v1.0.0", "slack"))
+	require.NoError(t, err)
+	require.Equal(t, os.FileMode(0100), info.Mode().Perm())
+}
+
 func TestUpgradeFromLocalFile_keepsBinaryAfterFailedSwap(t *testing.T) {
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
@@ -292,6 +321,8 @@ func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
 	linkFile = func(src string, dst string) error {
 		if src == updatedBinary {
 			require.NoError(t, os.Remove(oldBinary))
+			require.NoError(t, os.Chmod(filepath.Dir(updatedBinary), 0500))
+			t.Cleanup(func() { _ = os.Chmod(filepath.Dir(updatedBinary), 0700) })
 			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrInvalid}
 		}
 		return os.Link(src, dst)
@@ -305,8 +336,8 @@ func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
 		PrintDebug:         func(string, ...any) {},
 	})
 	require.ErrorIs(t, err, fs.ErrInvalid)
+	require.ErrorIs(t, err, fs.ErrPermission)
 	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
-	require.NoDirExists(t, filepath.Dir(updatedBinary))
 }
 
 func TestUpgradeFromLocalFile_retriesAfterRestore(t *testing.T) {
