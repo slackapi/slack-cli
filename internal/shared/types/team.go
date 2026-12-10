@@ -16,11 +16,6 @@ package types
 
 import "strings"
 
-type SlackTeam struct {
-	ID       string `json:"team_id,omitempty" yaml:"team_id,omitempty"`
-	TeamName string `json:"team_name,omitempty" yaml:"team_name,omitempty"`
-}
-
 // Team model with fields that match what is returned from the team.info method
 // Method documentation: https://docs.slack.dev/reference/methods/team.info
 type TeamInfo struct {

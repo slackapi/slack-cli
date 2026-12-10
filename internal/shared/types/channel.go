@@ -14,11 +14,6 @@
 
 package types
 
-type SlackChannel struct {
-	ID          string `json:"channel_id,omitempty" yaml:"channel_id,omitempty"`
-	ChannelName string `json:"channel_name,omitempty" yaml:"channel_name,omitempty"`
-}
-
 // Channel model with fields that match what is returned from the conversations.info method
 // Method documentation: https://docs.slack.dev/reference/methods/conversations.info
 type ChannelInfo struct {
