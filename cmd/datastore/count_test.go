@@ -336,6 +336,111 @@ func TestCountCommand(t *testing.T) {
 				unstableFlag = false
 			},
 		},
+		"errors when the remote manifest cannot be fetched": {
+			CmdArgs: []string{"--unstable"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				manifestMock := &app.ManifestMockObject{}
+				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.SlackYaml{}, slackerror.New(slackerror.ErrHTTPRequestFailed))
+				cm.AppClient.Manifest = manifestMock
+			},
+			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			Teardown: func() {
+				unstableFlag = false
+			},
+		},
+		"errors when the app has no datastores": {
+			CmdArgs: []string{"--unstable"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				manifestMock := &app.ManifestMockObject{}
+				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{}, nil)
+				cm.AppClient.Manifest = manifestMock
+			},
+			ExpectedErrorStrings: []string{"No datastores are associated with this app"},
+			Teardown: func() {
+				unstableFlag = false
+			},
+		},
+		"errors when the selected datastore has no primary key": {
+			CmdArgs: []string{"--unstable"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				manifestMock := &app.ManifestMockObject{}
+				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
+					Datastores: map[string]types.ManifestDatastore{"numbers": {}},
+				}, nil)
+				cm.AppClient.Manifest = manifestMock
+				cm.IO.On("SelectPrompt", mock.Anything, "Select a datastore", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Option: "numbers"}, nil)
+			},
+			ExpectedError: slackerror.New(slackerror.ErrDatastoreNotFound),
+			Teardown: func() {
+				unstableFlag = false
+			},
+		},
+		"prompts for an attribute that is not in the datastore": {
+			CmdArgs: []string{"--unstable"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				manifestMock := &app.ManifestMockObject{}
+				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
+					Datastores: map[string]types.ManifestDatastore{
+						"numbers": {PrimaryKey: "n", Attributes: map[string]types.ManifestAttribute{"n": {Type: "number"}}},
+					},
+				}, nil)
+				cm.AppClient.Manifest = manifestMock
+				cm.IO.On("SelectPrompt", mock.Anything, "Select a datastore", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Option: "numbers"}, nil)
+				cm.IO.On("InputPrompt", mock.Anything, "Enter an expression", mock.Anything).Return("#count > :num", nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Select an attribute for '#count'", []string{"n"}, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Option: "n"}, nil)
+				cm.IO.On("InputPrompt", mock.Anything, "Enter a value for ':num'", mock.Anything).Return("12", nil)
+				cm.API.On("AppsDatastoreCount", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.AppDatastoreCountResult{Datastore: "numbers", Count: 2}, nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertCalled(t, "AppsDatastoreCount", mock.Anything, mock.Anything, types.AppDatastoreCount{
+					Datastore:            "numbers",
+					App:                  "A001",
+					Expression:           "#count > :num",
+					ExpressionAttributes: map[string]any{"#count": "n"},
+					ExpressionValues:     map[string]any{":num": "12"},
+				})
+			},
+			Teardown: func() {
+				unstableFlag = false
+			},
+		},
+		"uses the attributes flag for an attribute that is not in the datastore": {
+			CmdArgs: []string{"--unstable"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				manifestMock := &app.ManifestMockObject{}
+				manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
+					Datastores: map[string]types.ManifestDatastore{
+						"numbers": {PrimaryKey: "n", Attributes: map[string]types.ManifestAttribute{"n": {Type: "number"}}},
+					},
+				}, nil)
+				cm.AppClient.Manifest = manifestMock
+				cm.IO.On("SelectPrompt", mock.Anything, "Select a datastore", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Option: "numbers"}, nil)
+				cm.IO.On("InputPrompt", mock.Anything, "Enter an expression", mock.Anything).Return("#count > :num", nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Select an attribute for '#count'", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: `{"#count":"n"}`}, nil)
+				cm.IO.On("InputPrompt", mock.Anything, "Enter a value for ':num'", mock.Anything).Return("12", nil)
+				cm.API.On("AppsDatastoreCount", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.AppDatastoreCountResult{Datastore: "numbers", Count: 2}, nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertCalled(t, "AppsDatastoreCount", mock.Anything, mock.Anything, types.AppDatastoreCount{
+					Datastore:            "numbers",
+					App:                  "A001",
+					Expression:           "#count > :num",
+					ExpressionAttributes: map[string]any{"#count": "n"},
+					ExpressionValues:     map[string]any{":num": "12"},
+				})
+			},
+			Teardown: func() {
+				unstableFlag = false
+			},
+		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
 		cmd := NewCountCommand(clients)
 		cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
