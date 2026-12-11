@@ -687,6 +687,47 @@ func TestInstall(t *testing.T) {
 			},
 			expectedUpdate: true,
 		},
+		"installs an app whose manifest has oauth config without scopes": {
+			mockApp: types.App{
+				AppID:  "A010",
+				TeamID: mockTeamID,
+			},
+			mockAPIInstallState: types.InstallSuccess,
+			mockAPIUpdate: api.UpdateAppResult{
+				AppID: "A010",
+			},
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				TeamID:   &mockTeamID,
+				TeamName: &mockTeamDomain,
+				UserID:   &mockUserID,
+			},
+			mockManifestAppLocal: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					OAuthConfig: &types.OAuthConfig{
+						RedirectURLs: []string{"https://example.com/oauth"},
+					},
+				},
+			},
+			mockManifestSource:     config.ManifestSourceRemote,
+			mockManifestSourceFlag: string(config.ManifestSourceLocal),
+			expectedApp: types.App{
+				AppID:  "A010",
+				TeamID: mockTeamID,
+			},
+			expectedInstallState: types.InstallSuccess,
+			expectedManifest: types.AppManifest{
+				OAuthConfig: &types.OAuthConfig{
+					RedirectURLs: []string{"https://example.com/oauth"},
+				},
+			},
+			expectedUpdate: true,
+		},
 	}
 
 	for name, tc := range tests {

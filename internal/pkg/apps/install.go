@@ -198,7 +198,7 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 	}
 
 	botScopes := []string{}
-	if manifest.OAuthConfig != nil {
+	if manifest.OAuthConfig != nil && manifest.OAuthConfig.Scopes != nil {
 		botScopes = manifest.OAuthConfig.Scopes.Bot
 	}
 
