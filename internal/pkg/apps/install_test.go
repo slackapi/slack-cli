@@ -530,6 +530,163 @@ func TestInstall(t *testing.T) {
 			},
 			expectedUpdate: true,
 		},
+		"errors if creating the app fails": {
+			mockApp:            types.App{},
+			mockAPICreateError: slackerror.New(slackerror.ErrAppCreate),
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				TeamID:   &mockTeamID,
+				TeamName: &mockTeamDomain,
+				UserID:   &mockUserID,
+			},
+			mockManifestSource: config.ManifestSourceLocal,
+			mockManifestAppLocal: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					DisplayInformation: types.DisplayInformation{
+						Name: "example-create",
+					},
+				},
+			},
+			expectedApp:   types.App{},
+			expectedError: slackerror.New(slackerror.ErrAppInstall),
+			expectedManifest: types.AppManifest{
+				DisplayInformation: types.DisplayInformation{
+					Name: "example-create",
+				},
+			},
+			expectedCreate: true,
+		},
+		"errors if updating the app fails": {
+			mockApp: types.App{
+				AppID:  "A007",
+				TeamID: mockTeamID,
+			},
+			mockAPIUpdateError: slackerror.New(slackerror.ErrAppAdd),
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				TeamID:   &mockTeamID,
+				TeamName: &mockTeamDomain,
+				UserID:   &mockUserID,
+			},
+			mockManifestAppLocal: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					DisplayInformation: types.DisplayInformation{
+						Name: "example-update",
+					},
+				},
+			},
+			mockManifestSource:     config.ManifestSourceRemote,
+			mockManifestSourceFlag: string(config.ManifestSourceLocal),
+			expectedApp: types.App{
+				AppID:  "A007",
+				TeamID: mockTeamID,
+			},
+			expectedError: slackerror.New(slackerror.ErrAppAdd),
+			expectedManifest: types.AppManifest{
+				DisplayInformation: types.DisplayInformation{
+					Name: "example-update",
+				},
+			},
+			expectedUpdate: true,
+		},
+		"errors if installing the app fails": {
+			mockApp: types.App{
+				AppID:  "A008",
+				TeamID: mockTeamID,
+			},
+			mockAPIInstallError: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			mockAPIUpdate: api.UpdateAppResult{
+				AppID: "A008",
+			},
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				TeamID:   &mockTeamID,
+				TeamName: &mockTeamDomain,
+				UserID:   &mockUserID,
+			},
+			mockManifestAppLocal: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					DisplayInformation: types.DisplayInformation{
+						Name: "example-install",
+					},
+				},
+			},
+			mockManifestSource:     config.ManifestSourceRemote,
+			mockManifestSourceFlag: string(config.ManifestSourceLocal),
+			expectedApp: types.App{
+				AppID:  "A008",
+				TeamID: mockTeamID,
+			},
+			expectedError: slackerror.New(slackerror.ErrAppInstall),
+			expectedManifest: types.AppManifest{
+				DisplayInformation: types.DisplayInformation{
+					Name: "example-install",
+				},
+			},
+			expectedUpdate: true,
+		},
+		"returns the pending state when the install request awaits admin approval": {
+			mockApp: types.App{
+				AppID:  "A009",
+				TeamID: mockTeamID,
+			},
+			mockAPIInstallState: types.InstallRequestPending,
+			mockAPIUpdate: api.UpdateAppResult{
+				AppID: "A009",
+			},
+			mockAuth: types.SlackAuth{
+				TeamID:     mockTeamID,
+				TeamDomain: mockTeamDomain,
+				Token:      mockToken,
+				UserID:     mockUserID,
+			},
+			mockAuthSession: api.AuthSession{
+				TeamID:   &mockTeamID,
+				TeamName: &mockTeamDomain,
+				UserID:   &mockUserID,
+			},
+			mockManifestAppLocal: types.SlackYaml{
+				AppManifest: types.AppManifest{
+					OAuthConfig: &types.OAuthConfig{
+						Scopes: &types.ManifestScopes{
+							Bot: []string{"chat:write"},
+						},
+					},
+					OutgoingDomains: &[]string{"example.com"},
+				},
+			},
+			mockManifestSource:     config.ManifestSourceRemote,
+			mockManifestSourceFlag: string(config.ManifestSourceLocal),
+			expectedApp: types.App{
+				AppID:  "A009",
+				TeamID: mockTeamID,
+			},
+			expectedInstallState: types.InstallRequestPending,
+			expectedManifest: types.AppManifest{
+				OAuthConfig: &types.OAuthConfig{
+					Scopes: &types.ManifestScopes{
+						Bot: []string{"chat:write"},
+					},
+				},
+				OutgoingDomains: &[]string{"example.com"},
+			},
+			expectedUpdate: true,
+		},
 	}
 
 	for name, tc := range tests {
