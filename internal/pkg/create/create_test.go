@@ -839,6 +839,50 @@ func Test_moveDirEntries(t *testing.T) {
 	}
 }
 
+func Test_resolvesToEmptyWorkingDir(t *testing.T) {
+	tests := map[string]struct {
+		existingFiles []string
+		otherPath     bool
+		symlinkPath   bool
+		expected      bool
+	}{
+		"the absolute path of the empty working directory resolves to it": {
+			expected: true,
+		},
+		"a symlink to the empty working directory resolves to it": {
+			symlinkPath: true,
+			expected:    true,
+		},
+		"the absolute path of the working directory with files does not resolve": {
+			existingFiles: []string{"README.md"},
+			expected:      false,
+		},
+		"the absolute path of another directory does not resolve": {
+			otherPath: true,
+			expected:  false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			fs := afero.NewOsFs()
+			workingDirPath := filepath.Join(t.TempDir(), "project")
+			require.NoError(t, os.MkdirAll(workingDirPath, 0755))
+			for _, file := range tc.existingFiles {
+				require.NoError(t, os.WriteFile(filepath.Join(workingDirPath, file), []byte{}, 0644))
+			}
+			appPath := workingDirPath
+			if tc.otherPath {
+				appPath = t.TempDir()
+			}
+			if tc.symlinkPath {
+				appPath = filepath.Join(t.TempDir(), "link")
+				require.NoError(t, os.Symlink(workingDirPath, appPath))
+			}
+			assert.Equal(t, tc.expected, resolvesToEmptyWorkingDir(fs, appPath, workingDirPath))
+		})
+	}
+}
+
 func TestCreate_appPath(t *testing.T) {
 	tests := map[string]struct {
 		appPath              string
@@ -927,6 +971,7 @@ func TestCreate_appPath(t *testing.T) {
 
 func TestCreate_workingDirectory(t *testing.T) {
 	tests := map[string]struct {
+		absoluteAppPath      bool
 		displayName          string
 		existingDirs         []string
 		existingFiles        []string
@@ -941,6 +986,12 @@ func TestCreate_workingDirectory(t *testing.T) {
 			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
 			expectedManifestName: `"name": "Tails"`,
 			expectedPackageName:  `"name": "js.bolt.tails"`,
+		},
+		"creates the project in the current directory named after its absolute path": {
+			absoluteAppPath:      true,
+			expectedFiles:        []string{".slack/hooks.json", "manifest.json", "package.json"},
+			expectedManifestName: `"name": "project"`,
+			expectedPackageName:  `"name": "project"`,
 		},
 		"creates the project beside a git directory and removes a stale staging directory": {
 			existingDirs:         []string{".git", ".slack-create-123/app"},
@@ -998,8 +1049,12 @@ func TestCreate_workingDirectory(t *testing.T) {
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
 				c.Fs = afero.NewOsFs()
 			})
+			appPath := "."
+			if tc.absoluteAppPath {
+				appPath = workingDirPath
+			}
 			createArgs := CreateArgs{
-				AppPath:     ".",
+				AppPath:     appPath,
 				DisplayName: tc.displayName,
 				Template:    Template{path: templateDirPath, isLocal: true},
 			}
