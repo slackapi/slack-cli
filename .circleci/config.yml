@@ -369,6 +369,10 @@ jobs:
       - attach_workspace:
           at: << parameters.artifact_dir >>
       - run:
+          name: "Remove the saved build version from the artifacts folder"
+          command: |
+            rm -f << parameters.artifact_dir >>/build_version
+      - run:
           name: "Upload binaries to S3 bucket"
           command: |
             if [ -n "${CIRCLE_TAG}" ]; then export GIT_REF=$CIRCLE_TAG; else export GIT_REF=$CIRCLE_BRANCH; fi
