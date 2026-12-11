@@ -59,13 +59,13 @@ type constraint struct {
 }
 
 type ErrorDetail struct {
-	Code             string                 `json:"code,omitempty"`
-	Constraint       constraint             `json:"constraint,omitempty"`
-	Message          string                 `json:"message,omitempty"`
-	Pointer          string                 `json:"pointer,omitempty"`
-	Remediation      string                 `json:"remediation,omitempty"`
-	RelatedComponent string                 `json:"related_component,omitempty"`
-	Item             map[string]interface{} `json:"item,omitempty"`
+	Code             string         `json:"code,omitempty"`
+	Constraint       constraint     `json:"constraint,omitempty"`
+	Message          string         `json:"message,omitempty"`
+	Pointer          string         `json:"pointer,omitempty"`
+	Remediation      string         `json:"remediation,omitempty"`
+	RelatedComponent string         `json:"related_component,omitempty"`
+	Item             map[string]any `json:"item,omitempty"`
 }
 
 type ErrorDetails []ErrorDetail
