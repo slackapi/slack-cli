@@ -816,7 +816,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrFailedDatastoreOperation: {
 		Code:        ErrFailedDatastoreOperation,
 		Message:     "Failed while managing datastore infrastructure",
-		Remediation: "Please try again and reach out to feedback@slack.com if the problem persists.",
+		Remediation: "Please try again and reach out to support if the problem persists: https://slack.com/help/requests/new",
 	},
 
 	ErrFailedExport: {
@@ -852,7 +852,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrFeedbackNotSent: {
 		Code:        ErrFeedbackNotSent,
 		Message:     "The feedback could not be sent",
-		Remediation: fmt.Sprintf("Share feedback another way with %s or send a message to feedback@slack.com", style.Commandf("feedback", false)),
+		Remediation: fmt.Sprintf("Share feedback another way with %s or contact us at https://slack.com/help/requests/new", style.Commandf("feedback", false)),
 	},
 
 	ErrFileRejected: {
@@ -949,7 +949,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrInternal: {
 		Code:        ErrInternal,
 		Message:     "An internal error has occurred with the Slack platform",
-		Remediation: "Please reach out to feedback@slack.com if the problem persists.",
+		Remediation: "Please reach out to support if the problem persists: https://slack.com/help/requests/new",
 	},
 
 	ErrInvalidApp: {
@@ -1108,7 +1108,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrInvalidS3Key: {
 		Code:        ErrInvalidS3Key,
 		Message:     "An internal error occurred",
-		Remediation: "Please reach out to feedback@slack.com if the problem persists.",
+		Remediation: "Please reach out to support if the problem persists: https://slack.com/help/requests/new",
 	},
 
 	ErrInvalidSandboxArchiveTTL: {

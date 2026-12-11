@@ -291,7 +291,7 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedOutputs: []string{
-				"feedback@slack.com",
+				"https://slack.com/help/requests/new",
 				"https://docs.slack.dev/developer-support",
 			},
 		},

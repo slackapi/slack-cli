@@ -80,6 +80,7 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 		if err != nil {
 			return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
+		createInWorkingDir = resolvesToEmptyWorkingDir(clients.Fs, createArgs.AppPath, workingDirPath)
 	}
 
 	// --name flag overrides only the display name, preserving the path from the argument
@@ -237,6 +238,24 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 func isWorkingDirPath(input string) bool {
 	trimmed := strings.TrimSpace(input)
 	return trimmed != "" && filepath.Clean(trimmed) == "."
+}
+
+// resolvesToEmptyWorkingDir returns if the app path argument, such as the
+// absolute path of the current directory, names the working directory while
+// it's empty, so the project is created in it instead of in a numbered
+// directory beside it. The directories are compared as files, so a path
+// through a symlink or with another case on a case-insensitive file system
+// also matches.
+func resolvesToEmptyWorkingDir(fs afero.Fs, input string, workingDirPath string) bool {
+	appPathInfo, err := fs.Stat(strings.TrimSpace(input))
+	if err != nil {
+		return false
+	}
+	workingDirInfo, err := fs.Stat(workingDirPath)
+	if err != nil || !os.SameFile(appPathInfo, workingDirInfo) {
+		return false
+	}
+	return checkEmptyDir(fs, workingDirPath) == nil
 }
 
 // stagingDirPrefix starts the name of the directory a template is written to
