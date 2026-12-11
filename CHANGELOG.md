@@ -1,5 +1,36 @@
 # slack-cli
 
+## 4.16.0
+
+### Minor Changes
+
+- dcf4e42: The `slack create` command now creates the project in the current directory when it's given the path of that directory, like `slack create "$(pwd)"`, and the directory is empty, instead of creating another directory beside it.
+- dfe84b2: The `slack delete` command now suggests running `slack uninstall` first when an app can't be deleted because it's still installed.
+- e6e408b: The `slack trigger create` command now takes the `--manifest-source` flag that `slack app install`, `slack run` and `slack deploy` already have, so manifest differences found while it installs the app can be resolved without a prompt.
+
+### Patch Changes
+
+- 53cd441: `slack run` and `slack activity --tail` now keep showing activity logs after the login token expires, instead of exiting with a `token_expired` error.
+- 5e2ec73: Saving the project's `.slack/apps.json` and `.slack/apps.dev.json` files no longer leaves them empty for a moment, so a command stopped partway through keeps its saved apps.
+- 3ecccc9: Commands stopped with Ctrl+C or a `SIGTERM`, such as `slack activity --tail`, no longer risk removing the deployed apps saved in the project's `.slack/apps.json` file.
+- 9bce6e5: The `slack feedback` command now skips prompts with the `--force` flag and prints every feedback option, and the feedback options have clearer names.
+- 7d29bde: `slack feedback` and the `failed_datastore_operation`, `feedback_not_sent`, `internal_error`, and `invalid_s3_key` errors now point to the Slack help form at https://slack.com/help/requests/new, instead of the retired feedback@slack.com address.
+- a3ce2f6: Errors from the `team.info`, `conversations.info`, and `users.info` Slack API methods now name the method that returned them.
+- 21ac192: Fixed a crash when installing an app whose manifest has `oauth_config` with `redirect_urls` but no `scopes`.
+- e55ef8e: Commands that create, update or validate an app from its project manifest no longer drop `features.assistant_view.actions` or `features.code_channels.suppress_mention_ephemeral`.
+- f128a15: Commands that create, update or validate an app from its project manifest no longer drop `oauth_config.is_enterprise_managed_auth_supported`.
+- 4b89b7d: Commands that create, update or validate an app from its project manifest no longer drop the `description` or `icon_emoji` of each `mcp_servers` entry.
+- 1523f6f: Commands that create, update or validate an app from its project manifest no longer drop `features.search.slackbot_metadata`, and no longer send `features.search.enable_ai_answers`, which the app manifest reference doesn't include.
+- 393ac4c: Commands that read the app manifest now accept `workflows` suggested trigger inputs written as objects, like `{ "value": "..." }`, instead of failing to parse the manifest.
+- 8d3a28a: `slack run` now reinstalls the app after manifest changes, and removes it on exit with `--cleanup`, after the login token expires, instead of failing with a `token_expired` error.
+- 602413d: The `slack trigger access` command now suggests the `--include-app-collaborators` flag when it can't ask whether to include app collaborators in a non-interactive terminal.
+- 8fac488: Fixed `slack trigger list` repeating the triggers from earlier pages each time you choose to show more triggers.
+- be1a18f: An interrupted update from `slack upgrade` or the update prompt, such as one stopped by a `SIGTERM` or a shutdown, no longer leaves the CLI missing on macOS and Linux.
+- 8c57690: Updating the CLI keeps a working `slack` binary in place when the current binary can't be hard linked into the backup, and restores the previous version when placing the update fails on Windows.
+- a0547d4: Commands run without an interactive terminal, such as by a coding agent, no longer exit with a `prompt_error` when an update check finds a new version. The update notice still prints, without the auto-update prompt.
+- 9c251e8: An update from `slack upgrade` or the update prompt that fails and then can't restore the previous version now shows why the restore failed, alongside why the update failed.
+- 502d222: The CLI no longer hangs at startup on Windows when it runs without a console window and with redirected input or output.
+
 ## 4.15.0
 
 ### Minor Changes
