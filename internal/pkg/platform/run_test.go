@@ -101,12 +101,12 @@ func Test_Run(t *testing.T) {
 				require.NoError(t, afero.WriteFile(clients.Fs, ".env", []byte(tc.dotenv), 0o600))
 			}
 			installed := false
-			originalInstallLocalAppFunc := installLocalAppFunc
-			installLocalAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ string, _ types.SlackAuth, app types.App) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+			originalInstallAppFunc := installAppFunc
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
 				installed = true
 				return app, api.DeveloperAppInstallResult{}, tc.installState, tc.installErr
 			}
-			t.Cleanup(func() { installLocalAppFunc = originalInstallLocalAppFunc })
+			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
 
 			state, err := Run(ctx, clients, RunArgs{
 				App:  types.App{AppID: "A123"},
