@@ -16,54 +16,71 @@ package style
 
 import (
 	"os"
-	"path/filepath"
 	"testing"
-	"time"
 
+	"github.com/charmbracelet/x/term"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func Test_detectDarkBackground(t *testing.T) {
 	tests := map[string]struct {
-		files func(t *testing.T) (in *os.File, out *os.File)
+		inTerminal    bool
+		outTerminal   bool
+		expectedQuery bool
+		expectedDark  bool
 	}{
-		"pipes for input and output": {
-			files: func(t *testing.T) (*os.File, *os.File) {
-				inR, inW, err := os.Pipe()
-				require.NoError(t, err)
-				outR, outW, err := os.Pipe()
-				require.NoError(t, err)
-				t.Cleanup(func() {
-					for _, f := range []*os.File{inR, inW, outR, outW} {
-						_ = f.Close()
-					}
-				})
-				return inR, outW
-			},
+		"queries the terminal when input and output are terminals": {
+			inTerminal:    true,
+			outTerminal:   true,
+			expectedQuery: true,
+			expectedDark:  false,
 		},
-		"regular file for input and output": {
-			files: func(t *testing.T) (*os.File, *os.File) {
-				f, err := os.Create(filepath.Join(t.TempDir(), "stream"))
-				require.NoError(t, err)
-				t.Cleanup(func() { _ = f.Close() })
-				return f, f
-			},
+		"does not query the terminal for redirected streams (#997)": {
+			inTerminal:    false,
+			outTerminal:   false,
+			expectedQuery: false,
+			expectedDark:  true,
+		},
+		"does not query the terminal for redirected input (#997)": {
+			inTerminal:    false,
+			outTerminal:   true,
+			expectedQuery: false,
+			expectedDark:  true,
+		},
+		"does not query the terminal for redirected output (#997)": {
+			inTerminal:    true,
+			outTerminal:   false,
+			expectedQuery: false,
+			expectedDark:  true,
 		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
-			in, out := tc.files(t)
-			done := make(chan bool, 1)
-			go func() {
-				done <- detectDarkBackground(in, out)
-			}()
-			select {
-			case dark := <-done:
-				assert.True(t, dark)
-			case <-time.After(5 * time.Second):
-				t.Fatal("detectDarkBackground blocked on non-terminal streams")
+			in, inW, err := os.Pipe()
+			require.NoError(t, err)
+			outR, out, err := os.Pipe()
+			require.NoError(t, err)
+			t.Cleanup(func() {
+				for _, f := range []*os.File{in, inW, outR, out} {
+					_ = f.Close()
+				}
+			})
+			terminals := map[uintptr]bool{
+				in.Fd():  tc.inTerminal,
+				out.Fd(): tc.outTerminal,
 			}
+			isTerminal := func(fd uintptr) bool {
+				return terminals[fd]
+			}
+			queried := false
+			query := func(_ term.File, _ term.File) bool {
+				queried = true
+				return false
+			}
+			dark := detectDarkBackground(in, out, isTerminal, query)
+			assert.Equal(t, tc.expectedQuery, queried)
+			assert.Equal(t, tc.expectedDark, dark)
 		})
 	}
 }
