@@ -691,6 +691,19 @@ func Test_manageNamedEntities(t *testing.T) {
 	accessActionLabels := []string{"grant access", "revoke access", "cancel"}
 	grantEntityLabels := []string{"grant a user access", "grant a channel access", "grant a workspace access", "grant an organization access", "cancel"}
 	revokeEntityLabels := []string{"revoke a user's access", "revoke a channel's access", "revoke a workspace's access", "revoke an organization's access", "cancel"}
+	failSet := func(cm *shared.ClientsMock) {
+		cm.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", mock.Anything).Return(false, nil)
+		cm.API.On("TriggerPermissionsSet", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return([]string{}, slackerror.New("set failed"))
+	}
+	failAdd := func(cm *shared.ClientsMock) {
+		cm.API.On("TriggerPermissionsAddEntities", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return(slackerror.New("add failed"))
+	}
+	failRemove := func(cm *shared.ClientsMock) {
+		cm.API.On("TriggerPermissionsRemoveEntities", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+			Return(slackerror.New("remove failed"))
+	}
 	tests := map[string]struct {
 		flags             accessCmdFlags
 		accessType        types.Permission
@@ -956,6 +969,106 @@ func Test_manageNamedEntities(t *testing.T) {
 					Return(iostreams.SelectPromptResponse{}, slackerror.New("prompt failed"))
 			},
 			expectedErrorText: "prompt failed",
+		},
+		"returns the error when setting a user as the only access fails": {
+			flags:             accessCmdFlags{users: "U1", grant: true},
+			accessType:        types.PermissionEveryone,
+			setup:             failSet,
+			expectedErrorText: "set failed",
+		},
+		"returns the error when adding a user to the access list fails": {
+			flags:             accessCmdFlags{users: "U1", grant: true},
+			accessType:        types.PermissionNamedEntities,
+			setup:             failAdd,
+			expectedErrorText: "add failed",
+		},
+		"returns the error when removing a user from the access list fails": {
+			flags:             accessCmdFlags{users: "U1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			accessList:        []string{"U1"},
+			setup:             failRemove,
+			expectedErrorText: "remove failed",
+		},
+		"returns the error when setting a channel as the only access fails": {
+			flags:             accessCmdFlags{channels: "C1", grant: true},
+			accessType:        types.PermissionEveryone,
+			setup:             failSet,
+			expectedErrorText: "set failed",
+		},
+		"returns the error when adding a channel to the access list fails": {
+			flags:             accessCmdFlags{channels: "C1", grant: true},
+			accessType:        types.PermissionNamedEntities,
+			setup:             failAdd,
+			expectedErrorText: "add failed",
+		},
+		"returns the error when removing a channel from the access list fails": {
+			flags:             accessCmdFlags{channels: "C1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			accessList:        []string{"C1"},
+			setup:             failRemove,
+			expectedErrorText: "remove failed",
+		},
+		"returns the error when setting a workspace as the only access fails": {
+			flags:             accessCmdFlags{workspaces: "T1", grant: true},
+			accessType:        types.PermissionEveryone,
+			setup:             failSet,
+			expectedErrorText: "set failed",
+		},
+		"returns the error when adding a workspace to the access list fails": {
+			flags:             accessCmdFlags{workspaces: "T1", grant: true},
+			accessType:        types.PermissionNamedEntities,
+			setup:             failAdd,
+			expectedErrorText: "add failed",
+		},
+		"returns the error when removing a workspace from the access list fails": {
+			flags:             accessCmdFlags{workspaces: "T1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			accessList:        []string{"T1"},
+			setup:             failRemove,
+			expectedErrorText: "remove failed",
+		},
+		"returns the error when setting an organization as the only access fails": {
+			flags:             accessCmdFlags{organizations: "E1", grant: true},
+			accessType:        types.PermissionEveryone,
+			setup:             failSet,
+			expectedErrorText: "set failed",
+		},
+		"returns the error when adding an organization to the access list fails": {
+			flags:             accessCmdFlags{organizations: "E1", grant: true},
+			accessType:        types.PermissionNamedEntities,
+			setup:             failAdd,
+			expectedErrorText: "add failed",
+		},
+		"returns the error when removing an organization from the access list fails": {
+			flags:             accessCmdFlags{organizations: "E1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			accessList:        []string{"E1"},
+			setup:             failRemove,
+			expectedErrorText: "remove failed",
+		},
+		"returns the error when setting several entities as the only access fails": {
+			flags:             accessCmdFlags{users: "U1", channels: "C1", grant: true},
+			accessType:        types.PermissionEveryone,
+			setup:             failSet,
+			expectedErrorText: "set failed",
+		},
+		"returns the error when adding several entities to the access list fails": {
+			flags:             accessCmdFlags{users: "U1", channels: "C1", grant: true},
+			accessType:        types.PermissionNamedEntities,
+			setup:             failAdd,
+			expectedErrorText: "add failed",
+		},
+		"returns the error when removing several entities from the access list fails": {
+			flags:             accessCmdFlags{users: "U1", channels: "C1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			accessList:        []string{"U1", "C1"},
+			setup:             failRemove,
+			expectedErrorText: "remove failed",
+		},
+		"errors when revoking several entities from an empty access list": {
+			flags:             accessCmdFlags{users: "U1", channels: "C1", revoke: true},
+			accessType:        types.PermissionNamedEntities,
+			expectedErrorText: "Access list is empty",
 		},
 	}
 	for name, tc := range tests {
