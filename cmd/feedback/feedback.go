@@ -199,7 +199,7 @@ var SurveyStore = map[string]SlackSurvey{
 		URL:               url.URL{RawPath: "https://docs.slack.dev/developer-support"},
 		Info: func(ctx context.Context, clients *shared.ClientFactory) {
 			clients.IO.PrintInfo(ctx, false, "%s\n%s\n",
-				style.Secondary("You can send us a message at "+style.Highlight(email)),
+				style.Secondary("You can contact us at "+style.Highlight(supportURL)),
 				style.Secondary("Or, share your experiences at "+style.Highlight("https://docs.slack.dev/developer-support")),
 			)
 		},
@@ -273,7 +273,7 @@ func (s SlackSurvey) ShouldAsk(cfg config.SurveyConfig) (bool, error) {
 }
 
 const (
-	email       = "feedback@slack.com"
+	supportURL  = "https://slack.com/help/requests/new"
 	leadMessage = "Thanks for taking a moment to share your feedback!"
 )
 
