@@ -20,6 +20,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/gofrs/flock"
@@ -34,6 +35,7 @@ func Test_AutoUpdate(t *testing.T) {
 		installedVersion string
 		lockHeld         bool
 		movedBinary      bool
+		readOnlyFolder   bool
 		installErr       error
 		attempts         int
 		expectedCalls    int
@@ -52,6 +54,14 @@ func Test_AutoUpdate(t *testing.T) {
 			attempts:         1,
 			expectedCalls:    1,
 			expectedResult:   &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0", Error: "permission denied"},
+			expectedErr:      errors.New("permission denied"),
+		},
+		"records the error when the lock can't be taken": {
+			installedVersion: "v4.11.0",
+			readOnlyFolder:   true,
+			attempts:         1,
+			expectedCalls:    0,
+			expectedResult:   &AutoUpdateResult{From: "v4.11.0", To: "v4.12.0"},
 			expectedErr:      errors.New("permission denied"),
 		},
 		"skips while another update holds the lock": {
@@ -95,6 +105,14 @@ func Test_AutoUpdate(t *testing.T) {
 			require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0o755))
 			require.NoError(t, os.WriteFile(executablePath, fmt.Appendf(nil, scriptTemplate, "Using slack "+tc.installedVersion), 0o755))
 			lockPath := filepath.Join(filepath.Dir(binaryPath), "autoupdate.lock")
+			if tc.readOnlyFolder {
+				if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+					t.Skip("directory permissions are not enforced here")
+				}
+				binaryDir := filepath.Dir(binaryPath)
+				require.NoError(t, os.Chmod(binaryDir, 0o555))
+				t.Cleanup(func() { _ = os.Chmod(binaryDir, 0o755) })
+			}
 			clientsMock := shared.NewClientsMock()
 			clientsMock.Os.On("Executable").Return(executablePath, nil)
 			clientsMock.Os.On("UserHomeDir").Return(homeDir, nil)
@@ -128,18 +146,24 @@ func Test_AutoUpdate(t *testing.T) {
 				}
 				return os.WriteFile(binaryPath, fmt.Appendf(nil, scriptTemplate, "Using slack v4.12.0"), 0o755)
 			}
-			var err error
+			var updateErr error
 			for range tc.attempts {
-				err = AutoUpdate(ctx, clients, "v4.11.0", "4.12.0")
+				updateErr = AutoUpdate(ctx, clients, "v4.11.0", "4.12.0")
 			}
 			if tc.expectedErr != nil {
-				assert.ErrorContains(t, err, tc.expectedErr.Error())
+				assert.ErrorContains(t, updateErr, tc.expectedErr.Error())
 			} else {
-				assert.NoError(t, err)
+				assert.NoError(t, updateErr)
 			}
 			assert.Equal(t, tc.expectedCalls, calls)
 			result, err := readAutoUpdateResult(ctx, clients)
 			require.NoError(t, err)
+			if tc.readOnlyFolder {
+				assert.Equal(t, tc.expectedResult.From, result.From)
+				assert.Equal(t, tc.expectedResult.To, result.To)
+				assert.Contains(t, result.Error, tc.expectedErr.Error())
+				return
+			}
 			assert.Equal(t, tc.expectedResult, result)
 			require.NoError(t, holder.Unlock())
 			assert.FileExists(t, lockPath, "the lock file stays after unlocking")

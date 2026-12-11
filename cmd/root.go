@@ -133,8 +133,8 @@ func NewRootCommand(clients *shared.ClientFactory) *cobra.Command {
 				}
 			})
 
-			// Check for an CLI update in the background while the command runs
 			updateNotification = update.New(clients, version.Raw())
+			updateNotification.PrintAutoUpdateResult(cmd)
 			updateNotification.CheckForUpdateInBackground(ctx)
 
 			// Recommend the official Slack plugin when running inside Claude Code

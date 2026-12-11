@@ -42,8 +42,9 @@ var installUpdateFunc = func(ctx context.Context, c *CLIDependency, binaryPath s
 var versionPattern = regexp.MustCompile(`v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?`)
 
 // AutoUpdate installs the targetVersion of the CLI over the currentVersion and records the
-// result for the next command to report. It returns without installing or recording while
-// another update holds the lock next to the binary, or when the binary is already updated.
+// result for the next command to report, including a lock that can't be taken. It returns
+// without installing or recording while another update holds the lock next to the binary,
+// or when the binary is already updated.
 func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersion string, targetVersion string) error {
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
@@ -53,7 +54,7 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 	}
 	locked, err := lock.TryLock()
 	if err != nil {
-		return err
+		return recordAutoUpdate(ctx, clients, currentVersion, targetVersion, err)
 	}
 	if !locked {
 		clients.IO.PrintDebug(ctx, "Skipping the update since another update is installing")
@@ -72,16 +73,22 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 	cli := NewCLIDependency(clients, currentVersion)
 	cli.releaseInfo = &LatestCLIRelease{Version: targetVersion}
 	installErr := installUpdateFunc(ctx, cli, binaryPath)
+	return recordAutoUpdate(ctx, clients, currentVersion, targetVersion, installErr)
+}
 
+// recordAutoUpdate saves the result of an update from the currentVersion to the targetVersion
+// for the next command to report, with the updateErr of an update that failed. It returns the
+// updateErr joined with any error from saving the result.
+func recordAutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersion string, targetVersion string, updateErr error) error {
 	result := AutoUpdateResult{
 		From: ensureVPrefix(currentVersion),
 		To:   ensureVPrefix(targetVersion),
 	}
-	if installErr != nil {
-		result.Error = installErr.Error()
+	if updateErr != nil {
+		result.Error = updateErr.Error()
 	}
 	writeErr := writeAutoUpdateResult(ctx, clients, result)
-	return errors.Join(installErr, writeErr)
+	return errors.Join(updateErr, writeErr)
 }
 
 // newUpdateLock returns the lock next to the binary in the installation folder, and that binary.
