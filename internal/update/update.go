@@ -26,6 +26,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
 )
 
@@ -33,6 +34,7 @@ import (
 // It provides the release information for the latest update of each dependency.
 type UpdateNotification struct {
 	clients      *shared.ClientFactory
+	cliVersion   string
 	hoursToWait  float64
 	wg           sync.WaitGroup
 	dependencies []Dependency
@@ -58,6 +60,7 @@ const envSkipUpdate = "SLACK_SKIP_UPDATE"
 func New(clients *shared.ClientFactory, cliVersion string) *UpdateNotification {
 	return &UpdateNotification{
 		clients:     clients,
+		cliVersion:  cliVersion,
 		hoursToWait: defaultHoursToWait,
 		dependencies: []Dependency{
 			NewCLIDependency(clients, cliVersion),
@@ -119,6 +122,51 @@ func (u *UpdateNotification) installUpdates(cmd *cobra.Command, installCLIWithou
 func (u *UpdateNotification) installsWithoutPrompt(ctx context.Context, dependency Dependency) bool {
 	_, ok := dependency.(*CLIDependency)
 	return ok && isInstallScript(ctx, u.clients)
+}
+
+// PrintAutoUpdateResult reports the result of the last background update once, then clears it.
+// An update that installed prints the new version on stderr, and one that failed prints the
+// update notice unless the running version is already up to date. The result is kept for the
+// next command without an interactive terminal, when update checks are skipped, which includes
+// the background update itself, or when the running version is older than the installed one,
+// such as a binary from Homebrew that shares the config folder.
+func (u *UpdateNotification) PrintAutoUpdateResult(cmd *cobra.Command) {
+	ctx := cmd.Context()
+	if !u.isEnabled() || !u.clients.IO.IsTTY() {
+		return
+	}
+	result, err := readAutoUpdateResult(ctx, u.clients)
+	if err != nil {
+		u.clients.IO.PrintDebug(ctx, "Failed to read the result of the background update: %s", err)
+		return
+	}
+	if result == nil {
+		return
+	}
+	newer, compareErr := SemVerGreaterThan(result.To, u.cliVersion)
+	if result.Error == "" && compareErr == nil && newer {
+		return
+	}
+	if err := clearAutoUpdateResult(ctx, u.clients); err != nil {
+		u.clients.IO.PrintDebug(ctx, "Failed to clear the result of the background update: %s", err)
+		return
+	}
+	if result.Error != "" {
+		if compareErr == nil && !newer {
+			return
+		}
+		cli := NewCLIDependency(u.clients, u.cliVersion)
+		cli.releaseInfo = &LatestCLIRelease{Version: result.To}
+		cli.printNotice(cmd)
+		return
+	}
+	cmd.PrintErrf(
+		"%sUpdated the Slack CLI from %s to %s · %s\n",
+		style.Emoji("sparkles"),
+		result.From,
+		result.To,
+		style.CommandText(changelogURL),
+	)
 }
 
 // CheckForUpdateInBackground starts a Go routine that checks for an update every hoursSinceLastUpdateCheck (e.g. 24 hours).
