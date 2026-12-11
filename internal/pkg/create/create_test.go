@@ -843,10 +843,15 @@ func Test_resolvesToEmptyWorkingDir(t *testing.T) {
 	tests := map[string]struct {
 		existingFiles []string
 		otherPath     bool
+		symlinkPath   bool
 		expected      bool
 	}{
 		"the absolute path of the empty working directory resolves to it": {
 			expected: true,
+		},
+		"a symlink to the empty working directory resolves to it": {
+			symlinkPath: true,
+			expected:    true,
 		},
 		"the absolute path of the working directory with files does not resolve": {
 			existingFiles: []string{"README.md"},
@@ -868,6 +873,10 @@ func Test_resolvesToEmptyWorkingDir(t *testing.T) {
 			appPath := workingDirPath
 			if tc.otherPath {
 				appPath = t.TempDir()
+			}
+			if tc.symlinkPath {
+				appPath = filepath.Join(t.TempDir(), "link")
+				require.NoError(t, os.Symlink(workingDirPath, appPath))
 			}
 			assert.Equal(t, tc.expected, resolvesToEmptyWorkingDir(fs, appPath, workingDirPath))
 		})
