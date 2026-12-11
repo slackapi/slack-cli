@@ -132,7 +132,7 @@ func TriggerChooseNamedEntityPrompt(ctx context.Context, clients *shared.ClientF
 
 	shouldAddCollaborators := false
 	if strings.HasPrefix(selectedAction, "add_") && currentAccessType != types.PermissionNamedEntities && !hasIncludeAppCollabFlag {
-		shouldAddCollaborators, err = AddAppCollaboratorsToNamedEntitiesPrompt(ctx, clients.IO)
+		shouldAddCollaborators, err = AddAppCollaboratorsToNamedEntitiesPrompt(ctx, clients)
 		if err != nil {
 			return "", "", false, err
 		}
@@ -194,15 +194,16 @@ func TriggerChooseNamedEntityActionPrompt(ctx context.Context, clients *shared.C
 }
 
 // AddAppCollaboratorsToNamedEntitiesPrompt displays a confirmation prompt for adding app collaborators to trigger access named entities list
-func AddAppCollaboratorsToNamedEntitiesPrompt(ctx context.Context, IO iostreams.IOStreamer) (bool, error) {
-	IO.PrintInfo(ctx, false, "\n%s", style.Sectionf(style.TextSection{
+func AddAppCollaboratorsToNamedEntitiesPrompt(ctx context.Context, clients *shared.ClientFactory) (bool, error) {
+	clients.IO.PrintInfo(ctx, false, "\n%s", style.Sectionf(style.TextSection{
 		Emoji: "warning",
 		Text:  style.Bold("Warning"),
 		Secondary: []string{
 			"App collaborators will lose their current access if not included in the list of entities",
 		},
 	}))
-	return IO.ConfirmPrompt(ctx, "Include app collaborators?", iostreams.ConfirmPromptConfig{
+	return clients.IO.ConfirmPrompt(ctx, "Include app collaborators?", iostreams.ConfirmPromptConfig{
 		Default: true,
+		Flag:    clients.Config.Flags.Lookup("include-app-collaborators"),
 	})
 }

@@ -273,3 +273,37 @@ func Test_TriggerChooseNamedEntityPrompt(t *testing.T) {
 		})
 	}
 }
+
+func Test_AddAppCollaboratorsToNamedEntitiesPrompt(t *testing.T) {
+	tests := map[string]struct {
+		confirmResponse bool
+	}{
+		"returns true when app collaborators are included": {
+			confirmResponse: true,
+		},
+		"returns false when app collaborators are not included": {
+			confirmResponse: false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			var includeAppCollab bool
+			clientsMock.Config.Flags.BoolVar(&includeAppCollab, "include-app-collaborators", false, "mock include app collaborators flag")
+			expectedConfig := iostreams.ConfirmPromptConfig{
+				Default: true,
+				Flag:    clientsMock.Config.Flags.Lookup("include-app-collaborators"),
+			}
+			clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Include app collaborators?", expectedConfig).
+				Return(tc.confirmResponse, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			included, err := AddAppCollaboratorsToNamedEntitiesPrompt(ctx, clients)
+			assert.NoError(t, err)
+			assert.Equal(t, tc.confirmResponse, included)
+			clientsMock.IO.AssertCalled(t, "ConfirmPrompt", mock.Anything, "Include app collaborators?", expectedConfig)
+		})
+	}
+}
