@@ -25,12 +25,21 @@ commands:
         type: string
         description: "Provided as a parameter from the CirlceCI workflow, this determines the _kind_ of build: production, feature, or dev/branch build. It is a git ref (tag or branch) to base the exported build version off of."
         default: "dev-build"
+      version_file:
+        type: string
+        description: "A file holding the git tag-based version that the build job saved, so every job in a workflow uses the same version even when a tag lands on the commit mid-build. When empty, the version comes from the most recent git tag."
+        default: ""
     steps:
       - run:
           name: Output BUILD_VERSION env var based on recent git tag and type of build
           command: |
-            BUILD_VERSION=$(git describe --tags --match 'v*.*.*');
-            echo "git tag-based BUILD_VERSION: $BUILD_VERSION"
+            if [ -n "<< parameters.version_file >>" ]; then
+              BUILD_VERSION=$(cat "<< parameters.version_file >>");
+              echo "saved git tag-based BUILD_VERSION: $BUILD_VERSION"
+            else
+              BUILD_VERSION=$(git describe --tags --match 'v*.*.*');
+              echo "git tag-based BUILD_VERSION: $BUILD_VERSION"
+            fi
             if [[ "<< parameters.release_ref >>" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
               # if release tag starts with semver, then this is either a prod or feature build. use the release tag, then, as build version too.
               BUILD_VERSION="<< parameters.release_ref >>"
@@ -52,10 +61,15 @@ commands:
         type: string
         description: "git ref (tag or branch). Provided as a parameter from the CirlceCI workflow, this determines the _kind_ of build: production, feature, or dev/branch build."
         default: "dev-build"
+      version_file:
+        type: string
+        description: "A file holding the version that the build job saved"
+        default: ""
     steps:
       - export-build-version:
           release_ref: << parameters.release_ref >>
           sanitized: true
+          version_file: << parameters.version_file >>
       - run:
           name: Generate dev and prod archives
           command: |
@@ -120,9 +134,15 @@ jobs:
           name: Run Build
           command: |
             make build-ci
+      - run:
+          name: Save the git tag-based build version for later jobs
+          command: |
+            mkdir -p ./tmp/circleci-workspace/build-version
+            git describe --tags --match 'v*.*.*' > ./tmp/circleci-workspace/build-version/build_version
       - export-build-version:
           release_ref: << parameters.release_ref >>
           sanitized: true
+          version_file: ./tmp/circleci-workspace/build-version/build_version
       - run:
           name: Run GoReleaser. Without actually publishing.
           command: |
@@ -142,6 +162,10 @@ jobs:
           paths:
             - "*.tar.gz"
             - "*.zip"
+      - persist_to_workspace:
+          root: ./tmp/circleci-workspace/build-version
+          paths:
+            - build_version
       - store_artifacts:
           path: ./tmp/circleci-workspace/artifacts
       - notify-slack-on-fail
@@ -170,6 +194,10 @@ jobs:
             rm -rf << parameters.artifact_dir >>
       - attach_workspace:
           at: << parameters.artifact_dir >>
+      - run:
+          name: "Remove the saved build version from the artifacts folder"
+          command: |
+            rm -f << parameters.artifact_dir >>/build_version
       - run:
           name: "Code-sign and export to artifacts folder"
           command: |
@@ -214,6 +242,11 @@ jobs:
       - attach_workspace:
           at: << parameters.artifact_dir >>
       - run:
+          name: "Move the saved build version out of the artifacts folder"
+          command: |
+            mkdir -p /tmp/circleci-workspace/build-version
+            mv << parameters.artifact_dir >>/build_version /tmp/circleci-workspace/build-version/build_version
+      - run:
           name: "Check file sync"
           command: |
             ls -R << parameters.artifact_dir >>
@@ -226,6 +259,7 @@ jobs:
           path: << parameters.artifact_dir >>
       - export-build-version:
           release_ref: << parameters.release_ref >>
+          version_file: /tmp/circleci-workspace/build-version/build_version
       - run:
           name: Massage RELEASE_REF
           command: |
@@ -259,6 +293,7 @@ jobs:
             rm << parameters.artifact_dir >>/slack_*_macOS_*.tar.gz
       - generate-archives:
           artifact_dir: << parameters.artifact_dir >>
+          version_file: /tmp/circleci-workspace/build-version/build_version
       - run:
           name: "Delete old release assets"
           command: |
@@ -284,7 +319,7 @@ jobs:
               echo "Creating GitHub release for $RELEASE_REF..."
               RELEASE_ID=$(curl -X POST -H "Accept: application/vnd.github+json" -H "Authorization: token $GITHUB_RELEASE_TOKEN" https://api.github.com/repos/slackapi/slack-cli/releases -d "{\"tag_name\":\"${RELEASE_REF}\",\"name\":\"${RELEASE_REF}\",\"target_commitish\":\"${CIRCLE_SHA1}\",\"draft\":false,\"prerelease\":true,\"generate_release_notes\":true}" | jq -r .id)
             elif [ "<< parameters.production >>" = "false" ]; then
-              LAST_SEMVER_TAG=$(git describe --tags --match 'v*.*.*' --abbrev=0 | cut -d"-" -f1)
+              LAST_SEMVER_TAG=$(cut -d"-" -f1 < /tmp/circleci-workspace/build-version/build_version)
               CHANGELOG=$(curl -L -X POST -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GITHUB_RELEASE_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28" https://api.github.com/repos/slackapi/slack-cli/releases/generate-notes -d "{\"tag_name\":\"${CIRCLE_SHA1}\",\"target_commitish\":\"${CIRCLE_SHA1}\",\"previous_tag_name\":\"${LAST_SEMVER_TAG}\"}" | jq .body)
               curl -X PATCH -H "Accept: application/vnd.github+json" -H "Authorization: token $GITHUB_RELEASE_TOKEN" https://api.github.com/repos/slackapi/slack-cli/releases/$RELEASE_ID -d "{\"tag_name\":\"${RELEASE_REF}\",\"name\":\"${RELEASE_REF}\",\"target_commitish\":\"${CIRCLE_SHA1}\",\"draft\":false,\"prerelease\":true,\"body\":$CHANGELOG}"
             fi
