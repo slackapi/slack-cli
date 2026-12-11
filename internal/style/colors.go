@@ -30,10 +30,6 @@ import (
 // hasDarkBG caches the terminal background detection at package init.
 var hasDarkBG = detectDarkBackground(os.Stdin, os.Stdout, term.IsTerminal, lipgloss.HasDarkBackground)
 
-// detectDarkBackground queries the terminal background only when both input and
-// output are terminals and otherwise assumes a dark background.
-//
-// TODO: Remove once lipgloss releases charmbracelet/lipgloss#746. See slackapi/slack-cli#1000.
 func detectDarkBackground(in, out term.File, isTerminal func(uintptr) bool, query func(term.File, term.File) bool) bool {
 	if !isTerminal(in.Fd()) || !isTerminal(out.Fd()) {
 		return true
