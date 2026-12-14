@@ -315,6 +315,55 @@ func TestClient_WorkflowsTriggerDelete(t *testing.T) {
 	}
 }
 
+func Test_Client_WorkflowsTriggersInfo(t *testing.T) {
+	tests := map[string]struct {
+		response              string
+		statusCode            int
+		expected              types.DeployedTrigger
+		expectedErrorContains string
+	}{
+		"returns the trigger when the request succeeds": {
+			response: `{"ok":true,"trigger":{"id":"FtABC","type":"shortcut","name":"Greet","workflow":{"id":"Wf123"}}}`,
+			expected: types.DeployedTrigger{ID: "FtABC", Type: "shortcut", Name: "Greet", Workflow: types.TriggerWorkflow{ID: "Wf123"}},
+		},
+		"returns an API error when the response is not ok": {
+			response:              `{"ok":false,"error":"trigger_not_found"}`,
+			expectedErrorContains: "trigger_not_found",
+		},
+		"returns an invalid response error when the response is not JSON": {
+			response:              `this is not valid json`,
+			expectedErrorContains: errHTTPResponseInvalid.Code,
+		},
+		"returns a request failed error when the server errors": {
+			statusCode:            500,
+			expectedErrorContains: errHTTPRequestFailed.Code,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			c, teardown := NewFakeClient(t, FakeClientParams{
+				ExpectedMethod:  workflowsTriggersInfoMethod,
+				ExpectedRequest: `{"trigger_id":"FtABC"}`,
+				Response:        tc.response,
+				StatusCode:      tc.statusCode,
+			})
+			defer teardown()
+
+			actual, err := c.WorkflowsTriggersInfo(ctx, "token", "FtABC")
+
+			if tc.expectedErrorContains != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedErrorContains)
+				assert.Equal(t, types.DeployedTrigger{}, actual)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tc.expected, actual)
+			}
+		})
+	}
+}
+
 func Test_API_WorkflowTriggersList(t *testing.T) {
 	tests := map[string]struct {
 		argsToken             string
