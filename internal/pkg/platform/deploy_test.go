@@ -26,6 +26,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/config"
+	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/runtime/deno"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -333,6 +334,63 @@ func Test_deployApp(t *testing.T) {
 			for _, expected := range tc.expectedOutputs {
 				assert.Contains(t, clientsMock.GetCombinedOutput(), expected)
 			}
+		})
+	}
+}
+
+func Test_packageArchive(t *testing.T) {
+	tests := map[string]struct {
+		hookErr         error
+		lookPathErr     error
+		expectedCode    string
+		expectedMessage string
+	}{
+		"returns an error when the package hook fails": {
+			hookErr:         errors.New("bundle failed"),
+			expectedMessage: "preparing the app package for deployment",
+		},
+		"returns an error when the runtime is not installed": {
+			lookPathErr:  errors.New("not found"),
+			expectedCode: slackerror.ErrDenoNotFound,
+		},
+		"packages a copy of the project into an archive": {},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return("", tc.hookErr)
+			clientsMock.Os.On("LookPath", "deno").Return("", tc.lookPathErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.Runtime = deno.New()
+			})
+			clients.Config.DomainAuthTokens = "token@example.com"
+			projectDir := t.TempDir()
+
+			result, err := packageArchive(ctx, clients, projectDir, "A123")
+
+			clientsMock.HookExecutor.AssertCalled(t, "Execute", mock.Anything, mock.MatchedBy(func(opts hooks.HookExecOpts) bool {
+				return opts.Args["source"] == projectDir && opts.Env["DENO_AUTH_TOKENS"] == "token@example.com"
+			}))
+			if tc.expectedCode != "" || tc.expectedMessage != "" {
+				require.Error(t, err)
+				slackErr := slackerror.ToSlackError(err)
+				if tc.expectedCode != "" {
+					assert.Equal(t, tc.expectedCode, slackErr.Code)
+				}
+				if tc.expectedMessage != "" {
+					assert.Equal(t, tc.expectedMessage, slackErr.Message)
+				}
+				assert.Equal(t, packageResult{}, result)
+				return
+			}
+			require.NoError(t, err)
+			t.Cleanup(func() { _ = os.Remove(result.Filename) })
+			assert.Contains(t, filepath.Base(result.Filename), "slack-cli-package.A123.")
+			info, err := os.Stat(result.Filename)
+			require.NoError(t, err)
+			assert.Equal(t, info.Size(), result.Size)
 		})
 	}
 }
