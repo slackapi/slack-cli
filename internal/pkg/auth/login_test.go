@@ -108,6 +108,108 @@ func Test_Login(t *testing.T) {
 	}
 }
 
+func Test_LoginNoPrompt(t *testing.T) {
+	tests := map[string]struct {
+		ticket       string
+		challenge    string
+		setup        func(cm *shared.ClientsMock)
+		expectedTeam string
+		expectedPath string
+		expectedErr  string
+		expectedOut  string
+	}{
+		"saves the auth when the ticket and challenge code are exchanged": {
+			ticket:    "ABC123",
+			challenge: "challenge",
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ExchangeAuthTicket", mock.Anything, "ABC123", "challenge", mock.Anything).
+					Return(api.ExchangeAuthTicketResult{IsReady: true, Token: "xoxp-example", TeamID: "T123", UserID: "U123"}, nil)
+				cm.API.On("Host").Return("https://slack.com")
+				cm.Auth.On("IsAPIHostSlackProd", "https://slack.com").Return(true)
+				cm.Auth.On("SetAuth", mock.Anything, mock.Anything).
+					Return(types.SlackAuth{}, "/path/credentials.json", nil)
+			},
+			expectedTeam: "T123",
+			expectedPath: "/path/credentials.json",
+		},
+		"returns the error from exchanging the ticket": {
+			ticket:    "ABC123",
+			challenge: "challenge",
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ExchangeAuthTicket", mock.Anything, "ABC123", "challenge", mock.Anything).
+					Return(api.ExchangeAuthTicketResult{}, slackerror.New(slackerror.ErrHTTPRequestFailed))
+			},
+			expectedErr: slackerror.ErrHTTPRequestFailed,
+		},
+		"returns no auth when the exchanged ticket is not ready": {
+			ticket:    "ABC123",
+			challenge: "challenge",
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ExchangeAuthTicket", mock.Anything, "ABC123", "challenge", mock.Anything).
+					Return(api.ExchangeAuthTicketResult{IsReady: false}, nil)
+			},
+		},
+		"returns the error from saving the exchanged auth": {
+			ticket:    "ABC123",
+			challenge: "challenge",
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("ExchangeAuthTicket", mock.Anything, "ABC123", "challenge", mock.Anything).
+					Return(api.ExchangeAuthTicketResult{IsReady: true, Token: "xoxp-example"}, nil)
+				cm.API.On("Host").Return("https://slack.com")
+				cm.Auth.On("IsAPIHostSlackProd", "https://slack.com").Return(true)
+				cm.Auth.On("SetAuth", mock.Anything, mock.Anything).
+					Return(types.SlackAuth{}, "", slackerror.New(slackerror.ErrCredentialsNotFound))
+			},
+			expectedErr: slackerror.ErrCredentialsNotFound,
+		},
+		"prints a new auth ticket without a ticket or challenge code": {
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("GenerateAuthTicket", mock.Anything, mock.Anything, false).
+					Return(api.GenerateAuthTicketResult{Ticket: "XYZ789"}, nil)
+			},
+			expectedOut: "/slackauthticket XYZ789",
+		},
+		"returns the error from requesting a new auth ticket": {
+			setup: func(cm *shared.ClientsMock) {
+				cm.API.On("GenerateAuthTicket", mock.Anything, mock.Anything, false).
+					Return(api.GenerateAuthTicketResult{}, slackerror.New(slackerror.ErrHTTPRequestFailed))
+			},
+			expectedErr: slackerror.ErrHTTPRequestFailed,
+		},
+		"returns a mismatched flags error with only a ticket": {
+			ticket:      "ABC123",
+			setup:       func(cm *shared.ClientsMock) {},
+			expectedErr: slackerror.ErrMismatchedFlags,
+		},
+		"returns a mismatched flags error with only a challenge code": {
+			challenge:   "challenge",
+			setup:       func(cm *shared.ClientsMock) {},
+			expectedErr: slackerror.ErrMismatchedFlags,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			cm := shared.NewClientsMock()
+			cm.AddDefaultMocks()
+			tc.setup(cm)
+			clients := shared.NewClientFactory(cm.MockClientFactory())
+
+			auth, path, err := LoginNoPrompt(ctx, clients, tc.ticket, tc.challenge, false)
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+				return
+			}
+			assert.NoError(t, err)
+			assert.Equal(t, tc.expectedTeam, auth.TeamID)
+			assert.Equal(t, tc.expectedPath, path)
+			if tc.expectedOut != "" {
+				assert.Contains(t, cm.GetStdoutOutput(), tc.expectedOut)
+			}
+		})
+	}
+}
+
 func Test_printAuthTicketSubmissionInstructions(t *testing.T) {
 	tests := map[string]struct {
 		authTicket      string
