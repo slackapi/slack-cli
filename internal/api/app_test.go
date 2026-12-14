@@ -412,6 +412,49 @@ func TestClient_UpdateApp_SchemaCompatibilityError(t *testing.T) {
 	require.Contains(t, err.Error(), "schema_compatibility_error")
 }
 
+func Test_Client_UploadApp(t *testing.T) {
+	tests := map[string]struct {
+		response      string
+		statusCode    int
+		expectedError string
+	}{
+		"sends the app, runtime, and package file name": {
+			response: `{"ok":true}`,
+		},
+		"returns the error from a response that is not ok": {
+			response:      `{"ok":false,"error":"invalid_app_id"}`,
+			expectedError: "invalid_app_id",
+		},
+		"returns an invalid response error for malformed json": {
+			response:      `{`,
+			expectedError: slackerror.ErrHTTPResponseInvalid,
+		},
+		"returns a request failed error when the server errors": {
+			statusCode:    http.StatusInternalServerError,
+			expectedError: slackerror.ErrHTTPRequestFailed,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			c, teardown := NewFakeClient(t, FakeClientParams{
+				ExpectedMethod:  appUploadMethod,
+				ExpectedRequest: `{"app_id":"A123","s3_key":"foo.tar.gz","runtime":"deno"}`,
+				Response:        tc.response,
+				StatusCode:      tc.statusCode,
+			})
+			defer teardown()
+			err := c.UploadApp(ctx, "token", "deno", "A123", "foo.tar.gz")
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Contains(t, err.Error(), tc.expectedError)
+			} else {
+				require.NoError(t, err)
+			}
+		})
+	}
+}
+
 func TestClient_ValidateAppManifest(t *testing.T) {
 	// Error Fixtures
 	var errInvalidManifestCode = "invalid_manifest"
