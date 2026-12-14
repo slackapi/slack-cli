@@ -1875,12 +1875,13 @@ func TestValidateManifestOrgReady(t *testing.T) {
 
 func TestValidateManifestForInstall(t *testing.T) {
 	tests := map[string]struct {
-		app      types.App
-		manifest types.AppManifest
-		result   api.ValidateAppManifestResult
-		err      error
-		setup    func(cm *shared.ClientsMock)
-		check    func(cm *shared.ClientsMock)
+		app         types.App
+		manifest    types.AppManifest
+		result      api.ValidateAppManifestResult
+		err         error
+		expectedErr string
+		setup       func(cm *shared.ClientsMock)
+		check       func(cm *shared.ClientsMock)
 	}{
 		"no errors or warnings for a nil response": {
 			app:      types.App{AppID: "A123"},
@@ -1948,6 +1949,78 @@ func TestValidateManifestForInstall(t *testing.T) {
 				assert.NotContains(t, cm.GetCombinedOutput(), additionalManifestInfoNotice)
 			},
 		},
+		"returns the validation error for a new app": {
+			app:         types.App{},
+			result:      api.ValidateAppManifestResult{},
+			err:         slackerror.New("invalid_manifest"),
+			expectedErr: "invalid_manifest",
+			setup: func(cm *shared.ClientsMock) {
+				cm.AddDefaultMocks()
+			},
+			check: func(cm *shared.ClientsMock) {},
+		},
+		"returns the validation error for an existing app": {
+			app:         types.App{AppID: "A123"},
+			result:      api.ValidateAppManifestResult{},
+			err:         slackerror.New("invalid_manifest"),
+			expectedErr: "invalid_manifest",
+			setup: func(cm *shared.ClientsMock) {
+				cm.AddDefaultMocks()
+			},
+			check: func(cm *shared.ClientsMock) {},
+		},
+		"suggests run --force for a datastore schema error on a dev app": {
+			app:         types.App{AppID: "A123", IsDev: true},
+			result:      api.ValidateAppManifestResult{},
+			err:         slackerror.New("schema_compatibility_error"),
+			expectedErr: "schema_compatibility_error",
+			setup: func(cm *shared.ClientsMock) {
+				cm.AddDefaultMocks()
+				cm.Config = &config.Config{ForceFlag: false}
+			},
+			check: func(cm *shared.ClientsMock) {
+				assert.Contains(t, cm.GetCombinedOutput(), "run --force")
+			},
+		},
+		"suggests deploy --force for a datastore schema error on a deployed app": {
+			app:         types.App{AppID: "A123"},
+			result:      api.ValidateAppManifestResult{},
+			err:         slackerror.New("schema_compatibility_error"),
+			expectedErr: "schema_compatibility_error",
+			setup: func(cm *shared.ClientsMock) {
+				cm.AddDefaultMocks()
+				cm.Config = &config.Config{ForceFlag: false}
+			},
+			check: func(cm *shared.ClientsMock) {
+				assert.Contains(t, cm.GetCombinedOutput(), "deploy --force")
+			},
+		},
+		"continues past a datastore schema error when the --force flag is set": {
+			app:    types.App{AppID: "A123"},
+			result: api.ValidateAppManifestResult{},
+			err:    slackerror.New("schema_compatibility_error"),
+			setup: func(cm *shared.ClientsMock) {
+				cm.AddDefaultMocks()
+				cm.Config = &config.Config{ForceFlag: true}
+			},
+			check: func(cm *shared.ClientsMock) {},
+		},
+		"cancels when the user declines a breaking change": {
+			app: types.App{AppID: "A123"},
+			result: api.ValidateAppManifestResult{
+				Warnings: slackerror.Warnings{
+					{Code: "breaking_change", Message: "You're going to break existing workflows"},
+				},
+			},
+			expectedErr: "Cancelled due to user input",
+			setup: func(cm *shared.ClientsMock) {
+				cm.AddDefaultMocks()
+				cm.IO.On("ConfirmPrompt", mock.Anything, "Confirm changes?", mock.Anything).Return(false, nil)
+			},
+			check: func(cm *shared.ClientsMock) {
+				assert.Contains(t, cm.GetCombinedOutput(), "App install canceled.")
+			},
+		},
 	}
 
 	for name, tc := range tests {
@@ -1960,7 +2033,11 @@ func TestValidateManifestForInstall(t *testing.T) {
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 
 			err := validateManifestForInstall(ctx, clients, "xoxe.xoxp-1-token", tc.app, tc.manifest)
-			assert.NoError(t, err)
+			if tc.expectedErr != "" {
+				assert.ErrorContains(t, err, tc.expectedErr)
+			} else {
+				assert.NoError(t, err)
+			}
 
 			tc.check(clientsMock)
 		})
