@@ -65,6 +65,7 @@ func TestInstall(t *testing.T) {
 		mockManifestRemoteErr   error
 		mockManifestHashInitial cache.Hash
 		mockHashInitialErr      error
+		mockHashCachedErr       error
 		mockHashSetErr          error
 		mockManifestHashUpdated cache.Hash
 		mockHashUpdatedErr      error
@@ -680,7 +681,7 @@ func TestInstall(t *testing.T) {
 			mockManifestSource: config.ManifestSourceLocal,
 			expectedError:      slackerror.New(slackerror.ErrAppNotOrgReady),
 		},
-		"errors if the saved manifest hash cannot be read after creating the app": {
+		"errors if the saved manifest hash cannot be read when checking the cache": {
 			mockAPICreate:      api.CreateAppResult{AppID: "A012"},
 			mockAuth:           types.SlackAuth{Token: mockToken},
 			mockAuthSession:    api.AuthSession{TeamID: &mockTeamID, TeamName: &mockTeamDomain},
@@ -688,6 +689,16 @@ func TestInstall(t *testing.T) {
 			mockManifestSource: config.ManifestSourceLocal,
 			expectedError:      slackerror.New(slackerror.ErrUnableToParseJSON),
 			expectedCreate:     true,
+		},
+		"errors if the saved manifest hash cannot be read after creating the app": {
+			mockAPICreate:           api.CreateAppResult{AppID: "A015"},
+			mockAuth:                types.SlackAuth{Token: mockToken},
+			mockAuthSession:         api.AuthSession{TeamID: &mockTeamID, TeamName: &mockTeamDomain},
+			mockHashCachedErr:       slackerror.New(slackerror.ErrUnableToParseJSON),
+			mockManifestHashInitial: cache.Hash("123"),
+			mockManifestSource:      config.ManifestSourceLocal,
+			expectedError:           slackerror.New(slackerror.ErrUnableToParseJSON),
+			expectedCreate:          true,
 		},
 		"errors if the upstream manifest hash cannot be made after creating the app": {
 			mockAPICreate:      api.CreateAppResult{AppID: "A013"},
@@ -888,6 +899,17 @@ func TestInstall(t *testing.T) {
 			mockProjectConfig.On("GetManifestSource", mock.Anything).Return(tc.mockManifestSource, tc.mockManifestSourceErr)
 			clientsMock.Config.ManifestSourceFlag = tc.mockManifestSourceFlag
 			mockProjectCache := cache.NewCacheMock()
+			if tc.mockHashCachedErr != nil {
+				mockProjectCache.On(
+					"GetManifestHash",
+					mock.Anything,
+					mock.Anything,
+				).Return(
+					tc.mockManifestHashInitial,
+					nil,
+				).Once()
+				tc.mockHashInitialErr = tc.mockHashCachedErr
+			}
 			mockProjectCache.On(
 				"GetManifestHash",
 				mock.Anything,
