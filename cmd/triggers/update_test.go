@@ -22,7 +22,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/test/testutil"
@@ -466,8 +465,8 @@ func TestTriggersUpdateCommand_MissingParameters(t *testing.T) {
 	})
 }
 
-func setupMockUpdateAppSelection(cm *shared.ClientsMock, selectedApp prompts.SelectedApp) {
-	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
+func setupMockUpdateAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }
 
 func setupMockUpdatePromptForInteractivity() func() {

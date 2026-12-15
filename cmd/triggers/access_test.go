@@ -22,7 +22,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -609,7 +608,7 @@ func TestTriggersAccessCommand_AppSelection(t *testing.T) {
 				require.NoError(t, err, "Cant write apps.json")
 				setupMockAccessAppSelection(
 					clientsMock,
-					prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{}},
+					types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{}},
 				)
 			},
 		},
@@ -1262,6 +1261,6 @@ func Test_promptForAccessType(t *testing.T) {
 	}
 }
 
-func setupMockAccessAppSelection(cm *shared.ClientsMock, selectedApp prompts.SelectedApp) {
-	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
+func setupMockAccessAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }
