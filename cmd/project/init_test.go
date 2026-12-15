@@ -56,6 +56,7 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and do not link an existing app": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.IO.On("IsTTY").Return(true)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedStdoutOutputs: []string{
