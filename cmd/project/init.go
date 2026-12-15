@@ -85,9 +85,24 @@ func NewInitCommand(clients *shared.ClientFactory) *cobra.Command {
 // and configures flags
 func projectInitCommandPreRunE(clients *shared.ClientFactory, cmd *cobra.Command, args []string) error {
 	clients.Config.SetFlags(cmd)
-	if clients.Config.Flags.Changed("environment") && !clients.Config.Flags.Changed("app") {
-		return slackerror.New(slackerror.ErrMismatchedFlags).
-			WithMessage("The --environment flag requires the --app flag when used with init")
+	appFlagProvided := clients.Config.Flags.Changed("app")
+	if appFlagProvided && !types.IsAppID(clients.Config.AppFlag) {
+		return slackerror.New(slackerror.ErrInvalidAppFlag).
+			WithMessage("The --app flag requires an app ID when used with init")
+	}
+	if clients.Config.Flags.Changed("environment") {
+		if !appFlagProvided {
+			return slackerror.New(slackerror.ErrMismatchedFlags).
+				WithMessage("The --environment flag requires the --app flag when used with init")
+		}
+		environment, err := cmd.Flags().GetString("environment")
+		if err != nil {
+			return err
+		}
+		if !types.IsAppFlagEnvironment(environment) {
+			return slackerror.New(slackerror.ErrMismatchedFlags).
+				WithMessage("The --environment flag must be either 'local' or 'deployed'")
+		}
 	}
 	return nil
 }

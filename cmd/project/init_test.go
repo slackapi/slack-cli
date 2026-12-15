@@ -56,8 +56,6 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and do not link an existing app": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				// Prompts are possible but none are expected
-				cm.IO.On("IsTTY").Return(true)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedStdoutOutputs: []string{
@@ -177,7 +175,9 @@ func Test_Project_InitCommand(t *testing.T) {
 					mock.Anything,
 					"Choose the app environment",
 					mock.Anything,
-					mock.Anything,
+					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "local"
+					}),
 				).Return(iostreams.SelectPromptResponse{
 					Flag:   true,
 					Option: "local",
@@ -220,6 +220,30 @@ func Test_Project_InitCommand(t *testing.T) {
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedErrorStrings: []string{"The --environment flag requires the --app flag when used with init"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				// Assert the project is not initialized
+				cm.Os.AssertNotCalled(t, "Getwd")
+				require.NotContains(t, cm.GetCombinedOutput(), "Project Initialization")
+			},
+		},
+		"environment flag with an unknown environment returns error": {
+			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "prod"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{"The --environment flag must be either 'local' or 'deployed'"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				// Assert the project is not initialized
+				cm.Os.AssertNotCalled(t, "Getwd")
+				require.NotContains(t, cm.GetCombinedOutput(), "Project Initialization")
+			},
+		},
+		"app flag without an app ID returns error": {
+			CmdArgs: []string{"--app", "local"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{"The --app flag requires an app ID when used with init"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				// Assert the project is not initialized
 				cm.Os.AssertNotCalled(t, "Getwd")
