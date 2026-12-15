@@ -26,9 +26,8 @@ import (
 	"github.com/slackapi/slack-cli/internal/style"
 )
 
-type PromptTeamSlackAuthConfig struct {
-	HelpText string
-}
+// PromptTeamSlackAuthConfig is an alias of types.PromptTeamSlackAuthConfig
+type PromptTeamSlackAuthConfig = types.PromptTeamSlackAuthConfig
 
 // PromptTeamSlackAuth prompts the user to select a team that they're logged in to and returns the auth information.
 // If the user is only logged in to one team, we return it by default.
