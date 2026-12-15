@@ -21,7 +21,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -447,8 +446,8 @@ func TestCountCommand(t *testing.T) {
 			clients.Config.SetFlags(cmd)
 			return nil
 		}
-		clients.Prompts.(*shared.PromptsMock).On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).
-			Return(prompts.SelectedApp{App: types.App{AppID: "A001"}}, nil)
+		clients.Prompts.(*shared.PromptsMock).On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).
+			Return(types.SelectedApp{App: types.App{AppID: "A001"}}, nil)
 		return cmd
 	})
 }
