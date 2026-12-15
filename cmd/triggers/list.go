@@ -31,9 +31,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TODO - Find best practice, such as using an Interface and Struct to create a client
-var listAppSelectPromptFunc = prompts.AppSelectPrompt
-
 type listCmdFlags struct {
 	triggerLimit int
 	triggerType  string
@@ -77,7 +74,7 @@ func runListCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
-	selection, err := listAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

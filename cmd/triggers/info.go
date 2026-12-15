@@ -33,8 +33,6 @@ type infoCmdFlags struct {
 
 var infoFlags infoCmdFlags
 
-var infoAppSelectPromptFunc = prompts.AppSelectPrompt
-
 func NewInfoCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "info --trigger-id <id>",
@@ -65,7 +63,7 @@ func runInfoCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	defer span.End()
 
 	// Get the app from the flag or prompt
-	selection, err := infoAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

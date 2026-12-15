@@ -39,7 +39,6 @@ type updateCmdFlags struct {
 var updateFlags updateCmdFlags
 
 // TODO(mcodik) figure out a way to mock this more nicely
-var updateAppSelectPromptFunc = prompts.AppSelectPrompt
 var updatePromptShouldRetryWithInteractivityFunc = promptShouldRetryUpdateWithInteractivity
 
 // NewUpdateCommand creates a new Cobra command instance
@@ -78,7 +77,7 @@ func runUpdateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
-	selection, err := updateAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}
