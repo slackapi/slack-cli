@@ -19,7 +19,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/config"
-	"github.com/slackapi/slack-cli/internal/pkg/platform"
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -47,7 +46,7 @@ var traceID string
 
 // Create handle to the function for testing
 // TODO - Stopgap until we learn the correct way to structure our code for testing.
-var activityFunc = platform.Activity
+var activityFunc = Activity
 var runActivityCommandFunc = runActivityCommand
 var appSelectPromptFunc = prompts.AppSelectPrompt
 
@@ -71,11 +70,11 @@ func NewActivityCommand(clients *shared.ClientFactory) *cobra.Command {
 	}
 
 	cmd.Flags().BoolVarP(&tailArg, "tail", "t", false, "continuously poll for new activity")
-	cmd.Flags().IntVarP(&pollingIntervalS, "interval", "i", platform.ActivityPollingIntervalDefault, "polling interval in seconds")
-	cmd.Flags().IntVarP(&idleTimeoutM, "idle", "", platform.ActivityIdleTimeoutDefault, "time to poll without results before exiting\n  in minutes")
+	cmd.Flags().IntVarP(&pollingIntervalS, "interval", "i", ActivityPollingIntervalDefault, "polling interval in seconds")
+	cmd.Flags().IntVarP(&idleTimeoutM, "idle", "", ActivityIdleTimeoutDefault, "time to poll without results before exiting\n  in minutes")
 	cmd.Flags().BoolVarP(&browser, "browser", "", false, "open the default web browser to the log activity")
-	cmd.Flags().StringVar(&minLevel, "level", "", fmt.Sprintf("minimum log level to display (default \"%s\")\n  (trace, debug, info, warn, error, fatal)", platform.ActivityMinLevelDefault))
-	cmd.Flags().IntVar(&limit, "limit", platform.ActivityLimitDefault, "limit the amount of logs retrieved")
+	cmd.Flags().StringVar(&minLevel, "level", "", fmt.Sprintf("minimum log level to display (default \"%s\")\n  (trace, debug, info, warn, error, fatal)", ActivityMinLevelDefault))
+	cmd.Flags().IntVar(&limit, "limit", ActivityLimitDefault, "limit the amount of logs retrieved")
 	cmd.Flags().Int64Var(&minDateCreated, "min-date-created", 0, "minimum timestamp to filter\n  (unix timestamp in microseconds)")
 	cmd.Flags().Int64Var(&maxDateCreated, "max-date-created", 0, "maximum timestamp to filter\n  (unix timestamp in microseconds)")
 	cmd.Flags().StringVar(&eventType, "event", "", "event type to filter")
@@ -89,7 +88,7 @@ func NewActivityCommand(clients *shared.ClientFactory) *cobra.Command {
 
 	// Set defaults
 	if minLevel == "" {
-		minLevel = platform.ActivityMinLevelDefault
+		minLevel = ActivityMinLevelDefault
 	}
 
 	return cmd
