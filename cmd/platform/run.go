@@ -21,7 +21,6 @@ import (
 	"github.com/slackapi/slack-cli/cmd/triggers"
 	internalapp "github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/cmdutil"
-	"github.com/slackapi/slack-cli/internal/pkg/platform"
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -41,7 +40,7 @@ var runFlags runCmdFlags
 
 // Create handle to the function for testing
 // TODO - Stopgap until we learn the correct way to structure our code for testing.
-var runFunc = platform.Run
+var runFunc = Run
 var runRunCommandFunc = RunRunCommand
 var runAppSelectPromptFunc = prompts.AppSelectPrompt
 
@@ -69,7 +68,7 @@ func NewRunCommand(clients *shared.ClientFactory) *cobra.Command {
 	}
 
 	// Add flags
-	cmd.Flags().StringVar(&runFlags.activityLevel, "activity-level", platform.ActivityMinLevelDefault, "activity level to display")
+	cmd.Flags().StringVar(&runFlags.activityLevel, "activity-level", ActivityMinLevelDefault, "activity level to display")
 	cmd.Flags().BoolVar(&runFlags.noActivity, "no-activity", false, "hide Slack Platform log activity")
 	cmd.Flags().BoolVar(&runFlags.cleanup, "cleanup", false, "uninstall the local app after exiting")
 	cmd.Flags().StringVar(&clients.Config.ManifestSourceFlag, "manifest-source", "", "resolve manifest differences using this source (local or remote)")
@@ -82,7 +81,7 @@ func NewRunCommand(clients *shared.ClientFactory) *cobra.Command {
 		cmd.Flag("activity-level").DefValue = ""
 		cmd.Flag("activity-level").Usage = fmt.Sprintf(
 			"activity level to display (default \"%s\")\n  %s",
-			platform.ActivityMinLevelDefault,
+			ActivityMinLevelDefault,
 			style.Secondary("(trace, debug, info, warn, error, fatal)"),
 		)
 		cmd.Flag(cmdutil.OrgGrantWorkspaceFlag).Usage = cmdutil.OrgGrantWorkspaceDescription()
@@ -146,7 +145,7 @@ func RunRunCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []str
 
 	clients.Config.ManifestEnv = internalapp.SetManifestEnvTeamVars(clients.Config.ManifestEnv, selection.Auth.TeamDomain, selection.App.IsDev)
 
-	runArgs := platform.RunArgs{
+	runArgs := RunArgs{
 		Activity:            !runFlags.noActivity,
 		ActivityLevel:       runFlags.activityLevel,
 		App:                 selection.App,
