@@ -27,6 +27,7 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackdeps"
@@ -233,6 +234,12 @@ func TestExecuteContext(t *testing.T) {
 			}
 		})
 	}
+}
+
+func Test_Init(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	_, clients := Init(ctx)
+	assert.IsType(t, &prompts.Client{}, clients.Prompts)
 }
 
 func Test_InitConfig(t *testing.T) {
