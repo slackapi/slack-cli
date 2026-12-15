@@ -34,10 +34,10 @@ import (
 )
 
 // mockRequestCreated is the moment a mocked request was made
-var mockRequestCreated = time.Date(2026, 8, 21, 15, 4, 5, 0, time.UTC).Unix()
+var mockRequestCreated = time.Date(2026, 8, 21, 15, 4, 5, 0, time.Local).Unix()
 
 // mockRequestResolved is the moment a mocked request was reviewed
-var mockRequestResolved = time.Date(2026, 8, 22, 9, 30, 0, 0, time.UTC).Unix()
+var mockRequestResolved = time.Date(2026, 8, 22, 9, 30, 0, 0, time.Local).Unix()
 
 func TestRequestCommand(t *testing.T) {
 	// enableRequest prepares a project with an app to select

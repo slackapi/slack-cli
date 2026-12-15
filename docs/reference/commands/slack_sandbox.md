@@ -35,6 +35,7 @@ slack sandbox <subcommand> [flags]
   -s, --skip-update          skip checking for latest version of CLI
   -w, --team string          select workspace or organization by team name or ID
       --token string         set the access token associated with a team
+                               (use - to read from standard input)
   -v, --verbose              print debug logging and additional info
 ```
 
@@ -44,4 +45,5 @@ slack sandbox <subcommand> [flags]
 * [slack sandbox create](/tools/slack-cli/reference/commands/slack_sandbox_create/)	 - Create a developer sandbox
 * [slack sandbox delete](/tools/slack-cli/reference/commands/slack_sandbox_delete/)	 - Delete a developer sandbox
 * [slack sandbox list](/tools/slack-cli/reference/commands/slack_sandbox_list/)	 - List developer sandboxes
+* [slack sandbox signup](/tools/slack-cli/reference/commands/slack_sandbox_signup/)	 - Sign up for the Slack Developer Program
 

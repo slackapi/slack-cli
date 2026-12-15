@@ -29,21 +29,10 @@ import (
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/afero"
-	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
-
-// Setup a mock for the package
-type RunCmdMock struct {
-	mock.Mock
-}
-
-func (m *RunCmdMock) RunRunCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []string) error {
-	m.Called()
-	return nil
-}
 
 type RunPkgMock struct {
 	mock.Mock

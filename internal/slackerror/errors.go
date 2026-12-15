@@ -69,6 +69,7 @@ const (
 	ErrCLIConfigInvalid                              = "cli_config_invalid"
 	ErrCLIConfigLocationError                        = "cli_config_location_error"
 	ErrCLIReadError                                  = "cli_read_error"
+	ErrCLIUpdateCheck                                = "cli_update_check_error"
 	ErrCLIUpdateRequired                             = "cli_update_required" // Slack API error code
 	ErrCannotAbandonApp                              = "cannot_abandon_app"
 	ErrCannotAddOwner                                = "cannot_add_owner"
@@ -107,6 +108,7 @@ const (
 	ErrDotEnvFileWrite                               = "dotenv_file_write_error"
 	ErrDotEnvPlaceholderNotFound                     = "dotenv_placeholder_not_found"
 	ErrDotEnvVarMarshal                              = "dotenv_var_marshal_error"
+	ErrEmailAlreadyInUse                             = "email_already_in_use"
 	ErrEnterpriseNotFound                            = "enterprise_not_found"
 	ErrExperimentRequired                            = "experiment_required"
 	ErrFailForSomeRequests                           = "failed_for_some_requests"
@@ -118,7 +120,8 @@ const (
 	ErrFailedToGetUser                               = "failed_to_get_user"
 	ErrFailedToSaveExtensionLogs                     = "failed_to_save_extension_logs"
 	ErrFeedbackNameInvalid                           = "feedback_name_invalid"
-	ErrFeedbackNameRequired                          = "feedback_name_required"
+	ErrFeedbackNameRequired                          = "feedback_name_required" // DEPRECATED: No longer returned since feedback options are printed without prompts
+	ErrFeedbackNotSent                               = "feedback_not_sent"
 	ErrFileRejected                                  = "file_rejected"
 	ErrForbiddenTeam                                 = "forbidden_team"
 	ErrFreeTeamNotAllowed                            = "free_team_not_allowed"
@@ -152,6 +155,7 @@ const (
 	ErrInvalidDatastore                              = "invalid_datastore"
 	ErrInvalidDatastoreExpression                    = "invalid_datastore_expression"
 	ErrInvalidDistributionType                       = "invalid_distribution_type"
+	ErrInvalidFieldName                              = "invalid_field_name"
 	ErrInvalidFlag                                   = "invalid_flag"
 	ErrInvalidInteractiveTriggerInputs               = "invalid_interactive_trigger_inputs"
 	ErrInvalidManifest                               = "invalid_manifest"
@@ -235,8 +239,9 @@ const (
 	ErrSDKHookInvocationFailed                       = "sdk_hook_invocation_failed"
 	ErrSDKHookNotFound                               = "sdk_hook_not_found"
 	ErrSampleCreate                                  = "sample_create_error"
-	ErrSandboxDomainTaken                            = "domain_taken" // Slack API error code
-	ErrSandboxDomainTooLong                          = "domain_long"  // Slack API error code
+	ErrSandboxDomainTaken                            = "domain_taken"      // Slack API error code
+	ErrSandboxDomainTooLong                          = "domain_long"       // Slack API error code
+	ErrSandboxNotFound                               = "sandbox_not_found" // Slack API error code
 	ErrScopesExceedAppConfig                         = "scopes_exceed_app_config"
 	ErrServiceLimitsExceeded                         = "service_limits_exceeded"
 	ErrSharedChannelDenied                           = "shared_channel_denied"
@@ -261,8 +266,10 @@ const (
 	ErrTokenRevoked                                  = "token_revoked"
 	ErrTokenRotation                                 = "token_rotation_error"
 	ErrTooManyCustomizableInputs                     = "too_many_customizable_inputs"
+	ErrTooManyFields                                 = "too_many_fields"
 	ErrTooManyIdsProvided                            = "too_many_ids_provided"
 	ErrTooManyNamedEntities                          = "too_many_named_entities"
+	ErrTosNotAccepted                                = "tos_not_accepted"
 	ErrTriggerCreate                                 = "trigger_create_error"
 	ErrTriggerDelete                                 = "trigger_delete_error"
 	ErrTriggerDoesNotExist                           = "trigger_does_not_exist"
@@ -272,6 +279,7 @@ const (
 	ErrUnableToOpenFile                              = "unable_to_open_file"
 	ErrUnableToParseJSON                             = "unable_to_parse_json"
 	ErrUninstallHalted                               = "uninstall_halted"
+	ErrUninstallRequired                             = "uninstall_required"
 	ErrUnknownFileType                               = "unknown_file_type"
 	ErrUnknownFunctionID                             = "unknown_function_id"
 	ErrUnknownMethod                                 = "unknown_method"
@@ -564,6 +572,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Remediation: "Check your config.json file.",
 	},
 
+	ErrCLIUpdateCheck: {
+		Code:        ErrCLIUpdateCheck,
+		Message:     "Couldn't check for updates to this command-line tool",
+		Remediation: "Check your network connection and try again, or find the latest version at:\nhttps://docs.slack.dev/tools/slack-cli",
+	},
+
 	ErrCLIUpdateRequired: {
 		Code:        ErrCLIUpdateRequired,
 		Message:     "Slack API requires the latest version of the Slack CLI",
@@ -586,8 +600,9 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	},
 
 	ErrCannotDeleteApp: {
-		Code:    ErrCannotDeleteApp,
-		Message: "Unable to delete app",
+		Code:        ErrCannotDeleteApp,
+		Message:     "Unable to delete app",
+		Remediation: "If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again",
 	},
 
 	ErrCannotListCollaborators: {
@@ -762,6 +777,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Message: "Failed to marshal the .env variable",
 	},
 
+	ErrEmailAlreadyInUse: {
+		Code:        ErrEmailAlreadyInUse,
+		Message:     "An account already exists for this email address",
+		Remediation: fmt.Sprintf("Run %s to create a developer sandbox with your existing account", style.Commandf("sandbox create", false)),
+	},
+
 	ErrEnterpriseNotFound: {
 		Code:    ErrEnterpriseNotFound,
 		Message: "The `enterprise` was not found",
@@ -795,7 +816,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrFailedDatastoreOperation: {
 		Code:        ErrFailedDatastoreOperation,
 		Message:     "Failed while managing datastore infrastructure",
-		Remediation: "Please try again and reach out to feedback@slack.com if the problem persists.",
+		Remediation: "Please try again and reach out to support if the problem persists: https://slack.com/help/requests/new",
 	},
 
 	ErrFailedExport: {
@@ -826,6 +847,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 			"Please provide a `--name <string>` flag or remove the `--no-prompt` flag",
 			fmt.Sprintf("View feedback options with %s", style.Commandf("feedback --help", false)),
 		}, "\n"),
+	},
+
+	ErrFeedbackNotSent: {
+		Code:        ErrFeedbackNotSent,
+		Message:     "The feedback could not be sent",
+		Remediation: fmt.Sprintf("Share feedback another way with %s or contact us at https://slack.com/help/requests/new", style.Commandf("feedback", false)),
 	},
 
 	ErrFileRejected: {
@@ -922,7 +949,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrInternal: {
 		Code:        ErrInternal,
 		Message:     "An internal error has occurred with the Slack platform",
-		Remediation: "Please reach out to feedback@slack.com if the problem persists.",
+		Remediation: "Please reach out to support if the problem persists: https://slack.com/help/requests/new",
 	},
 
 	ErrInvalidApp: {
@@ -1018,6 +1045,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Message: "This function requires distribution_type to be set as named_entities before adding users",
 	},
 
+	ErrInvalidFieldName: {
+		Code:        ErrInvalidFieldName,
+		Message:     "A feedback field name is invalid",
+		Remediation: "Field names must be lowercase snake_case with 1 to 64 characters of a-z, 0-9, or underscores",
+	},
+
 	ErrInvalidFlag: {
 		Code:    ErrInvalidFlag,
 		Message: "The provided flag value is invalid",
@@ -1075,7 +1108,7 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrInvalidS3Key: {
 		Code:        ErrInvalidS3Key,
 		Message:     "An internal error occurred",
-		Remediation: "Please reach out to feedback@slack.com if the problem persists.",
+		Remediation: "Please reach out to support if the problem persists: https://slack.com/help/requests/new",
 	},
 
 	ErrInvalidSandboxArchiveTTL: {
@@ -1474,6 +1507,11 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Message: "Sandbox name or domain is too long",
 	},
 
+	ErrSandboxNotFound: {
+		Code:    ErrSandboxNotFound,
+		Message: "Sandbox not found",
+	},
+
 	ErrScopesExceedAppConfig: {
 		Code:    ErrScopesExceedAppConfig,
 		Message: "Scopes requested exceed app configuration",
@@ -1607,6 +1645,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Message: "Cannot have more than 10 customizable inputs",
 	},
 
+	ErrTooManyFields: {
+		Code:        ErrTooManyFields,
+		Message:     "Too many feedback fields were provided",
+		Remediation: "Provide fewer fields with the feedback",
+	},
+
 	ErrTooManyIdsProvided: {
 		Code:    ErrTooManyIdsProvided,
 		Message: "Ensure you provide only app_id OR request_id",
@@ -1615,6 +1659,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrTooManyNamedEntities: {
 		Code:    ErrTooManyNamedEntities,
 		Message: "Too many named entities passed into the trigger permissions setting",
+	},
+
+	ErrTosNotAccepted: {
+		Code:        ErrTosNotAccepted,
+		Message:     "The current terms of service must be accepted to continue",
+		Remediation: fmt.Sprintf("Run %s to review and accept the current terms", style.Commandf("sandbox signup", false)),
 	},
 
 	ErrTriggerCreate: {
@@ -1660,6 +1710,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 	ErrUninstallHalted: {
 		Code:    ErrUninstallHalted,
 		Message: "The uninstall process was interrupted",
+	},
+
+	ErrUninstallRequired: {
+		Code:        ErrUninstallRequired,
+		Message:     "The app must be uninstalled before it can be deleted",
+		Remediation: "Uninstall the app with `slack uninstall`, then try deleting it again",
 	},
 
 	ErrUnknownFileType: {

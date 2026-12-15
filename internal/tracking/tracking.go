@@ -38,8 +38,6 @@ import (
 // TrackingManager is an interface for tracking metrics and events related to CLI activity
 type TrackingManager interface {
 	FlushToLogstash(ctx context.Context, cfg *config.Config, io iostreams.IOStreamer, exitCode iostreams.ExitCode) error
-	getSessionData() EventData
-	cleanSessionData(EventData) EventData
 	// Setter methods for metric fields
 	SetErrorCode(code string)
 	SetErrorMessage(err string)
@@ -182,12 +180,12 @@ func (e *EventTracker) FlushToLogstash(ctx context.Context, cfg *config.Config, 
 
 	var eventName EventType
 	switch exitCode {
+	case iostreams.ExitOK:
+		eventName = Success
 	case iostreams.ExitCancel:
 		eventName = Interrupt
-	case iostreams.ExitError:
-		eventName = Error
 	default:
-		eventName = Success
+		eventName = Error
 	}
 
 	var event = LogstashEvent{

@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"maps"
+	"slices"
 	"sort"
 	"strings"
 
@@ -33,7 +34,7 @@ const experimentsFormatHint = `If the "experiments" field is an array (e.g. ["ex
 // files and stores the findings in Config
 func (c *Config) LoadExperiments(
 	ctx context.Context,
-	printDebug func(ctx context.Context, format string, a ...interface{}),
+	printDebug func(ctx context.Context, format string, a ...any),
 ) {
 	experiments := map[experiment.Experiment]bool{}
 	// Load from permanently enabled list (lowest priority)
@@ -79,9 +80,7 @@ func (c *Config) GetExperiments() []experiment.Experiment {
 			result = append(result, name)
 		}
 	}
-	sort.Slice(result, func(i, j int) bool {
-		return result[i] < result[j]
-	})
+	slices.Sort(result)
 	return result
 }
 

@@ -37,6 +37,7 @@ slack create [name | agent <name>] [flags]
   -s, --skip-update          skip checking for latest version of CLI
   -w, --team string          select workspace or organization by team name or ID
       --token string         set the access token associated with a team
+                               (use - to read from standard input)
   -v, --verbose              print debug logging and additional info
 ```
 
@@ -57,6 +58,9 @@ $ slack create --name my-project
 
 # Create from a subdirectory of a template
 $ slack create my-project -t org/monorepo --subdir apps/my-app
+
+# Create a project in the current empty directory
+$ slack create . -t slack-samples/bolt-js-starter-template
 
 # Create from template and link to an existing app
 $ slack create my-project -t slack-samples/bolt-js-starter-template --app A0123456789 --environment local

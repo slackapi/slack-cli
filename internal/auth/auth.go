@@ -27,7 +27,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/config"
@@ -37,6 +36,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/spf13/afero"
 )
 
@@ -73,6 +73,9 @@ type AuthInterface interface {
 	AuthWithTeamID(ctx context.Context, teamID string) (types.SlackAuth, error)
 	// Auths returns all the user's authorizatons as a slice
 	Auths(ctx context.Context) ([]types.SlackAuth, error)
+	// RefreshAuth returns the saved auth for the team and user, rotating only
+	// that token when it is close to expiring
+	RefreshAuth(ctx context.Context, teamID string, userID string) (types.SlackAuth, error)
 
 	// SetAuth will write new or overwrite existing auth record in credentials.json with provided auth
 	SetAuth(ctx context.Context, auth types.SlackAuth) (types.SlackAuth, string, error)
@@ -200,10 +203,36 @@ func (c *Client) Auths(ctx context.Context) ([]types.SlackAuth, error) {
 
 // auths is an internal getter for a user's authorizations as a map of team_id to auth
 func (c *Client) auths(ctx context.Context) (map[string]types.SlackAuth, error) {
-	var span opentracing.Span
-	span, ctx = opentracing.StartSpanFromContext(ctx, "auths")
-	defer span.Finish()
+	ctx, span := tracer.Start(ctx, "auths")
+	defer span.End()
 
+	auths, err := c.readAuths(ctx)
+	if err != nil {
+		return auths, err
+	}
+
+	var updatedAuthsByName types.AuthByTeamDomain
+	var updatedAuthsByTeamID types.AuthByTeamID
+	var hasUpdateRotation, hasUpdateNaming bool
+
+	updatedAuthsByName, hasUpdateRotation = c.rotateTokenAll(ctx, auths)
+
+	// As of v2.4.0 we migrate users credentials json to storing auths by team_id
+	updatedAuthsByTeamID, hasUpdateNaming = c.migrateToAuthByTeamID(ctx, updatedAuthsByName)
+
+	if hasUpdateRotation || hasUpdateNaming {
+		_, err = c.setAuths(ctx, types.AuthByTeamDomain(updatedAuthsByTeamID))
+		if err != nil {
+			return types.AuthByTeamID{}, err
+		}
+	}
+
+	return updatedAuthsByTeamID, nil
+}
+
+// readAuths returns the saved authorizations from the credentials file without
+// rotating tokens or migrating keys
+func (c *Client) readAuths(ctx context.Context) (types.AuthByTeamDomain, error) {
 	var auths types.AuthByTeamDomain
 
 	c.io.PrintDebug(ctx, "reading credentials file")
@@ -230,7 +259,7 @@ func (c *Client) auths(ctx context.Context) (map[string]types.SlackAuth, error) 
 	// every subsequent CLI invocation reads the same 0-byte file and logs
 	// ErrUnableToParseJSON in a hot loop.
 	if goutils.IsEmptyJSON(raw) {
-		return types.AuthByTeamID{}, nil
+		return types.AuthByTeamDomain{}, nil
 	}
 
 	err = json.Unmarshal(raw, &auths)
@@ -240,24 +269,33 @@ func (c *Client) auths(ctx context.Context) (map[string]types.SlackAuth, error) 
 			WithRootCause(err).
 			WithRemediation("Check that %s is valid JSON", style.HomePath(path))
 	}
+	return auths, nil
+}
 
-	var updatedAuthsByName types.AuthByTeamDomain
-	var updatedAuthsByTeamID types.AuthByTeamID
-	var hasUpdateRotation, hasUpdateNaming bool
+// RefreshAuth returns the saved auth for the team and user, rotating and saving
+// only that token when it is close to expiring
+func (c *Client) RefreshAuth(ctx context.Context, teamID string, userID string) (types.SlackAuth, error) {
+	ctx, span := tracer.Start(ctx, "RefreshAuth")
+	defer span.End()
 
-	updatedAuthsByName, hasUpdateRotation = c.rotateTokenAll(ctx, auths)
-
-	// As of v2.4.0 we migrate users credentials json to storing auths by team_id
-	updatedAuthsByTeamID, hasUpdateNaming = c.migrateToAuthByTeamID(ctx, updatedAuthsByName)
-
-	if hasUpdateRotation || hasUpdateNaming {
-		_, err = c.setAuths(ctx, types.AuthByTeamDomain(updatedAuthsByTeamID))
-		if err != nil {
-			return types.AuthByTeamID{}, err
+	saved, err := c.readAuths(ctx)
+	if err != nil {
+		return types.SlackAuth{}, err
+	}
+	auths, updated := c.migrateToAuthByTeamID(ctx, saved)
+	auth, ok := auths[teamID]
+	if !ok || auth.UserID != userID {
+		return types.SlackAuth{}, slackerror.New(slackerror.ErrCredentialsNotFound).
+			WithMessage("No credentials found with the team ID \"%s\" and user ID \"%s\"", teamID, userID)
+	}
+	auth, rotated := c.rotateSavedToken(ctx, auth)
+	auths[teamID] = auth
+	if rotated || updated {
+		if _, err := c.setAuths(ctx, types.AuthByTeamDomain(auths)); err != nil {
+			return types.SlackAuth{}, err
 		}
 	}
-
-	return updatedAuthsByTeamID, nil
+	return auth, nil
 }
 
 // migrateToAuthByTeamID takes a map of auths keyed by team_domain or team_id and returns a map of auths
@@ -307,28 +345,33 @@ func (c *Client) rotateTokenAll(ctx context.Context, auths types.AuthByTeamDomai
 	var updated = false
 
 	for authKey, auth := range auths {
-		updatedAuths[authKey] = auth                                 // start with the un-updated auth.  We will override below if necessary
-		updatedAuth, tokenIsUpdated, err := c.rotateToken(ctx, auth) // update the auth if possible
-		if err != nil {
-			// When the rotation does not succeed, we do not want to delete the entry.
-			// We also do not want to stop the entire process: so we will not return here.
-			// The user should go ahead with the bad token and the api will handle the
-			// return of the appropriate error to the user.
-			if slackerror.ToSlackError(err).Code == slackerror.ErrInvalidRefreshToken {
-				// The refresh token can never succeed again, so remove it to stop
-				// retrying token rotation on every command
-				auth.RefreshToken = ""
-				updatedAuths[authKey] = auth
-				updated = true
-				c.io.PrintWarning(ctx, "Your credentials for '%s' have expired and can no longer be refreshed. Run %s to authorize again.", auth.TeamDomain, style.Commandf("login", false))
-			}
-			c.io.PrintDebug(ctx, "Your auth token for '%s' is outdated. Tried refreshing the credentials but encountered the following error:\n%s", auth.TeamDomain, err.Error())
-		} else if tokenIsUpdated {
+		updatedAuth, tokenIsUpdated := c.rotateSavedToken(ctx, auth)
+		updatedAuths[authKey] = updatedAuth
+		if tokenIsUpdated {
 			updated = true
-			updatedAuths[authKey] = updatedAuth
 		}
 	}
 	return updatedAuths, updated
+}
+
+// rotateSavedToken attempts to rotate the token of a saved auth and returns the
+// auth to save, with true if it changed
+func (c *Client) rotateSavedToken(ctx context.Context, auth types.SlackAuth) (types.SlackAuth, bool) {
+	updatedAuth, tokenIsUpdated, err := c.rotateToken(ctx, auth)
+	if err != nil {
+		// When the rotation does not succeed, keep the saved entry so the
+		// API returns the appropriate error to the user
+		c.io.PrintDebug(ctx, "Your auth token for '%s' is outdated. Tried refreshing the credentials but encountered the following error:\n%s", auth.TeamDomain, err.Error())
+		if slackerror.ToSlackError(err).Code == slackerror.ErrInvalidRefreshToken {
+			// The refresh token can never succeed again, so remove it to stop
+			// retrying token rotation on every command
+			auth.RefreshToken = ""
+			c.io.PrintWarning(ctx, "Your credentials for '%s' have expired and can no longer be refreshed. Run %s to authorize again.", auth.TeamDomain, style.Commandf("login", false))
+			return auth, true
+		}
+		return auth, false
+	}
+	return updatedAuth, tokenIsUpdated
 }
 
 // rotateToken takes an auth and returns an updated auth (via token rotation) where possible
@@ -400,9 +443,8 @@ func (c *Client) setAuths(ctx context.Context, auths types.AuthByTeamDomain) (pa
 
 // SetAuth will write new or overwrite existing auth record in credentials.json with provided auth
 func (c *Client) SetAuth(ctx context.Context, auth types.SlackAuth) (types.SlackAuth, string, error) {
-	var span opentracing.Span
-	span, ctx = opentracing.StartSpanFromContext(ctx, "SetAuth")
-	defer span.Finish()
+	ctx, span := tracer.Start(ctx, "SetAuth")
+	defer span.End()
 
 	allAuths, err := c.auths(ctx)
 	if err != nil {
@@ -474,7 +516,7 @@ func (c *Client) IsAPIHostSlackDev(host string) bool {
 		return false
 	}
 
-	subdomain := strings.Split(u.Hostname(), ".")[0]
+	subdomain, _, _ := strings.Cut(u.Hostname(), ".")
 	return strings.HasPrefix(subdomain, "dev")
 }
 
@@ -525,7 +567,7 @@ func (c *Client) ResolveAPIHost(ctx context.Context, apiHostFlag string, customA
 		c.io.PrintDebug(
 			ctx,
 			"You're using a custom apihost. Run %s to add it to your app's Run on Slack environment",
-			style.Commandf(fmt.Sprintf("env set SLACK_API_URL %s", apiHost), false),
+			style.Commandf(fmt.Sprintf("env set SLACK_API_URL %s/api/", apiHost), false),
 		)
 	}
 

@@ -40,11 +40,3 @@ func (m *ExternalAuthMock) TokenSelectPrompt(ctx context.Context, clients *share
 	args := m.Called()
 	return args.Get(0).(types.ExternalTokenInfo), args.Error(1)
 }
-func (m *ExternalAuthMock) WorkflowSelectPrompt(ctx context.Context, clients *shared.ClientFactory, workflows types.ExternalAuthorizationInfoLists) (types.WorkflowsInfo, error) {
-	args := m.Called()
-	return args.Get(0).(types.WorkflowsInfo), args.Error(1)
-}
-func (m *ExternalAuthMock) ProviderAuthSelectPrompt(ctx context.Context, clients *shared.ClientFactory, providers types.WorkflowsInfo) (types.ProvidersInfo, error) {
-	args := m.Called()
-	return args.Get(0).(types.ProvidersInfo), args.Error(1)
-}

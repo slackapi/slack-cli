@@ -37,10 +37,13 @@ func Test_ClientFactory_FunctionalOptions(t *testing.T) {
 	require.False(t, clients.Config.SlackDevFlag, "default should be false")
 
 	// Valid functional options and helper functions work
+	debugMode := func(c *ClientFactory) {
+		c.Config.DebugEnabled = true
+	}
 	devMode := func(c *ClientFactory) {
 		c.Config.SlackDevFlag = true
 	}
-	clients = NewClientFactory(DebugMode, devMode)
+	clients = NewClientFactory(debugMode, devMode)
 	require.True(t, clients.Config.DebugEnabled, "default should be true")
 	require.True(t, clients.Config.SlackDevFlag, "default should be true")
 }

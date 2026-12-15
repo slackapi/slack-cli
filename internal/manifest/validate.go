@@ -21,19 +21,19 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 )
 
 // ManifestValidate validates the manifest from the project "get-manifest" hook
 func ManifestValidate(ctx context.Context, clients *shared.ClientFactory, app types.App, token string) (bool, slackerror.Warnings, error) {
-	span, ctx := opentracing.StartSpanFromContext(ctx, "pkg.ManifestValidate")
-	defer span.Finish()
+	ctx, span := tracer.Start(ctx, "pkg.ManifestValidate")
+	defer span.End()
 
 	if strings.TrimSpace(token) == "" {
 		return false, nil, slackerror.New(slackerror.ErrAuthToken)
@@ -100,9 +100,9 @@ func HandleConnectorApprovalRequired(ctx context.Context, clients *shared.Client
 	}
 
 	approvalRequiredErrors := slackerror.ErrorDetails{}
-	for i := len(slackError.Details) - 1; i >= 0; i-- { // Iterate in reverse to remove elements in place
-		if slackError.Details[i].Code == slackerror.ErrConnectorApprovalRequired {
-			approvalRequiredErrors = append(approvalRequiredErrors, slackError.Details[i])
+	for i, detail := range slices.Backward(slackError.Details) { // Iterate in reverse to remove elements in place
+		if detail.Code == slackerror.ErrConnectorApprovalRequired {
+			approvalRequiredErrors = append(approvalRequiredErrors, detail)
 			slackError.Details = slices.Delete(slackError.Details, i, i+1)
 		}
 	}

@@ -52,6 +52,11 @@ func (m *AuthMock) Auths(ctx context.Context) ([]types.SlackAuth, error) {
 	return args.Get(0).([]types.SlackAuth), args.Error(1)
 }
 
+func (m *AuthMock) RefreshAuth(ctx context.Context, teamID string, userID string) (types.SlackAuth, error) {
+	args := m.Called(ctx, teamID, userID)
+	return args.Get(0).(types.SlackAuth), args.Error(1)
+}
+
 func (m *AuthMock) SetAuth(ctx context.Context, auth types.SlackAuth) (types.SlackAuth, string, error) {
 	args := m.Called(ctx, auth)
 	return args.Get(0).(types.SlackAuth), args.String(1), args.Error(2)

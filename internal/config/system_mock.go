@@ -44,6 +44,16 @@ func (m *SystemConfigMock) LogsDir(ctx context.Context) (string, error) {
 	return args.String(0), args.Error(1)
 }
 
+func (m *SystemConfigMock) GetLastUpdateCheckFailedAt(ctx context.Context) (time.Time, error) {
+	args := m.Called(ctx)
+	return args.Get(0).(time.Time), args.Error(1)
+}
+
+func (m *SystemConfigMock) SetLastUpdateCheckFailedAt(ctx context.Context, lastUpdateCheckFailedAt time.Time) (path string, err error) {
+	args := m.Called(ctx, lastUpdateCheckFailedAt)
+	return args.String(0), args.Error(1)
+}
+
 func (m *SystemConfigMock) GetLastUpdateCheckedAt(ctx context.Context) (time.Time, error) {
 	args := m.Called(ctx)
 	return args.Get(0).(time.Time), args.Error(1)
@@ -87,27 +97,4 @@ func (m *SystemConfigMock) GetTrustUnknownSources(ctx context.Context) (bool, er
 func (m *SystemConfigMock) SetTrustUnknownSources(ctx context.Context, value bool) error {
 	args := m.Called(ctx, value)
 	return args.Error(0)
-}
-
-func (m *SystemConfigMock) initializeConfigFiles(ctx context.Context, dir string) error {
-	args := m.Called(ctx, dir)
-	return args.Error(0)
-}
-
-func (m *SystemConfigMock) readConfigFile(configFilePath string) ([]byte, error) {
-	args := m.Called(configFilePath)
-	return args.Get(0).([]byte), args.Error(1)
-}
-
-func (m *SystemConfigMock) writeConfigFile(configFilePath string, configFileBytes []byte) error {
-	args := m.Called(configFilePath, configFileBytes)
-	return args.Error(0)
-}
-
-func (m *SystemConfigMock) lock() {
-	m.Called()
-}
-
-func (m *SystemConfigMock) unlock() {
-	m.Called()
 }

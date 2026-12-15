@@ -49,10 +49,6 @@ func (a *SlackAuth) AuthLevel() string {
 	return AuthLevelWorkspace
 }
 
-type NonRotatableAuth struct {
-	Token string `json:"token,omitempty"`
-}
-
 // AuthByTeamDomain describes the underlying representation of authorizations in ~/.slack/credentials.json
 // Historically we have used team_domain as a keys. As of cli v2.4.0, we switch to using the unique
 // team_id. AuthByTeamDomain in this case should be understood to be a map of auths where string keys are

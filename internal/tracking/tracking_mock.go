@@ -43,16 +43,6 @@ func (m *EventTrackerMock) FlushToLogstash(ctx context.Context, cfg *config.Conf
 	return args.Error(0)
 }
 
-func (m *EventTrackerMock) getSessionData() EventData {
-	args := m.Called()
-	return args.Get(0).(EventData)
-}
-
-func (m *EventTrackerMock) cleanSessionData(data EventData) EventData {
-	args := m.Called(data)
-	return args.Get(0).(EventData)
-}
-
 func (m *EventTrackerMock) SetErrorCode(code string) {
 	m.Called(code)
 }

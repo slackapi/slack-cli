@@ -15,17 +15,23 @@
 package cmd
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
+	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
@@ -79,6 +85,75 @@ func TestRootCommand(t *testing.T) {
 			}
 		}
 	}
+}
+
+func Test_cleanup(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	entered := make(chan struct{}, 2)
+	release := make(chan struct{})
+	appClientMock := &app.AppClientMock{}
+	appClientMock.On("CleanUp").Run(func(mock.Arguments) {
+		entered <- struct{}{}
+		<-release
+	}).Return()
+	clientsMock.AppClient.AppClientInterface = appClientMock
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
+		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
+	})
+
+	var wg sync.WaitGroup
+	wg.Go(func() {
+		cleanup(ctx, clients)
+	})
+	<-entered
+	wg.Go(func() {
+		cleanup(ctx, clients)
+	})
+	select {
+	case <-entered:
+		t.Fatal("a second cleanup started before the first one finished")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(release)
+	wg.Wait()
+
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 2)
+}
+
+func Test_cleanupAndExit(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	var clients *shared.ClientFactory
+	lockedAtFlush := false
+	tracer.SetFlush(func() {
+		lockedAtFlush = !clients.RootCleanupMutex.TryLock()
+		if !lockedAtFlush {
+			clients.RootCleanupMutex.Unlock()
+		}
+	})
+	t.Cleanup(func() { tracer.SetFlush(nil) })
+	lockedAtExit := false
+	clientsMock.Os.On("Exit", int(iostreams.ExitCancel)).Run(func(mock.Arguments) {
+		lockedAtExit = !clients.RootCleanupMutex.TryLock()
+	}).Return()
+	clientsMock.EventTracker.On("FlushToLogstash", mock.Anything, mock.Anything, mock.Anything, iostreams.ExitCancel).Return(nil)
+	clientsMock.AddDefaultMocks()
+	appClientMock := &app.AppClientMock{}
+	appClientMock.On("CleanUp").Return()
+	clientsMock.AppClient.AppClientInterface = appClientMock
+	clients = shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {
+		clients.SDKConfig.WorkingDirectory = slackdeps.MockWorkingDirectory
+	})
+
+	cleanupAndExit(ctx, clients)
+
+	appClientMock.AssertNumberOfCalls(t, "CleanUp", 1)
+	clientsMock.Os.AssertCalled(t, "Exit", int(iostreams.ExitCancel))
+	assert.True(t, lockedAtFlush, "a cleanup could start while the traces flushed")
+	assert.True(t, lockedAtExit, "a cleanup could start before the process exited")
+	assert.Equal(t, iostreams.ExitCancel, clients.IO.GetExitCode())
 }
 
 func TestExecuteContext(t *testing.T) {
@@ -156,6 +231,57 @@ func TestExecuteContext(t *testing.T) {
 			for _, unexpectedOutputs := range tc.unexpectedOutputs {
 				require.NotContains(t, output, unexpectedOutputs)
 			}
+		})
+	}
+}
+
+func Test_InitConfig(t *testing.T) {
+	tests := map[string]struct {
+		tokenFlag              string
+		stdin                  string
+		stdinTTY               bool
+		expectedToken          string
+		expectedTokenFromStdin bool
+		expectedError          string
+	}{
+		"keeps a token passed with the flag": {
+			tokenFlag:     "xoxp-example",
+			expectedToken: "xoxp-example",
+		},
+		"reads the token from standard input": {
+			tokenFlag:              "-",
+			stdin:                  "xoxp-example\n",
+			expectedToken:          "xoxp-example",
+			expectedTokenFromStdin: true,
+		},
+		"errors when the token is read from a terminal": {
+			tokenFlag:     "-",
+			stdinTTY:      true,
+			expectedError: slackerror.ErrMissingInput,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.IO.On("IsStdinTTY").Return(tc.stdinTTY)
+			clientsMock.IO.Stdin = bytes.NewBufferString(tc.stdin)
+			clientsMock.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://slack.com")
+			clientsMock.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com")
+			clientsMock.Auth.On("MapAuthTokensToDomains", mock.Anything).Return("")
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			clients.Config.TokenFlag = tc.tokenFlag
+
+			err := InitConfig(ctx, clients, &cobra.Command{})
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedToken, clients.Config.TokenFlag)
+			assert.Equal(t, tc.expectedTokenFromStdin, clients.Config.TokenFromStdin)
 		})
 	}
 }

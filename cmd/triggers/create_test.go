@@ -43,15 +43,6 @@ var (
 	newDevApp           = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{IsDev: true}}
 )
 
-type AppCmdMock struct {
-	mock.Mock
-}
-
-func (m *AppCmdMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, args []string, selectedApp *prompts.SelectedApp) (context.Context, types.InstallState, types.App, error) {
-	m.Called()
-	return ctx, "", types.App{}, nil
-}
-
 func TestTriggersCreateCommand(t *testing.T) {
 	var appSelectTeardown func()
 
@@ -321,6 +312,22 @@ func TestTriggersCreateCommand(t *testing.T) {
 		}
 		return cmd
 	})
+}
+
+func TestTriggersCreateCommand_ManifestSourceFlag_InvalidValue(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+	cmd := NewCreateCommand(clients)
+	testutil.MockCmdIO(clients.IO, cmd)
+	cmd.SetArgs([]string{"--manifest-source", "invalid"})
+
+	err := cmd.ExecuteContext(ctx)
+	require.Error(t, err)
+	assert.Equal(t, slackerror.ErrInvalidFlag, slackerror.ToSlackError(err).Code)
+	assert.Contains(t, err.Error(), `Invalid value "invalid"`)
 }
 
 func TestTriggersCreateCommand_MissingParameters(t *testing.T) {

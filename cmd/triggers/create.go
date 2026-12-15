@@ -22,7 +22,6 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/cmd/app"
 	"github.com/slackapi/slack-cli/internal/api"
 	internalapp "github.com/slackapi/slack-cli/internal/app"
@@ -37,6 +36,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 )
@@ -69,9 +69,13 @@ func NewCreateCommand(clients *shared.ClientFactory) *cobra.Command {
 			{Command: "trigger create", Meaning: "Create a trigger by selecting an app and trigger definition"},
 			{Command: "trigger create --trigger-def \"triggers/shortcut_trigger.ts\"", Meaning: "Create a trigger from a definition file"},
 			{Command: "trigger create --workflow \"#/workflows/my_workflow\"", Meaning: "Create a trigger for a workflow"},
+			{Command: "trigger create --manifest-source=local", Meaning: "Create a trigger and use the project manifest if an install is needed"},
 		}),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			clients.Config.SetFlags(cmd)
+			if err := cmdutil.ValidateManifestSourceFlag(clients); err != nil {
+				return err
+			}
 			return cmdutil.IsValidProjectDirectory(clients)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -86,13 +90,14 @@ func NewCreateCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd.Flags().BoolVar(&createFlags.interactivity, "interactivity", false, "when used with --workflow, adds a\n  \"slack#/types/interactivity\" parameter\n  to the trigger with the name specified\n  by --interactivity-name")
 	cmd.Flags().StringVar(&createFlags.interactivityName, "interactivity-name", "interactivity", "when used with --interactivity, specifies\n  the name of the interactivity parameter\n  to use")
 	cmd.Flags().StringVar(&createFlags.orgGrantWorkspaceID, cmdutil.OrgGrantWorkspaceFlag, "", cmdutil.OrgGrantWorkspaceDescription())
+	cmd.Flags().StringVar(&clients.Config.ManifestSourceFlag, "manifest-source", "", "resolve manifest differences using this source (local or remote)")
 	return &cmd
 }
 
 func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	var ctx = cmd.Context()
-	var span, _ = opentracing.StartSpanFromContext(ctx, "cmd.triggers.create")
-	defer span.Finish()
+	_, span := tracer.Start(ctx, "cmd.triggers.create")
+	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
 	selection, err := createAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps)

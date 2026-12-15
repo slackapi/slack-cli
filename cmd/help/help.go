@@ -60,7 +60,7 @@ func HelpFunc(
 func PrintHelpTemplate(cmd *cobra.Command, data style.TemplateData) {
 	type templateInfo struct {
 		*cobra.Command
-		Data map[string]interface{}
+		Data map[string]any
 	}
 	cmdLongF := bytes.Buffer{}
 	err := style.PrintTemplate(&cmdLongF, cmd.Long, templateInfo{Data: data})

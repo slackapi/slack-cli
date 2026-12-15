@@ -40,7 +40,7 @@ Always run `gofmt -w` on changed Go files after making edits to ensure proper fo
 ```bash
 make init               # Initialize project (fetch tags, dependencies)
 make clean              # Remove build artifacts (bin/, dist/)
-slack docgen ./docs/reference  # Generate command documentation
+make docs               # Generate command and error reference docs
 ```
 
 ## Architecture
@@ -89,7 +89,7 @@ Commands receive the `ClientFactory` and use it to access functionality.
 
 **Context-Based State**: The codebase uses `context.Context` extensively to pass runtime state (session IDs, trace IDs, versions) through the call stack via `internal/slackcontext`.
 
-**Tracing**: OpenTracing (Jaeger) is initialized in `main.go` for observability.
+**Tracing**: OpenTelemetry is initialized in `main.go` for observability, sending over OTLP. Start spans with `tracer.Start(ctx, name)` and end them with `span.End()`.
 
 **Hook System**: `internal/hooks/` implements a lifecycle hook system that allows SDK projects to inject custom behavior at key points. The specification exists in `docs/reference/hooks` files.
 
@@ -186,6 +186,8 @@ LDFLAGS=-X 'github.com/slackapi/slack-cli/internal/version.Version=`git describe
 - `semver:minor` - New features (once experiments are removed)
 - `semver:major` - Breaking changes
 
+User-facing changes include a changeset in `.changeset/` with the bump level from these rules. Changes behind an experiment flag don't include a changeset until the experiment is removed. See the [maintainers guide](.github/MAINTAINERS_GUIDE.md#updating-changesets) for the format. Merging changesets to `main` opens or updates the release PR.
+
 ## Deprecation Process
 
 When deprecating features, commands, or flags:
@@ -198,6 +200,17 @@ When deprecating features, commands, or flags:
 ## Style Guide
 
 See [`.github/STYLE_GUIDE.md`](.github/STYLE_GUIDE.md) for conventions on command inputs and outputs.
+
+### Doc Comments
+
+Each function and method declaration, exported or unexported, gets a doc comment that starts with its name and says what it does or why, beyond what the name and signature already show:
+
+```go
+// parseParams converts key=value arguments into url.Values
+func parseParams(params []string) (url.Values, error) {
+```
+
+A comment that only repeats the name, like `// getAppName gets the app name`, adds nothing: describe the inputs, outputs, edge cases or reason instead. Test functions, `Test_*` and older `TestXxx` alike, skip the doc comment, since their names follow the test naming conventions above. Comments inside function bodies stay rare: prefer a clearer variable or function name, unless a new function would be harder to follow than the inline code.
 
 ## Important Configuration Files
 
@@ -227,7 +240,7 @@ Use conventional commit format (feat:, fix:, chore:, etc.) for commit titles.
 2. Implement command using `NewXCommand(clients *shared.ClientFactory) *cobra.Command`
 3. Register in `cmd/root.go` `Init()` function
 4. Add tests in `cmd/<category>/<command>_test.go`
-5. Run `slack docgen ./docs/reference` to generate docs
+5. Run `make docs` to generate docs
 6. Consider adding command alias in `AliasMap` if appropriate
 
 ### Command Descriptions and Documentation

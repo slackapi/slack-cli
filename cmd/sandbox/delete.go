@@ -15,6 +15,7 @@
 package sandbox
 
 import (
+	"context"
 	"fmt"
 
 	"github.com/slackapi/slack-cli/internal/iostreams"
@@ -107,13 +108,22 @@ func runDeleteCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 		return err
 	}
 
+	secondary := []string{
+		"Sandbox " + sandboxID + " has been permanently deleted",
+	}
+	secondary = append(secondary, cleanupDeletedSandbox(ctx, clients, sandboxID)...)
+
 	clients.IO.PrintInfo(ctx, false, "\n%s", style.Sectionf(style.TextSection{
-		Emoji: "white_check_mark",
-		Text:  "Sandbox Deleted",
-		Secondary: []string{
-			"Sandbox " + sandboxID + " has been permanently deleted",
-		},
+		Emoji:     "white_check_mark",
+		Text:      "Sandbox Deleted",
+		Secondary: secondary,
 	}))
+
+	// The sandbox's own token was revoked with the sandbox, so listing would fail
+	if auth.TeamID == sandboxID {
+		clients.IO.PrintDebug(ctx, "skipping the sandbox list because the auth for the deleted sandbox %s was used", sandboxID)
+		return nil
+	}
 
 	err = printSandboxes(cmd, clients, auth.Token, auth)
 	if err != nil {
@@ -121,4 +131,43 @@ func runDeleteCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	}
 
 	return nil
+}
+
+// cleanupDeletedSandbox removes the saved login and project apps for a deleted
+// sandbox. The backend already revoked its tokens, so nothing is revoked here.
+// The sandbox is gone either way, so failures are warnings, not errors.
+func cleanupDeletedSandbox(ctx context.Context, clients *shared.ClientFactory, sandboxID string) []string {
+	var cleaned []string
+
+	sandboxAuth, err := clients.Auth().AuthWithTeamID(ctx, sandboxID)
+	switch {
+	case err == nil:
+		if _, err := clients.Auth().DeleteAuth(ctx, sandboxAuth); err != nil {
+			clients.IO.PrintWarning(ctx, "Failed to log out of the deleted sandbox %s: %s", sandboxID, err.Error())
+		} else {
+			cleaned = append(cleaned, "Logged out of the sandbox")
+		}
+	case slackerror.Is(err, slackerror.ErrCredentialsNotFound):
+		// Not logged in to the sandbox, so there's nothing to remove
+	default:
+		clients.IO.PrintWarning(ctx, "Failed to check credentials for the deleted sandbox %s: %s", sandboxID, err.Error())
+	}
+
+	// Removing apps writes the project apps files in the working directory, so skip it outside the project root
+	exists, _ := clients.SDKConfig.Exists()
+	if wd, _ := clients.Os.Getwd(); !exists || wd != clients.SDKConfig.WorkingDirectory {
+		return cleaned
+	}
+	if removed, err := clients.AppClient().RemoveDeployed(ctx, sandboxID); err != nil {
+		clients.IO.PrintWarning(ctx, "Failed to remove the deployed app for deleted sandbox %s from project files: %s", sandboxID, err.Error())
+	} else if !removed.IsNew() {
+		cleaned = append(cleaned, fmt.Sprintf("Removed app %s from project files", removed.AppID))
+	}
+	if removed, err := clients.AppClient().RemoveLocal(ctx, sandboxID); err != nil {
+		clients.IO.PrintWarning(ctx, "Failed to remove the local app for deleted sandbox %s from project files: %s", sandboxID, err.Error())
+	} else if !removed.IsNew() {
+		cleaned = append(cleaned, fmt.Sprintf("Removed local app %s from project files", removed.AppID))
+	}
+
+	return cleaned
 }

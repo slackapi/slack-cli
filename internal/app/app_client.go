@@ -19,6 +19,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/config"
@@ -358,7 +359,7 @@ func (ac *AppClient) saveDeployedApps() error {
 	if err != nil {
 		return err
 	}
-	return afero.WriteFile(ac.fs, path, data, 0600)
+	return goutils.WriteFileAtomic(ac.fs, path, data, 0600)
 }
 
 // readLocalApps loads the latest apps dev json file into ac.apps.LocalApps
@@ -433,7 +434,7 @@ func (ac *AppClient) saveLocalApps() error {
 	if err != nil {
 		return err
 	}
-	return afero.WriteFile(ac.fs, path, data, 0600)
+	return goutils.WriteFileAtomic(ac.fs, path, data, 0600)
 }
 
 // readAllApps loads the latest App info, both deployed and dev.
@@ -458,6 +459,10 @@ func (ac *AppClient) migrateToAppByTeamID() error {
 	if err != nil {
 		return err
 	}
+	alreadyKeyedByTeamID := reflect.DeepEqual(deployedAppsByTeamID, ac.apps.DeployedApps)
+	if alreadyKeyedByTeamID {
+		return nil
+	}
 	ac.apps.DeployedApps = deployedAppsByTeamID
 	if err = ac.saveDeployedApps(); err != nil {
 		return err
@@ -473,6 +478,10 @@ func (ac *AppClient) migrateToAppByTeamIDLocal() error {
 	localAppsByTeamID, err := ac.apps.MapByTeamID(ac.apps.LocalApps)
 	if err != nil {
 		return err
+	}
+	alreadyKeyedByTeamID := reflect.DeepEqual(localAppsByTeamID, ac.apps.LocalApps)
+	if alreadyKeyedByTeamID {
+		return nil
 	}
 	ac.apps.LocalApps = localAppsByTeamID
 	if err = ac.saveLocalApps(); err != nil {

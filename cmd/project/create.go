@@ -73,6 +73,7 @@ name your app 'agent' (not create an AI Agent), use the --name flag instead.`,
 			{Command: "create my-project -t slack-samples/deno-hello-world", Meaning: "Start a new project from a specific template"},
 			{Command: "create --name my-project", Meaning: "Create a project named 'my-project'"},
 			{Command: "create my-project -t org/monorepo --subdir apps/my-app", Meaning: "Create from a subdirectory of a template"},
+			{Command: "create . -t slack-samples/bolt-js-starter-template", Meaning: "Create a project in the current empty directory"},
 			{Command: "create my-project -t slack-samples/bolt-js-starter-template --app A0123456789 --environment local", Meaning: "Create from template and link to an existing app"},
 		}),
 		Args: cobra.MaximumNArgs(2),
@@ -319,14 +320,18 @@ func printCreateSuccess(ctx context.Context, clients *shared.ClientFactory, appP
 			},
 		}))
 
+		var secondaryOutput []string
+		if appPath != "." {
+			secondaryOutput = append(secondaryOutput, "Change into your project directory with "+style.CommandText(fmt.Sprintf("cd %s%s", appPath, string(filepath.Separator))))
+		}
+		secondaryOutput = append(secondaryOutput,
+			"Develop locally and see changes in real-time with "+style.Commandf("run", true),
+			"When you're ready to deploy for production with "+style.Commandf("deploy", true),
+		)
 		clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
-			Emoji: "clipboard",
-			Text:  "Follow the steps below to begin development",
-			Secondary: []string{
-				"Change into your project directory with " + style.CommandText(fmt.Sprintf("cd %s%s", appPath, string(filepath.Separator))),
-				"Develop locally and see changes in real-time with " + style.Commandf("run", true),
-				"When you're ready to deploy for production with " + style.Commandf("deploy", true),
-			},
+			Emoji:     "clipboard",
+			Text:      "Follow the steps below to begin development",
+			Secondary: secondaryOutput,
 		}))
 	} else {
 		var secondaryOutput []string
@@ -337,10 +342,10 @@ func printCreateSuccess(ctx context.Context, clients *shared.ClientFactory, appP
 		}
 
 		// Output about general usage
-		secondaryOutput = append(secondaryOutput,
-			"Change into your project with "+style.CommandText(fmt.Sprintf("cd %s%s", appPath, string(filepath.Separator))),
-			"Start developing and see changes in real-time with "+style.Commandf("run", true),
-		)
+		if appPath != "." {
+			secondaryOutput = append(secondaryOutput, "Change into your project with "+style.CommandText(fmt.Sprintf("cd %s%s", appPath, string(filepath.Separator))))
+		}
+		secondaryOutput = append(secondaryOutput, "Start developing and see changes in real-time with "+style.Commandf("run", true))
 
 		clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
 			Emoji:     "clipboard",

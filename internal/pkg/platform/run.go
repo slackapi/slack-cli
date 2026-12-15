@@ -19,7 +19,6 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/cmd/feedback"
 	"github.com/slackapi/slack-cli/cmd/triggers"
 	"github.com/slackapi/slack-cli/internal/config"
@@ -30,7 +29,11 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 )
+
+// installAppFunc installs the app for Run and reinstalls it when the manifest changes, and tests can replace it
+var installAppFunc = apps.Install
 
 // RunArgs are the arguments passed into the Run function
 type RunArgs struct {
@@ -46,8 +49,8 @@ type RunArgs struct {
 
 // Run locally runs your app.
 func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (types.InstallState, error) {
-	span, ctx := opentracing.StartSpanFromContext(ctx, "cmd.create")
-	defer span.Finish()
+	ctx, span := tracer.Start(ctx, "cmd.create")
+	defer span.End()
 
 	// Save token for use later on
 	ctx = config.SetContextToken(ctx, runArgs.Auth.Token)
@@ -79,7 +82,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	}
 
 	// Update local install
-	installedApp, localInstallResult, installState, err := apps.InstallLocalApp(ctx, clients, runArgs.OrgGrantWorkspaceID, runArgs.Auth, runArgs.App)
+	installedApp, localInstallResult, installState, err := installAppFunc(ctx, clients, runArgs.Auth, runArgs.App, runArgs.OrgGrantWorkspaceID, true)
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrLocalAppRun)
 	}
@@ -212,6 +215,9 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 
 func deleteAppOnTerminate(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, app types.App, teamName string) {
 	clients.IO.PrintDebug(ctx, "Removing the local version of this app from the workspace")
+	if auth.ShouldRotateToken() || auth.TokenIsExpired() {
+		auth = refreshedAuth(ctx, clients, auth)
+	}
 	_, _, err := apps.Delete(ctx, clients, app.TeamDomain, app, auth)
 	if err != nil {
 		clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf(`Cleaning up local app install for "%s" failed.`, teamName)))

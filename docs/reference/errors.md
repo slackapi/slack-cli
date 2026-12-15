@@ -305,6 +305,8 @@ Learn more: https://slack.com/help/articles/201980108-Add-people-to-a-channel
 
 **Message**: Unable to delete app
 
+**Remediation**: If the app is still installed, uninstall it with `slack uninstall`, then try deleting it again
+
 ---
 
 ### cannot_list_collaborators {#cannot_list_collaborators}
@@ -376,6 +378,15 @@ Move the .slack/cli.json file to .slack/hooks.json and try again.
 **Message**: There was an error reading configuration
 
 **Remediation**: Check your config.json file.
+
+---
+
+### cli_update_check_error {#cli_update_check_error}
+
+**Message**: Couldn't check for updates to this command-line tool
+
+**Remediation**: Check your network connection and try again, or find the latest version at:
+https://docs.slack.dev/tools/slack-cli
 
 ---
 
@@ -574,6 +585,14 @@ Approval is pending review
 
 ---
 
+### email_already_in_use {#email_already_in_use}
+
+**Message**: An account already exists for this email address
+
+**Remediation**: Run `slack sandbox create` to create a developer sandbox with your existing account
+
+---
+
 ### enterprise_not_found {#enterprise_not_found}
 
 **Message**: The `enterprise` was not found
@@ -608,7 +627,7 @@ Approval is pending review
 
 **Message**: Failed while managing datastore infrastructure
 
-**Remediation**: Please try again and reach out to feedback@slack.com if the problem persists.
+**Remediation**: Please try again and reach out to support if the problem persists: https://slack.com/help/requests/new
 
 ---
 
@@ -658,6 +677,14 @@ Approval is pending review
 
 **Remediation**: Please provide a `--name <string>` flag or remove the `--no-prompt` flag
 View feedback options with `slack feedback --help`
+
+---
+
+### feedback_not_sent {#feedback_not_sent}
+
+**Message**: The feedback could not be sent
+
+**Remediation**: Share feedback another way with `slack feedback` or contact us at https://slack.com/help/requests/new
 
 ---
 
@@ -779,7 +806,7 @@ View feedback options with `slack feedback --help`
 
 **Message**: An internal error has occurred with the Slack platform
 
-**Remediation**: Please reach out to feedback@slack.com if the problem persists.
+**Remediation**: Please reach out to support if the problem persists: https://slack.com/help/requests/new
 
 ---
 
@@ -901,6 +928,14 @@ Use `slack datastore --help` for examples
 
 ---
 
+### invalid_field_name {#invalid_field_name}
+
+**Message**: A feedback field name is invalid
+
+**Remediation**: Field names must be lowercase snake_case with 1 to 64 characters of a-z, 0-9, or underscores
+
+---
+
 ### invalid_flag {#invalid_flag}
 
 **Message**: The provided flag value is invalid
@@ -968,7 +1003,7 @@ Read about manifest sourcing with the `slack manifest info --help` command
 
 **Message**: An internal error occurred
 
-**Remediation**: Please reach out to feedback@slack.com if the problem persists.
+**Remediation**: Please reach out to support if the problem persists: https://slack.com/help/requests/new
 
 ---
 
@@ -1402,6 +1437,12 @@ Ask a workspace admin or owner to install the app, or remove the restricted scop
 
 ---
 
+### sandbox_not_found {#sandbox_not_found}
+
+**Message**: Sandbox not found
+
+---
+
 ### scopes_exceed_app_config {#scopes_exceed_app_config}
 
 **Message**: Scopes requested exceed app configuration
@@ -1595,6 +1636,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 
 ---
 
+### too_many_fields {#too_many_fields}
+
+**Message**: Too many feedback fields were provided
+
+**Remediation**: Provide fewer fields with the feedback
+
+---
+
 ### too_many_ids_provided {#too_many_ids_provided}
 
 **Message**: Ensure you provide only app_id OR request_id
@@ -1604,6 +1653,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 ### too_many_named_entities {#too_many_named_entities}
 
 **Message**: Too many named entities passed into the trigger permissions setting
+
+---
+
+### tos_not_accepted {#tos_not_accepted}
+
+**Message**: The current terms of service must be accepted to continue
+
+**Remediation**: Run `slack sandbox signup` to review and accept the current terms
 
 ---
 
@@ -1658,6 +1715,14 @@ Move the .slack/slack.json file to .slack/hooks.json and proceed again.
 ### uninstall_halted {#uninstall_halted}
 
 **Message**: The uninstall process was interrupted
+
+---
+
+### uninstall_required {#uninstall_required}
+
+**Message**: The app must be uninstalled before it can be deleted
+
+**Remediation**: Uninstall the app with `slack uninstall`, then try deleting it again
 
 ---
 

@@ -299,9 +299,7 @@ func TruncateRunes(s string, max int) string {
 // ════════════════════════════════════════════════════════════════════════════════
 
 const (
-	blueDark    = 32
 	blue        = 39
-	grayDark    = 236
 	gray        = 246
 	grayLight   = 12
 	green       = 29
