@@ -36,9 +36,6 @@ import (
 const requestTimeFormat = "2006-01-02 15:04:05 Z07:00"
 
 // Handle to a function used for testing
-var requestAppSelectPromptFunc = prompts.AppSelectPrompt
-
-// Handle to a function used for testing
 var requestTeamSelectPromptFunc = prompts.PromptTeamSlackAuth
 
 // Flags
@@ -155,7 +152,7 @@ func requestAppSelection(ctx context.Context, clients *shared.ClientFactory) (ap
 		}
 		return clients.Config.AppFlag, *selected, nil
 	}
-	selection, err := requestAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return "", types.SlackAuth{}, err
 	}

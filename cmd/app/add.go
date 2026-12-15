@@ -33,7 +33,6 @@ import (
 var runAddCommandFunc = RunAddCommand
 var appInstallProdAppFunc = apps.Add
 var appInstallDevAppFunc = apps.Install
-var appSelectPromptFunc = prompts.AppSelectPrompt
 
 // Flags
 
@@ -141,7 +140,7 @@ func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection
 		// When the app flag is an app ID, the app select prompt can resolve the app.
 		// Otherwise, prompt for the app environment and app.
 		if types.IsAppID(clients.Config.AppFlag) {
-			selected, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowAllApps)
+			selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowAllApps)
 			if err != nil {
 				return ctx, "", types.App{}, err
 			}
@@ -161,7 +160,7 @@ func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection
 				appEnvironmentType = prompts.ShowLocalOnly
 			}
 
-			selected, err := appSelectPromptFunc(ctx, clients, appEnvironmentType, prompts.ShowAllApps)
+			selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, appEnvironmentType, prompts.ShowAllApps)
 			if err != nil {
 				return ctx, "", types.App{}, err
 			}

@@ -44,16 +44,13 @@ func TestRequestCommand(t *testing.T) {
 	enableRequest := func(ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 		cm.AddDefaultMocks()
 		cf.SDKConfig = hooks.NewSDKConfigMock()
-		requestAppSelectPromptFunc = func(ctx context.Context, clients *shared.ClientFactory, environment prompts.AppEnvironmentType, status prompts.AppInstallStatus, opts ...prompts.AppSelectOption) (prompts.SelectedApp, error) {
-			return prompts.SelectedApp{
-				App:  types.App{AppID: "A1234", TeamID: "T1234", TeamDomain: "teamone"},
-				Auth: types.SlackAuth{Token: "xoxp-example", TeamID: "T1234", TeamDomain: "teamone"},
-			}, nil
-		}
+		cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{
+			App:  types.App{AppID: "A1234", TeamID: "T1234", TeamDomain: "teamone"},
+			Auth: types.SlackAuth{Token: "xoxp-example", TeamID: "T1234", TeamDomain: "teamone"},
+		}, nil)
 	}
 
 	restoreRequest := func() {
-		requestAppSelectPromptFunc = prompts.AppSelectPrompt
 		requestTeamSelectPromptFunc = prompts.PromptTeamSlackAuth
 	}
 
@@ -195,9 +192,8 @@ func TestRequestCommand(t *testing.T) {
 		"returns the error of an interrupted app selection": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequest(ctx, cm, cf)
-				requestAppSelectPromptFunc = func(ctx context.Context, clients *shared.ClientFactory, environment prompts.AppEnvironmentType, status prompts.AppInstallStatus, opts ...prompts.AppSelectOption) (prompts.SelectedApp, error) {
-					return prompts.SelectedApp{}, slackerror.New(slackerror.ErrProcessInterrupted)
-				}
+				cm.Prompts.ExpectedCalls = nil
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{}, slackerror.New(slackerror.ErrProcessInterrupted))
 			},
 			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrProcessInterrupted),
@@ -208,9 +204,8 @@ func TestRequestCommand(t *testing.T) {
 		"errors when the selected app is missing an ID": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequest(ctx, cm, cf)
-				requestAppSelectPromptFunc = func(ctx context.Context, clients *shared.ClientFactory, environment prompts.AppEnvironmentType, status prompts.AppInstallStatus, opts ...prompts.AppSelectOption) (prompts.SelectedApp, error) {
-					return prompts.SelectedApp{Auth: types.SlackAuth{Token: "xoxp-example"}}, nil
-				}
+				cm.Prompts.ExpectedCalls = nil
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: types.SlackAuth{Token: "xoxp-example"}}, nil)
 			},
 			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrAppNotFound),
