@@ -18,6 +18,7 @@ import (
 	"context"
 
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 )
 
 // Client implements shared.Prompts with the interactive prompts in this package
@@ -37,4 +38,14 @@ func (c *Client) AppSelectPrompt(
 	opts ...AppSelectOption,
 ) (SelectedApp, error) {
 	return AppSelectPrompt(ctx, clients, environment, status, opts...)
+}
+
+// PromptTeamSlackAuth calls the package PromptTeamSlackAuth
+func (c *Client) PromptTeamSlackAuth(
+	ctx context.Context,
+	clients *shared.ClientFactory,
+	promptText string,
+	promptConfig *PromptTeamSlackAuthConfig,
+) (*types.SlackAuth, error) {
+	return PromptTeamSlackAuth(ctx, clients, promptText, promptConfig)
 }

@@ -34,4 +34,12 @@ type Prompts interface {
 		status types.AppInstallStatus,
 		opts ...types.AppSelectOption,
 	) (types.SelectedApp, error)
+
+	// PromptTeamSlackAuth asks for a team that the user is logged in to, and picks the only one without a prompt
+	PromptTeamSlackAuth(
+		ctx context.Context,
+		clients *ClientFactory,
+		promptText string,
+		promptConfig *types.PromptTeamSlackAuthConfig,
+	) (*types.SlackAuth, error)
 }
