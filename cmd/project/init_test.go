@@ -87,22 +87,9 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and link an existing app from flags": {
 			CmdArgs: []string{"--app", mockLinkAppID1, "--team", mockLinkSlackAuth2.TeamID, "--environment", "local"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
-						return cfg.Flag != nil && cfg.Flag.Name == "team" && cfg.Flag.Value.String() == mockLinkSlackAuth2.TeamID
-					}),
-				).Return(iostreams.SelectPromptResponse{
-					Flag:   true,
-					Option: mockLinkSlackAuth2.TeamID,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth2, nil)
 				cm.IO.On("SelectPrompt",
 					mock.Anything,
 					"Choose the app environment",
@@ -154,10 +141,9 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and link an existing app from the environment flag in any case": {
 			CmdArgs: []string{"--environment", "Deployed"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-				}, nil)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -212,10 +198,9 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and return the error after failing to link an existing app": {
 			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "local"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-				}, nil)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("SelectPrompt",
 					mock.Anything,
 					"Choose the app environment",
@@ -260,10 +245,9 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and keep the error suggestion after failing to save an existing app": {
 			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "local"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-				}, nil)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				err := cm.AppClient.SaveLocal(ctx, types.App{
 					AppID:  "A002",
 					TeamID: mockLinkSlackAuth1.TeamID,
