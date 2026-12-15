@@ -155,7 +155,8 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 			return slackerror.New(slackerror.ErrMismatchedFlags).
 				WithMessage("The --environment flag requires the --app flag when used with create")
 		}
-		if !types.IsAppFlagEnvironment(createEnvironmentFlag) {
+		environment := strings.ToLower(createEnvironmentFlag)
+		if environment != "local" && environment != "deployed" {
 			return slackerror.New(slackerror.ErrMismatchedFlags).
 				WithMessage("The --environment flag must be either 'local' or 'deployed'")
 		}
