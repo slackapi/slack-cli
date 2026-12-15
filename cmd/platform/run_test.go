@@ -238,9 +238,7 @@ func TestRunCommand_Flags(t *testing.T) {
 				tc.setup(clientsMock)
 			}
 
-			appSelectMock := prompts.NewAppSelectMock()
-			appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowLocalOnly, prompts.ShowAllApps).Return(tc.selectedAppAuth, tc.selectedAppErr)
-			runAppSelectPromptFunc = appSelectMock.AppSelectPrompt
+			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowLocalOnly, prompts.ShowAllApps).Return(tc.selectedAppAuth, tc.selectedAppErr)
 
 			runPkgMock := new(RunPkgMock)
 			runFunc = runPkgMock.Run
