@@ -18,7 +18,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/style"
@@ -26,8 +25,6 @@ import (
 )
 
 var functionFlag string
-
-var appSelectPromptFunc = prompts.AppSelectPrompt
 
 func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
