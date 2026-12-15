@@ -97,10 +97,10 @@ func Test_AutoUpdate(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			homeDir := t.TempDir()
-			binaryPath := filepath.Join(homeDir, ".slack", "bin", "slack")
+			binaryPath := filepath.Join(homeDir, ".slack", "bin", testBinaryName)
 			executablePath := binaryPath
 			if tc.movedBinary {
-				executablePath = filepath.Join(homeDir, ".slack", "bin", "backups", "v4.11.0", "slack")
+				executablePath = filepath.Join(homeDir, ".slack", "bin", "backups", "v4.11.0", testBinaryName)
 			}
 			require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0o755))
 			require.NoError(t, os.WriteFile(executablePath, fmt.Appendf(nil, scriptTemplate, "Using slack "+tc.installedVersion), 0o755))
@@ -167,9 +167,11 @@ func Test_AutoUpdate(t *testing.T) {
 			assert.Equal(t, tc.expectedResult, result)
 			require.NoError(t, holder.Unlock())
 			assert.FileExists(t, lockPath, "the lock file stays after unlocking")
-			locked, err := flock.New(lockPath).TryLock()
+			releasedLock := flock.New(lockPath)
+			locked, err := releasedLock.TryLock()
 			require.NoError(t, err)
 			assert.True(t, locked, "the lock is released afterwards")
+			require.NoError(t, releasedLock.Unlock())
 		})
 	}
 }
