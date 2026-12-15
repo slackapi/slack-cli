@@ -1906,3 +1906,86 @@ func Test_getAuths_NoWorkspacesConnected(t *testing.T) {
 		})
 	}
 }
+
+func Test_teamSelectPrompt(t *testing.T) {
+	teamA1 := types.SlackAuth{TeamDomain: "alpha", TeamID: "T001", Token: "xoxp-a1"}
+	teamA2 := types.SlackAuth{TeamDomain: "alpha", TeamID: "T002", Token: "xoxp-a2"}
+	teamB := types.SlackAuth{TeamDomain: "beta", TeamID: "T003", Token: "xoxp-b"}
+	tests := map[string]struct {
+		auths          []types.SlackAuth
+		authsErr       error
+		selection      iostreams.SelectPromptResponse
+		selectionErr   error
+		expectedLabels []string
+		expectedAuth   types.SlackAuth
+		expectedErr    string
+	}{
+		"sorts teams by domain then ID and returns the prompted team": {
+			auths:     []types.SlackAuth{teamB, teamA2, teamA1},
+			selection: iostreams.SelectPromptResponse{Prompt: true, Index: 1},
+			expectedLabels: []string{
+				"alpha " + style.Secondary("T001"),
+				"alpha " + style.Secondary("T002"),
+				"beta " + style.Secondary("T003"),
+			},
+			expectedAuth: teamA2,
+		},
+		"returns the team whose domain matches the team flag": {
+			auths:        []types.SlackAuth{teamA1, teamB},
+			selection:    iostreams.SelectPromptResponse{Flag: true, Option: "beta"},
+			expectedAuth: teamB,
+		},
+		"errors when no team matches the team flag": {
+			auths:       []types.SlackAuth{teamA1, teamB},
+			selection:   iostreams.SelectPromptResponse{Flag: true, Option: "gamma"},
+			expectedErr: slackerror.ErrCredentialsNotFound,
+		},
+		"errors when neither a flag nor a prompt chose a team": {
+			auths:       []types.SlackAuth{teamA1},
+			selection:   iostreams.SelectPromptResponse{},
+			expectedErr: slackerror.ErrTeamNotFound,
+		},
+		"returns the error from the select prompt": {
+			auths:        []types.SlackAuth{teamA1},
+			selectionErr: slackerror.New(slackerror.ErrProcessInterrupted),
+			expectedErr:  slackerror.ErrProcessInterrupted,
+		},
+		"returns the error from listing saved teams": {
+			authsErr:    slackerror.New(slackerror.ErrCredentialsNotFound),
+			expectedErr: slackerror.ErrCredentialsNotFound,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Auth.On(Auths, mock.Anything).Return(tc.auths, tc.authsErr)
+			clientsMock.IO.On(
+				SelectPrompt,
+				mock.Anything,
+				"Choose a team",
+				mock.Anything,
+				mock.Anything,
+			).Return(tc.selection, tc.selectionErr)
+			clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{}, nil)
+			clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			auth, err := teamSelectPrompt(ctx, clients)
+
+			if tc.expectedErr != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+				clientsMock.Auth.AssertNotCalled(t, "SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedAuth, auth)
+			clientsMock.Auth.AssertCalled(t, "SetSelectedAuth", mock.Anything, tc.expectedAuth, mock.Anything, mock.Anything)
+			if tc.expectedLabels != nil {
+				clientsMock.IO.AssertCalled(t, SelectPrompt, mock.Anything, "Choose a team", tc.expectedLabels, mock.Anything)
+			}
+		})
+	}
+}
