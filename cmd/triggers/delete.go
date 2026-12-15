@@ -33,9 +33,6 @@ type deleteCmdFlags struct {
 
 var deleteFlags deleteCmdFlags
 
-// TODO(mcodik) figure out a way to mock this more nicely
-var deleteAppSelectPromptFunc = prompts.AppSelectPrompt
-
 // NewDeleteCommand creates a new Cobra command instance
 func NewDeleteCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := cobra.Command{
@@ -66,7 +63,7 @@ func runDeleteCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	defer span.End()
 
 	// Get the app from the flag or prompt
-	selection, err := deleteAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}
