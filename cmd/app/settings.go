@@ -29,8 +29,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var settingsAppSelectPromptFunc = prompts.AppSelectPrompt
-
 func NewSettingsCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "settings [flags]",
@@ -97,7 +95,7 @@ func appSettingsCommandRunE(clients *shared.ClientFactory, cmd *cobra.Command, a
 	ctx := cmd.Context()
 	clients.IO.PrintTrace(ctx, slacktrace.AppSettingsStart)
 
-	app, err := settingsAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	app, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		// If no apps exist, open the list of all apps known to the developer
 		if slackerror.Is(err, slackerror.ErrInstallationRequired) {
