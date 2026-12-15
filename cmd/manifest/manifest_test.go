@@ -36,9 +36,7 @@ func TestManifestCommand(t *testing.T) {
 		"calls the manifest info command with a remote --app flag": {
 			CmdArgs: []string{"--app", "A0001"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(
 					prompts.SelectedApp{
 						App:  types.App{AppID: "A001"},
 						Auth: types.SlackAuth{Token: "xapp"},

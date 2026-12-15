@@ -45,7 +45,7 @@ func NewDiffCommand(clients *shared.ClientFactory) *cobra.Command {
 			ctx, span := tracer.Start(ctx, "cmd.manifest.diff")
 			defer span.End()
 
-			selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+			selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 			if err != nil {
 				return err
 			}
