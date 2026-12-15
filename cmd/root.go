@@ -49,6 +49,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -159,6 +160,7 @@ func NewRootCommand(clients *shared.ClientFactory) *cobra.Command {
 func Init(ctx context.Context) (*cobra.Command, *shared.ClientFactory) {
 	// clients stores shared clients and configurations used across the commands and handlers
 	clients := shared.NewClientFactory()
+	clients.Prompts = prompts.NewClient()
 	rootCmd := NewRootCommand(clients)
 
 	// Support `--version` by setting root command's `Version` and custom template.
