@@ -1171,6 +1171,93 @@ func Test_printCurrentAuthorizedEntities(t *testing.T) {
 	}
 }
 
+func Test_printNamedEntitiesHelper(t *testing.T) {
+	tests := map[string]struct {
+		accessList      []string
+		action          string
+		usersInfoErr    error
+		channelsInfoErr error
+		teamsInfoErr    error
+		expectedOutputs []string
+		expectedErr     error
+	}{
+		"prints nobody for the trigger when the list action has no named entities": {
+			action:          "list",
+			expectedOutputs: []string{"Trigger 'Ft123' can be found and run by:", "nobody"},
+		},
+		"prints each kind of named entity for the list action": {
+			accessList: []string{"U123", "C123", "T123", "E123"},
+			action:     "list",
+			expectedOutputs: []string{
+				"Trigger 'Ft123' can be found and run by this user:", "Alice", "@alice", "U123",
+				"Trigger 'Ft123' can be found and run by all members of this channel:", "#general", "C123",
+				"Trigger 'Ft123' can be found and run by all members of this workspace:", "Acme", "T123",
+				"Trigger 'Ft123' can be found and run by all members of this organization:", "Acme Org", "E123",
+			},
+		},
+		"prints the users and organizations with access for the manage action": {
+			accessList: []string{"U123", "E123"},
+			action:     "manage",
+			expectedOutputs: []string{
+				"Access is currently granted to this user:", "Alice",
+				"Access is currently granted to all members of this organization:", "Acme Org",
+			},
+		},
+		"returns the error when looking up a user fails": {
+			accessList:   []string{"U123"},
+			action:       "list",
+			usersInfoErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:  slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+		"returns the error when looking up a channel fails": {
+			accessList:      []string{"C123"},
+			action:          "list",
+			channelsInfoErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:     slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+		"returns the error when looking up a workspace fails": {
+			accessList:   []string{"T123"},
+			action:       "list",
+			teamsInfoErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:  slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+		"returns the error when looking up an organization fails": {
+			accessList:   []string{"E123"},
+			action:       "list",
+			teamsInfoErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:  slackerror.New(slackerror.ErrHTTPRequestFailed),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("UsersInfo", mock.Anything, "xoxp-example", "U123").
+				Return(&types.UserInfo{ID: "U123", RealName: "Alice", Profile: types.UserProfile{DisplayName: "alice"}}, tc.usersInfoErr)
+			clientsMock.API.On("ChannelsInfo", mock.Anything, "xoxp-example", "C123").
+				Return(&types.ChannelInfo{ID: "C123", Name: "general"}, tc.channelsInfoErr)
+			clientsMock.API.On("TeamsInfo", mock.Anything, "xoxp-example", "T123").
+				Return(&types.TeamInfo{ID: "T123", Name: "Acme"}, tc.teamsInfoErr)
+			clientsMock.API.On("TeamsInfo", mock.Anything, "xoxp-example", "E123").
+				Return(&types.TeamInfo{ID: "E123", Name: "Acme Org"}, tc.teamsInfoErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			cmd.SetOut(&bytes.Buffer{})
+			accessFlags.triggerID = "Ft123"
+			defer func() { accessFlags.triggerID = "" }()
+
+			err := printNamedEntitiesHelper(cmd, clients, "xoxp-example", tc.accessList, tc.action)
+			assert.Equal(t, tc.expectedErr, err)
+			output := clientsMock.GetStdoutOutput()
+			for _, expected := range tc.expectedOutputs {
+				assert.Contains(t, output, expected)
+			}
+		})
+	}
+}
+
 func Test_promptForAccessType(t *testing.T) {
 	tests := map[string]struct {
 		changedFlags       []string

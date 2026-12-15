@@ -29,7 +29,6 @@ import (
 
 	"github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/plumbing"
-	"github.com/slackapi/slack-cli/cmd/doctor"
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/archiveutil"
 	"github.com/slackapi/slack-cli/internal/config"
@@ -438,8 +437,7 @@ func parentDirExists(dirPath string) (bool, error) {
 // createApp will create the app directory using the default app template or a specified template URL.
 func createApp(ctx context.Context, dirPath string, template Template, gitBranch string, fs afero.Fs) error {
 	if template.isGit {
-		doctorSection, err := doctor.CheckGit(ctx)
-		if doctorSection.HasError() || err != nil {
+		if _, err := deputil.GetGitVersion(); err != nil {
 			httpClient := slackhttp.NewHTTPClient(slackhttp.HTTPClientOptions{})
 			zipFileURL := generateGitZipFileURL(httpClient, template.path, gitBranch)
 			if zipFileURL == "" {
