@@ -38,7 +38,9 @@ linters:
           files:
             - "**/internal/**"
           deny:
-            - pkg: "github.com/slackapi/slack-cli/cmd"
+            - pkg: "github.com/slackapi/slack-cli/cmd$"
+              desc: "internal packages must not import cmd packages, imports go one way from cmd to internal"
+            - pkg: "github.com/slackapi/slack-cli/cmd/"
               desc: "internal packages must not import cmd packages, imports go one way from cmd to internal"
     staticcheck:
       checks:
