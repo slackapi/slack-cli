@@ -24,7 +24,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	internalapp "github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -38,10 +37,10 @@ import (
 )
 
 var (
-	installedProdApp    = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID}}
-	installedProdOrgApp = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID, TeamID: fakeAppEnterpriseID, EnterpriseID: fakeAppEnterpriseID}}
-	newProdApp          = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{}}
-	newDevApp           = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{IsDev: true}}
+	installedProdApp    = types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID}}
+	installedProdOrgApp = types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID, TeamID: fakeAppEnterpriseID, EnterpriseID: fakeAppEnterpriseID}}
+	newProdApp          = types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{}}
+	newDevApp           = types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{IsDev: true}}
 )
 
 func TestTriggersCreateCommand(t *testing.T) {
@@ -439,7 +438,7 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 			ExpectedErrorStrings: []string{"selection error"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 				clientsMock.AddDefaultMocks()
-				clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps).Return(prompts.SelectedApp{}, errors.New("selection error"))
+				clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndNewApps).Return(types.SelectedApp{}, errors.New("selection error"))
 			},
 		},
 		"select a non-installed local app": {
@@ -711,8 +710,8 @@ func TestTriggersCreateCommand_promptShouldDisplayTriggerDefinitionFiles(t *test
 	}
 }
 
-func setupMockCreateAppSelection(cm *shared.ClientsMock, selectedApp prompts.SelectedApp) {
-	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps).Return(selectedApp, nil)
+func setupMockCreateAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndNewApps).Return(selectedApp, nil)
 }
 
 func setupMockCreatePromptForInteractivity() func() {
