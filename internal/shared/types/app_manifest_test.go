@@ -641,6 +641,50 @@ func Test_AppManifest_AppSettings_IncomingWebhooks(t *testing.T) {
 	}
 }
 
+func Test_AppManifest_AppSettings_ManagedAppSettings(t *testing.T) {
+	tests := map[string]struct {
+		settings                   *AppSettings
+		expectedManagedAppSettings *ManagedAppSettings
+		expectedJSON               string
+	}{
+		"undefined settings have no managed app settings": {
+			settings:                   &AppSettings{},
+			expectedManagedAppSettings: nil,
+			expectedJSON:               `{}`,
+		},
+		"defined settings keep each managed app setting": {
+			settings: &AppSettings{ManagedAppSettings: &ManagedAppSettings{
+				ExternalAppManagementURL:   "https://example.com/manage",
+				IsInstallFromSlackDisabled: new(true),
+			}},
+			expectedManagedAppSettings: &ManagedAppSettings{
+				ExternalAppManagementURL:   "https://example.com/manage",
+				IsInstallFromSlackDisabled: new(true),
+			},
+			expectedJSON: `{"managed_app_settings":{"external_app_management_url":"https://example.com/manage","is_install_from_slack_disabled":true}}`,
+		},
+		"defined settings keep an install from slack that is not disabled": {
+			settings: &AppSettings{ManagedAppSettings: &ManagedAppSettings{
+				IsInstallFromSlackDisabled: new(false),
+			}},
+			expectedManagedAppSettings: &ManagedAppSettings{
+				IsInstallFromSlackDisabled: new(false),
+			},
+			expectedJSON: `{"managed_app_settings":{"is_install_from_slack_disabled":false}}`,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			actualJSON, err := json.Marshal(tc.settings)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedJSON, string(actualJSON))
+			var decoded AppSettings
+			require.NoError(t, json.Unmarshal(actualJSON, &decoded))
+			assert.Equal(t, tc.expectedManagedAppSettings, decoded.ManagedAppSettings)
+		})
+	}
+}
+
 func Test_AppManifest_OAuthConfig_PKCEEnabled(t *testing.T) {
 	truth := true
 	tests := map[string]struct {
