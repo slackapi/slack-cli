@@ -18,9 +18,12 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestSandboxCommand(t *testing.T) {
@@ -36,4 +39,18 @@ func TestSandboxCommand(t *testing.T) {
 	if err != nil {
 		assert.Fail(t, "cmd.Execute had unexpected error")
 	}
+}
+
+func Test_getSandboxAuth_PromptsForTeam(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	expected := &types.SlackAuth{TeamID: "T001", Token: "xoxp-001"}
+	clientsMock.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team for authentication", &types.PromptTeamSlackAuthConfig{HelpText: "Your email address on the selected team should match your Slack developer account"}).
+		Return(expected, nil)
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+	auth, err := getSandboxAuth(ctx, clients)
+	require.NoError(t, err)
+	assert.Equal(t, expected, auth)
 }

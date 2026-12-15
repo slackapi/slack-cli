@@ -57,22 +57,10 @@ func Test_Apps_Link(t *testing.T) {
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"saves information about the provided deployed app": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Flag:   true,
-					Option: mockLinkSlackAuth1.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -114,23 +102,10 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"saves information about the provided local app": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  1,
-					Option: mockLinkSlackAuth2.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth2, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -173,10 +148,6 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"avoids overwriting an app saved in json without confirmation": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-					mockLinkSlackAuth2,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
 				existingApp := types.App{
@@ -187,17 +158,8 @@ func Test_Apps_Link(t *testing.T) {
 				}
 				err := cm.AppClient.SaveDeployed(ctx, existingApp)
 				require.NoError(t, err)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  0,
-					Option: mockLinkSlackAuth1.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -242,10 +204,6 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"avoids overwriting a matching app id for the team without confirmation": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-					mockLinkSlackAuth2,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
 				existingApp := types.App{
@@ -256,17 +214,8 @@ func Test_Apps_Link(t *testing.T) {
 				}
 				err := cm.AppClient.SaveDeployed(ctx, existingApp)
 				require.NoError(t, err)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  0,
-					Option: mockLinkSlackAuth1.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -317,10 +266,6 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"completes overwriting an app saved in json with confirmation": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-					mockLinkSlackAuth2,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
 				existingApp := types.App{
@@ -332,17 +277,8 @@ func Test_Apps_Link(t *testing.T) {
 				}
 				err := cm.AppClient.SaveLocal(ctx, existingApp)
 				require.NoError(t, err)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  1,
-					Option: mockLinkSlackAuth2.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth2, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -385,23 +321,10 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"refuses to write an app with app id not existing upstream": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth1,
-					mockLinkSlackAuth2,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  0,
-					Option: mockLinkSlackAuth1.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -433,26 +356,14 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"links app when manifest source is local": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
 				// Set manifest source to local
 				if err := config.SetManifestSource(ctx, cm.Fs, cm.Os, config.ManifestSourceLocal); err != nil {
 					require.FailNow(t, fmt.Sprintf("Failed to set the manifest source in the memory-based file system: %s", err))
 				}
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Flag:   true,
-					Option: mockLinkSlackAuth1.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
@@ -500,26 +411,14 @@ func Test_Apps_Link(t *testing.T) {
 		},
 		"links app when manifest source is remote": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				cm.AddDefaultMocks()
 				setupAppLinkCommandMocks(t, ctx, cm, cf)
 				// Set manifest source to remote
 				if err := config.SetManifestSource(ctx, cm.Fs, cm.Os, config.ManifestSourceRemote); err != nil {
 					require.FailNow(t, fmt.Sprintf("Failed to set the manifest source in the memory-based file system: %s", err))
 				}
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Flag:   true,
-					Option: mockLinkSlackAuth1.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
 				cm.IO.On("InputPrompt",
 					mock.Anything,
 					"Enter the existing app ID",
