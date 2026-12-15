@@ -1007,7 +1007,7 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Flag: true, Option: "deployed"}, nil)
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: "Deployed"}, nil)
 				cm.API.On("GetAppStatus", mock.Anything, mockCreateLinkAuth.Token, []string{"A0123456789"}, mockCreateLinkAuth.TeamID).
 					Return(api.GetAppStatusResult{}, nil)
 			},
