@@ -58,7 +58,7 @@ func NewRemoveCommand(clients *shared.ClientFactory) *cobra.Command {
 func runRemoveCommandFunc(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, args []string) error {
 	ctx, span := tracer.Start(ctx, "cmd.Collaborators.Remove")
 	defer span.End()
-	selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return err
 	}
