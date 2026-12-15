@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/app"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -64,7 +63,7 @@ func Test_Env_ListCommandPreRun(t *testing.T) {
 
 func Test_Env_ListCommand(t *testing.T) {
 	mockAppSelect := func(cm *shared.ClientsMock) {
-		cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, nil)
+		cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, nil)
 	}
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
