@@ -22,6 +22,7 @@ import (
 
 	"github.com/slackapi/slack-cli/cmd/app"
 	"github.com/slackapi/slack-cli/internal/api"
+	internalapp "github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
@@ -539,6 +540,96 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				appCommandMock.AssertCalled(t, "RunAddCommand", mock.Anything, mock.Anything, &newProdApp, mock.Anything)
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+	}, func(clients *shared.ClientFactory) *cobra.Command {
+		cmd := NewCreateCommand(clients)
+		cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+			clients.Config.SetFlags(cmd)
+			return nil
+		}
+		return cmd
+	})
+}
+
+func TestTriggersCreateCommand_WorkflowNotFound(t *testing.T) {
+	var appSelectTeardown func()
+	var workspaceInstallAppTeardown func()
+	setupWorkflowNotFound := func(clientsMock *shared.ClientsMock, clients *shared.ClientFactory, manifest types.SlackYaml, manifestErr error) {
+		appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+		clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).
+			Return(types.DeployedTrigger{}, errors.New("workflow_not_found")).Once()
+		manifestMock := &internalapp.ManifestMockObject{}
+		manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(manifest, manifestErr)
+		clientsMock.AddDefaultMocks()
+		clients.AppClient().Manifest = manifestMock
+	}
+	testutil.TableTestCommand(t, testutil.CommandTests{
+		"lists the app workflows and creates the trigger after a re-install": {
+			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedOutputs: []string{"- #/workflows/my_workflow", "Trigger successfully created!", fakeTriggerName},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{
+					AppManifest: types.AppManifest{
+						Workflows: map[string]types.Workflow{"my_workflow": {}},
+					},
+				}, nil)
+				appCommandMock := app.NewAppCommandMock()
+				originalWorkspaceInstallAppFunc := workspaceInstallAppFunc
+				workspaceInstallAppFunc = appCommandMock.RunAddCommand
+				workspaceInstallAppTeardown = func() {
+					workspaceInstallAppFunc = originalWorkspaceInstallAppFunc
+				}
+				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+					Return(ctx, types.InstallSuccess, installedProdApp.App, nil)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(true, nil)
+				fakeTrigger := createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut")
+				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil).Once()
+				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{}, nil)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionEveryone, []string{}, nil).Once()
+			},
+			Teardown: func() {
+				appSelectTeardown()
+				workspaceInstallAppTeardown()
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.API.AssertNumberOfCalls(t, "WorkflowsTriggersCreate", 2)
+			},
+		},
+		"says the app has no workflows when the re-install is declined": {
+			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedOutputs: []string{"Your app has no workflows"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{}, nil)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(false, nil)
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.API.AssertNumberOfCalls(t, "WorkflowsTriggersCreate", 1)
+			},
+		},
+		"returns the error when the app manifest cannot be fetched": {
+			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedErrorStrings: []string{"manifest_fetch_failed"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{}, errors.New("manifest_fetch_failed"))
+			},
+			Teardown: func() {
+				appSelectTeardown()
+			},
+		},
+		"returns the error when the re-install prompt fails": {
+			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedErrorStrings: []string{"prompt_failed"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{}, nil)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(false, errors.New("prompt_failed"))
+			},
+			Teardown: func() {
+				appSelectTeardown()
 			},
 		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
