@@ -152,7 +152,7 @@ func printNextStepSection(ctx context.Context, clients *shared.ClientFactory, pr
 
 	// Output about general usage
 	secondaryOutput = append(secondaryOutput,
-		"Add existing apps to your project with "+style.Commandf("app link", true),
+		"Add an existing app to your project with "+style.Commandf("app link", true),
 		"Start developing and see changes in real-time with "+style.Commandf("run", true),
 		"When you're ready to deploy for production with "+style.Commandf("deploy", true),
 	)

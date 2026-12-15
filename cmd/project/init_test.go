@@ -61,9 +61,9 @@ func Test_Project_InitCommand(t *testing.T) {
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 			},
 			ExpectedStdoutOutputs: []string{
-				"Project Initialization",                 // Assert section header
-				"Next Steps",                             // Assert section header
-				"Add existing apps to your project with", // Assert link hint
+				"Project Initialization", // Assert section header
+				"Next Steps",             // Assert section header
+				"Add an existing app to your project with", // Assert link hint
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				// Assert installing project dependencies
