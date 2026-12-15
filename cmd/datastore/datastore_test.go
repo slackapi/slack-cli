@@ -18,7 +18,6 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/app"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -55,7 +54,7 @@ func setupDatastoreMocks() *shared.ClientsMock {
 	clientsMock.AppClient.Manifest = manifestMock
 
 	// Select the same example app each time
-	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
 		App: types.App{AppID: mockAppID},
 	}, nil)
 
