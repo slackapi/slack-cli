@@ -27,7 +27,7 @@ type PromptsMock struct {
 }
 
 // AppSelectPrompt records the call and returns the mocked app selection.
-// The options aren't recorded, to match prompts.AppSelectMock.
+// The options aren't recorded, so expectations match on the other arguments.
 func (m *PromptsMock) AppSelectPrompt(
 	ctx context.Context,
 	clients *ClientFactory,
