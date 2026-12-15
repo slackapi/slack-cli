@@ -50,10 +50,6 @@ func TestRequestCommand(t *testing.T) {
 		}, nil)
 	}
 
-	restoreRequest := func() {
-		requestTeamSelectPromptFunc = prompts.PromptTeamSlackAuth
-	}
-
 	// enableRequestWithoutProject prepares the command outside of a project
 	enableRequestWithoutProject := func(ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 		cm.AddDefaultMocks()
@@ -70,7 +66,6 @@ func TestRequestCommand(t *testing.T) {
 						},
 					}, nil)
 			},
-			Teardown: restoreRequest,
 			ExpectedOutputs: []string{
 				"App Install Approval Requests",
 				"App ID:       A1234",
@@ -89,7 +84,6 @@ func TestRequestCommand(t *testing.T) {
 				cm.API.On("ListAppApprovalRequests", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 					Return(api.AppsApprovalsRequestsListResult{Requests: []api.AppsApprovalsRequest{}}, nil)
 			},
-			Teardown:        restoreRequest,
 			ExpectedOutputs: []string{"You have not requested to install this app"},
 		},
 		"searches the workspaces of the provided workspace IDs": {
@@ -99,7 +93,6 @@ func TestRequestCommand(t *testing.T) {
 				cm.API.On("ListAppApprovalRequests", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 					Return(api.AppsApprovalsRequestsListResult{}, nil)
 			},
-			Teardown: restoreRequest,
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertCalled(t, "ListAppApprovalRequests", mock.Anything, "xoxp-example", "A1234", []string{"T1234", "T5678"})
 			},
@@ -111,14 +104,12 @@ func TestRequestCommand(t *testing.T) {
 				cm.API.On("ListAppApprovalRequests", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 					Return(api.AppsApprovalsRequestsListResult{}, slackerror.New(slackerror.ErrInvalidArguments))
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrInvalidArguments),
 		},
 		"suggests the app flag without a project directory": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequestWithoutProject(ctx, cm, cf)
 			},
-			Teardown:             restoreRequest,
 			ExpectedErrorStrings: []string{slackerror.ErrInvalidAppDirectory, "hooks.json", "--app A0123456789"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNotCalled(t, "ListAppApprovalRequests")
@@ -128,9 +119,7 @@ func TestRequestCommand(t *testing.T) {
 			CmdArgs: []string{"--app", "A5678"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequestWithoutProject(ctx, cm, cf)
-				requestTeamSelectPromptFunc = func(ctx context.Context, clients *shared.ClientFactory, promptText string, promptConfig *prompts.PromptTeamSlackAuthConfig) (*types.SlackAuth, error) {
-					return &types.SlackAuth{Token: "xoxp-selected", TeamID: "T5678", TeamDomain: "teamtwo"}, nil
-				}
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&types.SlackAuth{Token: "xoxp-selected", TeamID: "T5678", TeamDomain: "teamtwo"}, nil)
 				cm.API.On("ListAppApprovalRequests", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 					Return(api.AppsApprovalsRequestsListResult{
 						Requests: []api.AppsApprovalsRequest{
@@ -139,7 +128,6 @@ func TestRequestCommand(t *testing.T) {
 						},
 					}, nil)
 			},
-			Teardown: restoreRequest,
 			ExpectedOutputs: []string{
 				"teamtwo (T5678):",
 				"Status:       approved",
@@ -154,11 +142,8 @@ func TestRequestCommand(t *testing.T) {
 			CmdArgs: []string{"--app", "A5678"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequestWithoutProject(ctx, cm, cf)
-				requestTeamSelectPromptFunc = func(ctx context.Context, clients *shared.ClientFactory, promptText string, promptConfig *prompts.PromptTeamSlackAuthConfig) (*types.SlackAuth, error) {
-					return nil, slackerror.New(slackerror.ErrProcessInterrupted)
-				}
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil, slackerror.New(slackerror.ErrProcessInterrupted))
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrProcessInterrupted),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNotCalled(t, "ListAppApprovalRequests")
@@ -168,11 +153,8 @@ func TestRequestCommand(t *testing.T) {
 			CmdArgs: []string{"--app", "A5678"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequestWithoutProject(ctx, cm, cf)
-				requestTeamSelectPromptFunc = func(ctx context.Context, clients *shared.ClientFactory, promptText string, promptConfig *prompts.PromptTeamSlackAuthConfig) (*types.SlackAuth, error) {
-					return &types.SlackAuth{TeamID: "T5678"}, nil
-				}
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(&types.SlackAuth{TeamID: "T5678"}, nil)
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrCredentialsNotFound),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNotCalled(t, "ListAppApprovalRequests")
@@ -183,7 +165,6 @@ func TestRequestCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequestWithoutProject(ctx, cm, cf)
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrInvalidAppDirectory),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNotCalled(t, "ListAppApprovalRequests")
@@ -195,7 +176,6 @@ func TestRequestCommand(t *testing.T) {
 				cm.Prompts.ExpectedCalls = nil
 				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{}, slackerror.New(slackerror.ErrProcessInterrupted))
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrProcessInterrupted),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNotCalled(t, "ListAppApprovalRequests")
@@ -207,7 +187,6 @@ func TestRequestCommand(t *testing.T) {
 				cm.Prompts.ExpectedCalls = nil
 				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: types.SlackAuth{Token: "xoxp-example"}}, nil)
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrAppNotFound),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertNotCalled(t, "ListAppApprovalRequests")
@@ -219,7 +198,6 @@ func TestRequestCommand(t *testing.T) {
 				cm.API.On("ListAppApprovalRequests", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
 					Return(api.AppsApprovalsRequestsListResult{}, slackerror.New(slackerror.ErrAPIFeatureNotEnabled))
 			},
-			Teardown:      restoreRequest,
 			ExpectedError: slackerror.New(slackerror.ErrAPIFeatureNotEnabled),
 		},
 	}, func(cf *shared.ClientFactory) *cobra.Command {
