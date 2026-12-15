@@ -29,8 +29,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var uninstallAppSelectPromptFunc = prompts.AppSelectPrompt
-
 // NewUninstallCommand returns a new Cobra command
 func NewUninstallCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -65,7 +63,7 @@ func RunUninstallCommand(ctx context.Context, clients *shared.ClientFactory, cmd
 	}
 
 	// Get the workspace from the flag or prompt
-	selection, err := uninstallAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		if slackerror.ToSlackError(err).Code == slackerror.ErrInstallationRequired {
 			return types.App{}, nil

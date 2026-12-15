@@ -37,8 +37,7 @@ func Test_App_SettingsCommand(t *testing.T) {
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"opens app listing page when run from a random directory": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectMock.On(
+				cm.Prompts.On(
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
@@ -48,7 +47,6 @@ func Test_App_SettingsCommand(t *testing.T) {
 					prompts.SelectedApp{},
 					slackerror.New(slackerror.ErrInstallationRequired),
 				)
-				settingsAppSelectPromptFunc = appSelectMock.AppSelectPrompt
 				cm.API.On("Host").Return("https://slack.com")
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -120,8 +118,7 @@ func Test_App_SettingsCommand(t *testing.T) {
 					nil,
 				)
 				cm.AppClient.Manifest = manifestMock
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectMock.On(
+				cm.Prompts.On(
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
@@ -131,7 +128,6 @@ func Test_App_SettingsCommand(t *testing.T) {
 					prompts.SelectedApp{App: types.App{AppID: "A0101010101"}},
 					nil,
 				)
-				settingsAppSelectPromptFunc = appSelectMock.AppSelectPrompt
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				expectedURL := "https://api.slack.com/apps/A0101010101"
@@ -152,8 +148,7 @@ func Test_App_SettingsCommand(t *testing.T) {
 					nil,
 				)
 				cm.Config.ProjectConfig = projectConfigMock
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectMock.On(
+				cm.Prompts.On(
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
@@ -163,7 +158,6 @@ func Test_App_SettingsCommand(t *testing.T) {
 					prompts.SelectedApp{},
 					slackerror.New(slackerror.ErrInstallationRequired),
 				)
-				settingsAppSelectPromptFunc = appSelectMock.AppSelectPrompt
 				cm.API.On("Host").Return("https://slack.com")
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -185,8 +179,7 @@ func Test_App_SettingsCommand(t *testing.T) {
 					nil,
 				)
 				cm.Config.ProjectConfig = projectConfigMock
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectMock.On(
+				cm.Prompts.On(
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
@@ -196,7 +189,6 @@ func Test_App_SettingsCommand(t *testing.T) {
 					prompts.SelectedApp{},
 					slackerror.New(slackerror.ErrInstallationRequired),
 				)
-				settingsAppSelectPromptFunc = appSelectMock.AppSelectPrompt
 				cm.API.On("Host").Return("https://dev1234.slack.com")
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -218,8 +210,7 @@ func Test_App_SettingsCommand(t *testing.T) {
 					nil,
 				)
 				cm.Config.ProjectConfig = projectConfigMock
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectMock.On(
+				cm.Prompts.On(
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
@@ -229,7 +220,6 @@ func Test_App_SettingsCommand(t *testing.T) {
 					prompts.SelectedApp{App: types.App{AppID: "A0123456789"}},
 					nil,
 				)
-				settingsAppSelectPromptFunc = appSelectMock.AppSelectPrompt
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				expectedURL := "https://api.slack.com/apps/A0123456789"
@@ -251,8 +241,7 @@ func Test_App_SettingsCommand(t *testing.T) {
 					nil,
 				)
 				cm.Config.ProjectConfig = projectConfigMock
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectMock.On(
+				cm.Prompts.On(
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
@@ -265,7 +254,6 @@ func Test_App_SettingsCommand(t *testing.T) {
 					},
 					nil,
 				)
-				settingsAppSelectPromptFunc = appSelectMock.AppSelectPrompt
 				cm.API.On("Host").Return(host) // SetHost is implemented in AppSelectPrompt
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {

@@ -32,8 +32,6 @@ import (
 // Handle to client's function used for testing
 var runDeleteCommandFunc = RunDeleteCommand
 
-var deleteAppSelectPromptFunc = prompts.AppSelectPrompt
-
 // NewDeleteCommand returns a new Cobra command
 func NewDeleteCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -70,7 +68,7 @@ func RunDeleteCommand(ctx context.Context, clients *shared.ClientFactory, cmd *c
 	}
 
 	// Get the app auth selection from the flag or prompt
-	selection, err := deleteAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		if slackerror.ToSlackError(err).Code == slackerror.ErrInstallationRequired {
 			return types.App{}, nil
