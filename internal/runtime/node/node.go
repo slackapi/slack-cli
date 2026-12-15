@@ -32,7 +32,7 @@ import (
 var hooksJSON []byte
 
 // slackCLIHooksPkgName is the name of the npm package for the bolt.js hooks
-var slackCLIHooksPkgName = "@slack/cli-hooks"
+const slackCLIHooksPkgName = "@slack/cli-hooks"
 
 // Node runtime type
 type Node struct {
@@ -51,7 +51,7 @@ func (n *Node) IgnoreDirectories() []string {
 	return []string{"node_modules"}
 }
 
-// InstallProjectDependencies runs `npm install` in the dirPath
+// InstallProjectDependencies installs project dependencies and ensures the CLI hooks are declared.
 func (n *Node) InstallProjectDependencies(
 	ctx context.Context,
 	dirPath string,
@@ -60,6 +60,31 @@ func (n *Node) InstallProjectDependencies(
 	fs afero.Fs,
 	os types.Os,
 ) (string, error) {
+	project, err := readNodeProject(fs, dirPath)
+	if err != nil {
+		return "", err
+	}
+	if project.manager == "npm" {
+		return n.installWithNPM(ctx, dirPath, hookExecutor, ios)
+	}
+
+	if project.dependenciesInstalled(fs, dirPath) {
+		return fmt.Sprintf("Found package %s", style.Highlight(slackCLIHooksPkgName)), nil
+	}
+	command := project.installCommand()
+	if output, err := runPackageManager(ctx, command, dirPath, hookExecutor, ios); err != nil {
+		message := fmt.Sprintf("Error installing dependencies using %s", style.Highlight(command))
+		// Some package managers report the actionable install error on stdout.
+		if output != "" {
+			message += "\n" + output
+		}
+		return message, err
+	}
+	return fmt.Sprintf("Installed dependencies using %s", style.Highlight(command)), nil
+}
+
+// installWithNPM preserves npm's installed-version check and lockfile behavior.
+func (n *Node) installWithNPM(ctx context.Context, dirPath string, hookExecutor hooks.HookExecutor, ios iostreams.IOStreamer) (string, error) {
 	var outputs []string
 	var errs []error
 

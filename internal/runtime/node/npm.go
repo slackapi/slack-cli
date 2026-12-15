@@ -15,7 +15,6 @@
 package node
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"regexp"
@@ -40,34 +39,11 @@ type NPMClient struct {
 
 // InstallAllPackages installs all packages by running a command similar to `npm install .`
 func (n *NPMClient) InstallAllPackages(ctx context.Context, dirPath string, hookExecutor hooks.HookExecutor, ios iostreams.IOStreamer) (string, error) {
-	// Internal hook implementation with a preferred install command
-	//
-	// Use --no-package-lock to prevent pruning of the node dependency
-	//
-	// TODO: The SDK should implement this hook instead of hardcoding the command
-	//       An internal hook is used for streaming install outputs to debug logs
-	hookScript := hooks.HookScript{
-		Name:    "InstallProjectDependencies",
-		Command: "npm install --no-package-lock --no-audit --progress=false --loglevel=verbose .",
-	}
-
-	stdout := bytes.Buffer{}
-
-	hookExecOpts := hooks.HookExecOpts{
-		Hook:      hookScript,
-		Stdin:     ios.ReadIn(),
-		Stdout:    &stdout,
-		Directory: dirPath,
-	}
-
-	_, err := hookExecutor.Execute(ctx, hookExecOpts)
-	output := strings.TrimSpace(stdout.String())
-
+	// Use --no-package-lock to prevent pruning of the node dependency.
+	output, err := runPackageManager(ctx, "npm install --no-package-lock --no-audit --progress=false --loglevel=verbose .", dirPath, hookExecutor, ios)
 	if err != nil {
-		ios.PrintDebug(ctx, "Error executing '%s': %s", hookScript.Command, err)
 		return "", err
 	}
-
 	return output, nil
 }
 
@@ -77,25 +53,9 @@ func (n *NPMClient) InstallDevPackage(ctx context.Context, pkgName string, dirPa
 	_, npmSpan := tracer.Start(ctx, "npm.install.slack-cli-hooks")
 	defer npmSpan.End()
 
-	hookScript := hooks.HookScript{
-		Name:    "InstallProjectDependencies",
-		Command: fmt.Sprintf("npm install --save-dev --no-audit --progress=false --loglevel=verbose %s", pkgName),
-	}
-
-	stdout := bytes.Buffer{}
-
-	hookExecOpts := hooks.HookExecOpts{
-		Hook:      hookScript,
-		Stdin:     ios.ReadIn(),
-		Stdout:    &stdout,
-		Directory: dirPath,
-	}
-
-	_, err := hookExecutor.Execute(ctx, hookExecOpts)
-	output := strings.TrimSpace(stdout.String())
-
+	command := fmt.Sprintf("npm install --save-dev --no-audit --progress=false --loglevel=verbose %s", pkgName)
+	output, err := runPackageManager(ctx, command, dirPath, hookExecutor, ios)
 	if err != nil {
-		ios.PrintDebug(ctx, "Error executing '%s': %s", hookScript.Command, err)
 		npmSpan.SetAttributes(attribute.String("error", output))
 		return "", err
 	}
@@ -108,25 +68,9 @@ func (n *NPMClient) ListPackage(ctx context.Context, pkgName string, dirPath str
 	_, npmSpan := tracer.Start(ctx, "npm.list")
 	defer npmSpan.End()
 
-	hookScript := hooks.HookScript{
-		Name:    "InstallProjectDependencies",
-		Command: fmt.Sprintf("npm list %s --depth 0", pkgName),
-	}
-
-	stdout := bytes.Buffer{}
-
-	hookExecOpts := hooks.HookExecOpts{
-		Hook:      hookScript,
-		Stdin:     ios.ReadIn(),
-		Stdout:    &stdout,
-		Directory: dirPath,
-	}
-
-	_, err := hookExecutor.Execute(ctx, hookExecOpts)
-	output := strings.TrimSpace(stdout.String())
-
+	command := fmt.Sprintf("npm list %s --depth 0", pkgName)
+	output, err := runPackageManager(ctx, command, dirPath, hookExecutor, ios)
 	if err != nil {
-		ios.PrintDebug(ctx, "Error executing '%s': %s", hookScript.Command, err)
 		npmSpan.SetAttributes(attribute.String("error", output))
 		return "", false
 	}

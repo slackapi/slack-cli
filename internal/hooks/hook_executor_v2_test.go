@@ -55,6 +55,18 @@ func Test_Hook_Execute_V2_Protocol(t *testing.T) {
 				require.Equal(t, slackerror.New(slackerror.ErrSDKHookNotFound).WithMessage("The command for 'batman' was not found"), err)
 			},
 		},
+		"local tools return ordinary output without protocol flags": {
+			opts: HookExecOpts{
+				SkipSDKProtocol: true,
+				Hook:            HookScript{Name: "InstallProjectDependencies", Command: "pnpm install"},
+				Exec:            &MockExec{mockCommand: &MockCommand{MockStdout: []byte("Done")}},
+			},
+			check: func(t *testing.T, response string, err error, mockExec ExecInterface) {
+				require.NoError(t, err)
+				require.Equal(t, "Done", response)
+				require.Equal(t, []string{"pnpm", "install"}, mockExec.(*MockExec).mockCommand.CommandArgs)
+			},
+		},
 		"successful execution": {
 			opts: HookExecOpts{
 				Hook: HookScript{Name: "happypath", Command: "echo {}"},

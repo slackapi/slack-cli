@@ -41,6 +41,10 @@ var generateBoundary = generateRandomBoundary
 
 // Execute processes the data received by the SDK.
 func (e *HookExecutorMessageBoundaryProtocol) Execute(ctx context.Context, opts HookExecOpts) (string, error) {
+	if opts.SkipSDKProtocol {
+		plain := HookExecutorDefaultProtocol{IO: e.IO, Fs: e.Fs}
+		return plain.Execute(ctx, opts)
+	}
 	cmdArgs, cmdArgVars, cmdEnvVars, err := processExecOpts(ctx, opts, e.Fs, e.IO)
 	if err != nil {
 		return "", err

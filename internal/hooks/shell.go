@@ -96,6 +96,9 @@ type HookExecOpts struct {
 	Stdout    io.Writer
 	Stderr    io.Writer
 	Exec      ExecInterface
+
+	// SkipSDKProtocol runs local tools without SDK-specific arguments or output framing.
+	SkipSDKProtocol bool
 }
 
 // ShellEnv builds the environment variables for a hook command.

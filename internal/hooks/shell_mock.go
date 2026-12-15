@@ -28,6 +28,7 @@ type MockExec struct {
 }
 
 func (e *MockExec) Command(env []string, stdout io.Writer, stderr io.Writer, stdin io.Reader, name string, arg ...string) ShellCommand {
+	e.mockCommand.CommandArgs = append([]string{name}, arg...)
 	e.mockCommand.Env = env
 	e.mockCommand.stdout = stdout
 	e.mockCommand.stderr = stderr
@@ -42,6 +43,8 @@ type MockCommand struct {
 	Args       map[string]string
 	StdoutIO   io.ReadCloser
 	StderrIO   io.ReadCloser
+
+	CommandArgs []string
 
 	stdout io.Writer
 	stderr io.Writer
