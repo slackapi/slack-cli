@@ -23,7 +23,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -44,7 +43,7 @@ func TestRequestCommand(t *testing.T) {
 	enableRequest := func(ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 		cm.AddDefaultMocks()
 		cf.SDKConfig = hooks.NewSDKConfigMock()
-		cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{
+		cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{
 			App:  types.App{AppID: "A1234", TeamID: "T1234", TeamDomain: "teamone"},
 			Auth: types.SlackAuth{Token: "xoxp-example", TeamID: "T1234", TeamDomain: "teamone"},
 		}, nil)
@@ -174,7 +173,7 @@ func TestRequestCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequest(ctx, cm, cf)
 				cm.Prompts.ExpectedCalls = nil
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{}, slackerror.New(slackerror.ErrProcessInterrupted))
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{}, slackerror.New(slackerror.ErrProcessInterrupted))
 			},
 			ExpectedError: slackerror.New(slackerror.ErrProcessInterrupted),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
@@ -185,7 +184,7 @@ func TestRequestCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				enableRequest(ctx, cm, cf)
 				cm.Prompts.ExpectedCalls = nil
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: types.SlackAuth{Token: "xoxp-example"}}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{Auth: types.SlackAuth{Token: "xoxp-example"}}, nil)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrAppNotFound),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {

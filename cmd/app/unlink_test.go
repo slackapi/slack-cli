@@ -20,7 +20,6 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/app"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/test/testutil"
@@ -35,7 +34,7 @@ func TestAppsUnlinkCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareCommonUnlinkMocks(t, cf, cm)
 				// Mock App Selection
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{
 					Auth: types.SlackAuth{TeamDomain: fakeDeployedApp.TeamDomain},
 					App:  fakeDeployedApp,
 				}, nil)
@@ -57,7 +56,7 @@ func TestAppsUnlinkCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareCommonUnlinkMocks(t, cf, cm)
 				// Mock App Selection
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{
 					Auth: types.SlackAuth{TeamDomain: fakeLocalApp.TeamDomain},
 					App:  fakeLocalApp,
 				}, nil)
@@ -79,7 +78,7 @@ func TestAppsUnlinkCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareCommonUnlinkMocks(t, cf, cm)
 				// Mock App Selection
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{
 					Auth: types.SlackAuth{TeamDomain: fakeDeployedApp.TeamDomain},
 					App:  fakeDeployedApp,
 				}, nil)
@@ -97,7 +96,7 @@ func TestAppsUnlinkCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareCommonUnlinkMocks(t, cf, cm)
 				// Mock App Selection
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{
 					Auth: types.SlackAuth{TeamDomain: fakeDeployedApp.TeamDomain},
 					App:  fakeDeployedApp,
 				}, nil)
@@ -113,7 +112,7 @@ func TestAppsUnlinkCommand(t *testing.T) {
 			ExpectedError: fmt.Errorf("failed to select app"),
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareCommonUnlinkMocks(t, cf, cm)
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{}, fmt.Errorf("failed to select app"))
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{}, fmt.Errorf("failed to select app"))
 			},
 		},
 	}, func(cf *shared.ClientFactory) *cobra.Command {
