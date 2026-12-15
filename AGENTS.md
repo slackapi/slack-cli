@@ -214,7 +214,7 @@ A comment that only repeats the name, like `// getAppName gets the app name`, ad
 
 ## Important Configuration Files
 
-- `.golangci.yml` - Linter configuration with custom initialisms (CLI, API, SDK, etc.) and staticcheck rules
+- `.golangci.yml` - Linter configuration with custom initialisms (CLI, API, SDK, etc.), staticcheck rules, and a depguard rule that keeps `internal` packages from importing `cmd` packages
 - `.goreleaser.yml` - Release build configuration for multi-platform binaries
 - `Makefile` - Common development tasks and build scripts
 - `go.mod` - Go module dependencies and minimum Go version (see `go.mod` for current version)
