@@ -1935,6 +1935,11 @@ func Test_teamSelectPrompt(t *testing.T) {
 			selection:    iostreams.SelectPromptResponse{Flag: true, Option: "beta"},
 			expectedAuth: teamB,
 		},
+		"returns the team whose ID matches the team flag": {
+			auths:        []types.SlackAuth{teamA1, teamA2},
+			selection:    iostreams.SelectPromptResponse{Flag: true, Option: "T002"},
+			expectedAuth: teamA2,
+		},
 		"errors when no team matches the team flag": {
 			auths:       []types.SlackAuth{teamA1, teamB},
 			selection:   iostreams.SelectPromptResponse{Flag: true, Option: "gamma"},
