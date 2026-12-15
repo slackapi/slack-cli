@@ -78,7 +78,7 @@ func runEnvListCommandFunc(
 	var selection prompts.SelectedApp
 	if hosted {
 		var err error
-		selection, err = appSelectPromptFunc(
+		selection, err = clients.Prompts.AppSelectPrompt(
 			ctx,
 			clients,
 			prompts.ShowAllEnvironments,

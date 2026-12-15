@@ -71,7 +71,7 @@ func runEnvInitCommandFunc(clients *shared.ClientFactory, cmd *cobra.Command) er
 	// Hosted apps manage environment variables through the API, not .env files.
 	hosted := isHostedRuntime(ctx, clients)
 	if hosted {
-		selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+		selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 		if err != nil {
 			return err
 		}
