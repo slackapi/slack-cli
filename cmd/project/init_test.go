@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
@@ -95,6 +96,19 @@ func Test_Project_InitCommand(t *testing.T) {
 					slacktrace.AppLinkStart,
 					mock.Anything,
 				)
+			},
+		},
+		"continues initialization when dependency installation fails": {
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cf.SDKConfig.Runtime = "python"
+				cm.IO.On("ConfirmPrompt", mock.Anything, linkAppConfirmPromptText, mock.Anything).Return(false, nil)
+			},
+			ExpectedStdoutOutputs: []string{"App Link", "Next Steps"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				assert.Contains(t, cm.GetCombinedOutput(), "Manually install project dependencies")
+				assert.Equal(t, 1, strings.Count(cm.GetCombinedOutput(), "no Python dependency file found"))
+				cm.IO.AssertCalled(t, "PrintTrace", mock.Anything, slacktrace.ProjectInitSuccess, mock.Anything)
 			},
 		},
 		"init a project and link an existing app": {

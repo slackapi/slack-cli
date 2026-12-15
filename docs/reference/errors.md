@@ -1358,6 +1358,14 @@ Read about manifest sourcing with the `slack manifest info --help` command
 
 ---
 
+### project_dependency_install_error {#project_dependency_install_error}
+
+**Message**: Failed to install project dependencies
+
+**Remediation**: Fix the installation error, then reinstall the project dependencies and any missing Slack CLI hooks from the project directory.
+
+---
+
 ### project_file_update_error {#project_file_update_error}
 
 **Message**: Failed to update project files

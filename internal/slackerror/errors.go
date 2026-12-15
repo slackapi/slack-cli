@@ -225,6 +225,7 @@ const (
 	ErrProjectCompilation                            = "project_compilation_error"
 	ErrProjectConfigIDNotFound                       = "project_config_id_not_found"
 	ErrProjectConfigManifestSource                   = "project_config_manifest_source_error"
+	ErrProjectDependencyInstall                      = "project_dependency_install_error"
 	ErrProjectFileUpdate                             = "project_file_update_error"
 	ErrPrompt                                        = "prompt_error"
 	ErrProviderNotFound                              = "provider_not_found"
@@ -1409,6 +1410,12 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 			fmt.Sprintf("Set 'manifest.source' to either \"remote\" or \"local\" in %s", filepath.Join(".slack", "config.json")),
 			fmt.Sprintf("Read about manifest sourcing with the %s command", style.Commandf("manifest info --help", false)),
 		}, "\n"),
+	},
+
+	ErrProjectDependencyInstall: {
+		Code:        ErrProjectDependencyInstall,
+		Message:     "Failed to install project dependencies",
+		Remediation: "Fix the installation error, then reinstall the project dependencies and any missing Slack CLI hooks from the project directory.",
 	},
 
 	ErrProjectFileUpdate: {

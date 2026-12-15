@@ -227,7 +227,11 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 
 	// Install project dependencies to add CLI support and cache dev dependencies.
 	// CLI created projects always default to config.ManifestSourceLocal.
-	InstallProjectDependencies(ctx, clients, projectDirPath)
+	if _, err := InstallProjectDependencies(ctx, clients, projectDirPath); err != nil {
+		// The dependency section already includes the installer's diagnostics.
+		installErr := slackerror.New(slackerror.ErrProjectDependencyInstall)
+		return appDirPath, installErr.WithRemediation("Your project files are in %s.\n%s", style.Highlight(projectPathF), installErr.Remediation)
+	}
 	clients.IO.PrintTrace(ctx, slacktrace.CreateDependenciesSuccess)
 
 	return appDirPath, nil
@@ -609,14 +613,13 @@ func createAppFromSubdir(ctx context.Context, dirPath string, template Template,
 	})
 }
 
-// InstallProjectDependencies installs the project runtime dependencies or
-// continues with next steps if that fails. You can specify the manifestSource
-// for the project configuration file (default: ManifestSourceLocal)
+// InstallProjectDependencies configures the project and reports runtime install
+// failures separately from best-effort configuration updates.
 func InstallProjectDependencies(
 	ctx context.Context,
 	clients *shared.ClientFactory,
 	projectDirPath string,
-) []string {
+) ([]string, error) {
 	var outputs []string
 
 	// Start the spinner
@@ -734,37 +737,22 @@ func InstallProjectDependencies(
 
 	// Install the runtime's dependencies
 	if clients.Runtime == nil {
-		return outputs
+		return outputs, nil
 	}
 
 	output, err := clients.Runtime.InstallProjectDependencies(ctx, projectDirPath, clients.HookExecutor, clients.IO, clients.Fs, clients.Os)
+	output = strings.TrimSpace(output)
+	if output != "" {
+		outputs = append(outputs, output)
+	}
 	if err != nil {
-		clients.IO.PrintDebug(ctx, "error installing project dependencies: %s", err)
-
-		// Output raw installation message
-		if len(strings.TrimSpace(output)) > 0 {
-			outputs = append(outputs, output)
-			outputs = append(outputs, " ")
-		}
-
-		// Output error returned
-		if len(err.Error()) > 0 {
-			outputs = append(outputs,
-				"Error: "+style.Highlight(err.Error()),
-				" ",
-			)
-		}
-
-		// Output suggested next steps
-		outputs = append(outputs, style.Darken("Manually install project dependencies before proceeding with development"))
-	} else {
-		// Output raw installation message
-		if len(strings.TrimSpace(output)) > 0 {
-			outputs = append(outputs, strings.TrimSpace(output))
+		clients.IO.PrintDebug(ctx, "Failed to install %s dependencies in %s", clients.Runtime.Name(), projectDirPath)
+		// Some runtimes already include the error in their output.
+		if message := strings.TrimSpace(err.Error()); message != "" && !strings.Contains(output, message) {
+			outputs = append(outputs, "Error: "+style.Highlight(message))
 		}
 	}
-
-	return outputs
+	return outputs, err
 }
 
 // generateGitZipFileURL will return the GitHub zip URL for a templateURL.

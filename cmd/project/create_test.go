@@ -18,6 +18,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
@@ -30,6 +31,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
@@ -51,6 +53,37 @@ func TestCreateCommand(t *testing.T) {
 	var createClientMock *CreateClientMock
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
+		"keeps the project but returns an error when dependency installation fails": {
+			CmdArgs: []string{"my-app", "--template", "./template"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				previousCreate := CreateFunc
+				CreateFunc = create.Create
+				t.Cleanup(func() { CreateFunc = previousCreate })
+				workspace := t.TempDir()
+				t.Chdir(workspace)
+				cf.Fs = afero.NewOsFs()
+				require.NoError(t, cf.Fs.MkdirAll("template", 0755))
+				require.NoError(t, afero.WriteFile(cf.Fs, filepath.Join("template", "package.json"), []byte(`{"name":"template"}`), 0644))
+				cm.Os.On("Getwd").Return(filepath.Join(workspace, "my-app"), nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: "./template"}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Proceed?", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Option: "Yes"}, nil)
+				cm.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return("", fmt.Errorf("registry unavailable"))
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrProjectDependencyInstall, "Your project files are in", "my-app", "reinstall the project dependencies", "Slack CLI hooks"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				assert.FileExists(t, filepath.Join("my-app", "package.json"))
+				assert.FileExists(t, filepath.Join("my-app", ".slack", "config.json"))
+				output := cm.GetCombinedOutput()
+				assert.Equal(t, 1, strings.Count(output, "registry unavailable"))
+				assert.NotContains(t, output, "app link --app")
+				assert.NotContains(t, output, "manifest sync")
+				assert.NotContains(t, output, "Next Steps")
+				cm.IO.AssertNotCalled(t, "PrintTrace", mock.Anything, slacktrace.CreateDependenciesSuccess, mock.Anything)
+				cm.IO.AssertNotCalled(t, "PrintTrace", mock.Anything, slacktrace.CreateSuccess, mock.Anything)
+			},
+		},
 		"creates a bolt application from prompts": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.IO.On("IsTTY").Return(true)
@@ -924,6 +957,26 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 	var createClientMock *CreateClientMock
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
+		"app flag explains how to finish linking after dependency installation fails": {
+			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "local"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				createClientMock = new(CreateClientMock)
+				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).
+					Return(t.TempDir(), slackerror.New(slackerror.ErrProjectDependencyInstall))
+				CreateFunc = createClientMock.Create
+				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil)
+			},
+			ExpectedErrorStrings: []string{
+				slackerror.ErrProjectDependencyInstall, "reinstall the project dependencies", "The app was not linked",
+				"app link --app A0123456789 --environment local", "manifest sync --manifest-source=remote",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Auth.AssertNotCalled(t, "Auths", mock.Anything)
+				cm.API.AssertNotCalled(t, "GetAppStatus", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				assert.NotContains(t, cm.GetCombinedOutput(), "Next Steps")
+			},
+		},
 		"app flag without template flag returns error": {
 			CmdArgs: []string{"my-app", "--app", "A0123456789"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {

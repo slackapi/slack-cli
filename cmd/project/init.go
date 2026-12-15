@@ -108,9 +108,10 @@ func projectInitCommandRunE(clients *shared.ClientFactory, cmd *cobra.Command, a
 		return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 	}
 
-	// Install the project dependencies, such as .slack/ and runtime packages
-	// Existing projects initialized always default to config.ManifestSourceLocal.
-	_ = create.InstallProjectDependencies(ctx, clients, projectDirPath)
+	// Existing projects can still be linked if dependency installation fails.
+	if _, err := create.InstallProjectDependencies(ctx, clients, projectDirPath); err != nil {
+		clients.IO.PrintWarning(ctx, "Manually install project dependencies before proceeding with development")
+	}
 
 	// Prompt to add an existing app to the project
 	app.LinkAppHeaderSection(ctx, clients)
