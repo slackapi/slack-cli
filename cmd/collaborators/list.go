@@ -21,7 +21,6 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -58,7 +57,7 @@ func runListCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	defer span.End()
 
 	// Get the app auth selection from the flag or prompt
-	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowHostedOnly, types.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return err
 	}
