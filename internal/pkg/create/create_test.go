@@ -29,6 +29,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slackhttp"
+	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -698,7 +699,8 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 			}
 
 			// Run the test
-			outputs := InstallProjectDependencies(ctx, clients, projectDirPath)
+			outputs, err := InstallProjectDependencies(ctx, clients, projectDirPath)
+			require.NoError(t, err)
 
 			// Assertions
 			for _, expectedOutput := range tc.expectedOutputs {
@@ -962,6 +964,7 @@ func TestCreate_appPath(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, expectedAppDirPath, appDirPath)
+			clientsMock.IO.AssertCalled(t, "PrintTrace", mock.Anything, slacktrace.CreateDependenciesSuccess, mock.Anything)
 			manifest, err := os.ReadFile(filepath.Join(workingDirPath, tc.expectedAppDirPath, "manifest.json"))
 			require.NoError(t, err)
 			assert.Contains(t, string(manifest), tc.expectedManifestName)

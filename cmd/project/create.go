@@ -210,6 +210,7 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 		Template:    template,
 		GitBranch:   createGitBranchFlag,
 		Subdir:      subdir,
+		Environment: createEnvironmentFlag,
 	}
 	clients.EventTracker.SetAppTemplate(template.GetTemplatePath())
 
