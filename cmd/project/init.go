@@ -54,7 +54,7 @@ func NewInitCommand(clients *shared.ClientFactory) *cobra.Command {
 			"- Python:  Supported",
 			"",
 			"Adds an existing app to your project (optional):",
-			"- Uses the --app flag to add an existing app from app settings",
+			"- Uses the --app or --environment flag to add an existing app from app settings",
 			"- Runs the command " + style.Commandf("app link", false),
 		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
@@ -85,20 +85,12 @@ func NewInitCommand(clients *shared.ClientFactory) *cobra.Command {
 // and configures flags
 func projectInitCommandPreRunE(clients *shared.ClientFactory, cmd *cobra.Command, args []string) error {
 	clients.Config.SetFlags(cmd)
-	appFlagProvided := clients.Config.Flags.Changed("app")
-	if appFlagProvided && !types.IsAppID(clients.Config.AppFlag) {
+	if clients.Config.Flags.Changed("app") && !types.IsAppID(clients.Config.AppFlag) {
 		return slackerror.New(slackerror.ErrInvalidAppFlag).
 			WithMessage("The --app flag requires an app ID when used with init")
 	}
 	if clients.Config.Flags.Changed("environment") {
-		if !appFlagProvided {
-			return slackerror.New(slackerror.ErrMismatchedFlags).
-				WithMessage("The --environment flag requires the --app flag when used with init")
-		}
-		environment, err := cmd.Flags().GetString("environment")
-		if err != nil {
-			return err
-		}
+		environment := cmd.Flag("environment").Value.String()
 		if !types.IsAppFlagEnvironment(environment) {
 			return slackerror.New(slackerror.ErrMismatchedFlags).
 				WithMessage("The --environment flag must be either 'local' or 'deployed'")
@@ -132,25 +124,40 @@ func projectInitCommandRunE(clients *shared.ClientFactory, cmd *cobra.Command, a
 	// Existing projects initialized always default to config.ManifestSourceLocal.
 	_ = create.InstallProjectDependencies(ctx, clients, projectDirPath)
 
-	// Add an existing app to the project when the app flag is provided
-	if clients.Config.Flags.Changed("app") {
-		app.LinkAppHeaderSection(ctx, clients)
-		linkedApp := &types.App{}
-		err = app.LinkExistingApp(ctx, clients, linkedApp)
-		if err != nil {
-			return err
-		}
-		clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
-			Emoji:     "house",
-			Text:      "App",
-			Secondary: app.FormatListSuccess([]types.App{*linkedApp}),
-		}))
+	if err := linkAppFromFlags(ctx, clients); err != nil {
+		return err
 	}
 
 	printNextStepSection(ctx, clients, projectDirPath)
 
 	clients.IO.PrintTrace(ctx, slacktrace.ProjectInitSuccess)
 
+	return nil
+}
+
+// linkAppFromFlags adds an existing app to the project when the app or
+// environment flag is provided, prompting for the app details not given. A
+// failed link keeps the initialized project and suggests linking again.
+func linkAppFromFlags(ctx context.Context, clients *shared.ClientFactory) error {
+	if !clients.Config.Flags.Changed("app") && !clients.Config.Flags.Changed("environment") {
+		return nil
+	}
+	app.LinkAppHeaderSection(ctx, clients)
+	linkedApp := &types.App{}
+	err := app.LinkExistingApp(ctx, clients, linkedApp)
+	if err != nil {
+		linkErr := slackerror.ToSlackError(err)
+		remediation := "The project is initialized. Add an existing app with " + style.Commandf("app link", false)
+		if linkErr.Remediation != "" {
+			remediation = linkErr.Remediation + "\n" + remediation
+		}
+		return linkErr.WithRemediation("%s", remediation)
+	}
+	clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
+		Emoji:     "house",
+		Text:      "App",
+		Secondary: app.FormatListSuccess([]types.App{*linkedApp}),
+	}))
 	return nil
 }
 

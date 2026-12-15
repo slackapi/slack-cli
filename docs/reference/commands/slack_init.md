@@ -23,7 +23,7 @@ Installs your project dependencies when supported:
 - Python:  Supported
 
 Adds an existing app to your project (optional):
-- Uses the --app flag to add an existing app from app settings
+- Uses the --app or --environment flag to add an existing app from app settings
 - Runs the command `slack app link`
 
 ```
