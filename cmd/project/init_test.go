@@ -256,6 +256,59 @@ func Test_Project_InitCommand(t *testing.T) {
 				assert.True(t, actualApp.IsNew())
 			},
 		},
+		"init a project and keep the error suggestion after failing to save an existing app": {
+			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "local"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
+					mockLinkSlackAuth1,
+				}, nil)
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				err := cm.AppClient.SaveLocal(ctx, types.App{
+					AppID:  "A002",
+					TeamID: mockLinkSlackAuth1.TeamID,
+					IsDev:  true,
+					UserID: mockLinkSlackAuth1.UserID,
+				})
+				require.NoError(t, err)
+				cm.IO.On("SelectPrompt",
+					mock.Anything,
+					"Choose the app environment",
+					mock.Anything,
+					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "local"
+					}),
+				).Return(iostreams.SelectPromptResponse{
+					Flag:   true,
+					Option: "local",
+				}, nil)
+				cm.API.On("GetAppStatus",
+					mock.Anything,
+					mockLinkSlackAuth1.Token,
+					[]string{mockLinkAppID1},
+					mockLinkSlackAuth1.TeamID,
+				).Return(api.GetAppStatusResult{}, nil)
+			},
+			ExpectedErrorStrings: []string{
+				slackerror.ErrAppFound,
+				"Remove the app from this project or try again with --force",
+				"The project is initialized. Add an existing app with",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(
+					t,
+					"PrintTrace",
+					mock.Anything,
+					slacktrace.ProjectInitSuccess,
+					mock.Anything,
+				)
+				actualApp, err := cm.AppClient.GetLocal(
+					ctx,
+					mockLinkSlackAuth1.TeamID,
+				)
+				require.NoError(t, err)
+				assert.Equal(t, "A002", actualApp.AppID)
+			},
+		},
 		"environment flag with an unknown environment returns error": {
 			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "prod"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {

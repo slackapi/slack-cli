@@ -135,9 +135,8 @@ func projectInitCommandRunE(clients *shared.ClientFactory, cmd *cobra.Command, a
 	return nil
 }
 
-// linkAppFromFlags adds an existing app to the project when the app or
-// environment flag is provided, prompting for the app details not given. A
-// failed link keeps the initialized project and suggests linking again.
+// linkAppFromFlags prompts for the app details the flags don't give, and adds a
+// suggestion to link again to an error, since the project is already initialized
 func linkAppFromFlags(ctx context.Context, clients *shared.ClientFactory) error {
 	if !clients.Config.Flags.Changed("app") && !clients.Config.Flags.Changed("environment") {
 		return nil
