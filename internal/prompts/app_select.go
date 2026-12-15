@@ -32,46 +32,27 @@ import (
 	"github.com/slackapi/slack-cli/internal/style"
 )
 
-type AppInstallStatus int
+// AppInstallStatus is an alias of types.AppInstallStatus
+type AppInstallStatus = types.AppInstallStatus
 
 const (
-	// ShowAllApps shows all existing and potential apps; one can choose from installed apps, uninstalled apps, or create a new app
-	ShowAllApps AppInstallStatus = iota
-	// ShowInstalledAppsOnly filters to show installed apps only
-	ShowInstalledAppsOnly
-	// ShowInstalledAndUninstalledApps filters to show both installed and uninstalled apps
-	ShowInstalledAndUninstalledApps
-	// ShowInstalledAndNewApps shows installed apps and allows the user to create a new app
-	ShowInstalledAndNewApps
+	ShowAllApps                     = types.ShowAllApps
+	ShowInstalledAppsOnly           = types.ShowInstalledAppsOnly
+	ShowInstalledAndUninstalledApps = types.ShowInstalledAndUninstalledApps
+	ShowInstalledAndNewApps         = types.ShowInstalledAndNewApps
 )
 
-type AppEnvironmentType int
+// AppEnvironmentType is an alias of types.AppEnvironmentType
+type AppEnvironmentType = types.AppEnvironmentType
 
 const (
-	// ShowAllEnvironments does not filter apps by environment
-	ShowAllEnvironments AppEnvironmentType = iota
-	// ShowHostedOnly filters to show deployed apps only
-	ShowHostedOnly
-	// ShowLocalOnly filters to show locally run apps only
-	//
-	// Note: This check might not be correct when using the "app" and "token" flag
-	// but without a saved apps.dev.json file. The ErrDeployedAppNotSupported error
-	// will be returned with the selection in these cases.
-	ShowLocalOnly
+	ShowAllEnvironments = types.ShowAllEnvironments
+	ShowHostedOnly      = types.ShowHostedOnly
+	ShowLocalOnly       = types.ShowLocalOnly
 )
 
-// Equals returns true if the app environment type is equal
-func (environment AppEnvironmentType) Equals(is AppEnvironmentType) bool {
-	return environment == is
-}
-
-// SelectedApp contains information for the user chosen app
-type SelectedApp struct {
-	// The workspace auth corresponding to the selected app
-	Auth types.SlackAuth
-	// The app that was chosen
-	App types.App
-}
+// SelectedApp is an alias of types.SelectedApp
+type SelectedApp = types.SelectedApp
 
 // TeamApps contains the apps (local and hosted), auth and information for a team
 type TeamApps struct {
@@ -91,17 +72,13 @@ var appTransferDisclaimer = style.TextSection{
 	},
 }
 
-// AppSelectOption configures optional behavior of AppSelectPrompt
-type AppSelectOption func(*appSelectConfig)
-
-type appSelectConfig struct {
-	includeNoApp bool
-}
+// AppSelectOption is an alias of types.AppSelectOption
+type AppSelectOption = types.AppSelectOption
 
 // WithNoAppOption adds a "No app" choice to the selection prompt
 func WithNoAppOption() AppSelectOption {
-	return func(c *appSelectConfig) {
-		c.includeNoApp = true
+	return func(c *types.AppSelectConfig) {
+		c.IncludeNoApp = true
 	}
 }
 
@@ -407,7 +384,7 @@ func AppSelectPrompt(
 	selected SelectedApp,
 	err error,
 ) {
-	var cfg appSelectConfig
+	var cfg types.AppSelectConfig
 	for _, opt := range opts {
 		opt(&cfg)
 	}
@@ -598,7 +575,7 @@ func AppSelectPrompt(
 		}
 	}
 	noApp := style.Secondary("No app")
-	if cfg.includeNoApp {
+	if cfg.IncludeNoApp {
 		options = append(options, Selection{label: noApp})
 	}
 	appFlag := clients.Config.Flags.Lookup("app")
