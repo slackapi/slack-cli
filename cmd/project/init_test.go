@@ -150,8 +150,8 @@ func Test_Project_InitCommand(t *testing.T) {
 				assert.Equal(t, expectedApp, actualApp)
 			},
 		},
-		"init a project and link an existing app from the environment flag": {
-			CmdArgs: []string{"--environment", "deployed"},
+		"init a project and link an existing app from the environment flag in any case": {
+			CmdArgs: []string{"--environment", "Deployed"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
 					mockLinkSlackAuth1,
@@ -167,11 +167,11 @@ func Test_Project_InitCommand(t *testing.T) {
 					"Choose the app environment",
 					mock.Anything,
 					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
-						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "deployed"
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "Deployed"
 					}),
 				).Return(iostreams.SelectPromptResponse{
 					Flag:   true,
-					Option: "deployed",
+					Option: "Deployed",
 				}, nil)
 				cm.API.On("GetAppStatus",
 					mock.Anything,
@@ -258,6 +258,17 @@ func Test_Project_InitCommand(t *testing.T) {
 		},
 		"environment flag with an unknown environment returns error": {
 			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "prod"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{"The --environment flag must be either 'local' or 'deployed'"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Os.AssertNotCalled(t, "Getwd")
+				require.NotContains(t, cm.GetCombinedOutput(), "Project Initialization")
+			},
+		},
+		"environment flag with the deploy shorthand returns error": {
+			CmdArgs: []string{"--environment", "deploy"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 			},

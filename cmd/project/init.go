@@ -90,8 +90,8 @@ func projectInitCommandPreRunE(clients *shared.ClientFactory, cmd *cobra.Command
 			WithMessage("The --app flag requires an app ID when used with init")
 	}
 	if clients.Config.Flags.Changed("environment") {
-		environment := cmd.Flag("environment").Value.String()
-		if !types.IsAppFlagEnvironment(environment) {
+		environment := strings.ToLower(cmd.Flag("environment").Value.String())
+		if environment != "local" && environment != "deployed" {
 			return slackerror.New(slackerror.ErrMismatchedFlags).
 				WithMessage("The --environment flag must be either 'local' or 'deployed'")
 		}
