@@ -39,8 +39,7 @@ func TestTriggersCommand(t *testing.T) {
 	})
 
 	// App Selector mock
-	appSelectTeardown := setupMockListAppSelection(installedProdApp)
-	defer appSelectTeardown()
+	setupMockListAppSelection(clientsMock, installedProdApp)
 
 	// Create the command
 	cmd := NewCommand(clients)

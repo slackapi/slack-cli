@@ -32,9 +32,7 @@ func TestDiffCommand(t *testing.T) {
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"prints match message when manifests match": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(
 					prompts.SelectedApp{
 						App:  types.App{AppID: "A001"},
 						Auth: types.SlackAuth{Token: "xapp"},
@@ -57,9 +55,7 @@ func TestDiffCommand(t *testing.T) {
 		},
 		"prints differences when project and app settings disagree": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(
 					prompts.SelectedApp{
 						App:  types.App{AppID: "A002"},
 						Auth: types.SlackAuth{Token: "xapp"},

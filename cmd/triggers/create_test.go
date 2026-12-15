@@ -22,6 +22,7 @@ import (
 
 	"github.com/slackapi/slack-cli/cmd/app"
 	"github.com/slackapi/slack-cli/internal/api"
+	internalapp "github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
@@ -44,14 +45,12 @@ var (
 )
 
 func TestTriggersCreateCommand(t *testing.T) {
-	var appSelectTeardown func()
-
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"only pass --workflow": {
 			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
 			ExpectedOutputs: []string{"Trigger successfully created!", "My Trigger", "https://app.slack.com/app/" + fakeAppID + "/shortcut/" + fakeTriggerID},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				fakeTrigger := createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut")
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil)
@@ -64,9 +63,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				// the right place on the afero memfs instance
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				expectedTriggerRequest := api.TriggerRequest{
@@ -84,7 +80,7 @@ func TestTriggersCreateCommand(t *testing.T) {
 			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow", "--title", "unit tests", "--description", "are the best"},
 			ExpectedOutputs: []string{"Trigger successfully created!", "unit tests", "https://app.slack.com/app/" + fakeAppID + "/shortcut/" + fakeTriggerID},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				fakeTrigger := createFakeTrigger(fakeTriggerID, "unit tests", fakeAppID, "shortcut")
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil)
@@ -95,9 +91,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				clientsMock.AddDefaultMocks()
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				expectedTriggerRequest := api.TriggerRequest{
@@ -115,7 +108,7 @@ func TestTriggersCreateCommand(t *testing.T) {
 			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow", "--interactivity", "--title", "unit tests", "--description", "are the best"},
 			ExpectedOutputs: []string{"Trigger successfully created!", "unit tests", "https://app.slack.com/app/" + fakeAppID + "/shortcut/" + fakeTriggerID},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				fakeTrigger := createFakeTrigger(fakeTriggerID, "unit tests", fakeAppID, "shortcut")
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil)
@@ -126,9 +119,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				clientsMock.AddDefaultMocks()
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				expectedTriggerRequest := api.TriggerRequest{
@@ -151,7 +141,7 @@ func TestTriggersCreateCommand(t *testing.T) {
 			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow", "--interactivity", "--interactivity-name", "custom-interactivity", "--title", "unit tests", "--description", "are the best"},
 			ExpectedOutputs: []string{"Trigger successfully created!", "unit tests", "https://app.slack.com/app/" + fakeAppID + "/shortcut/" + fakeTriggerID},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				fakeTrigger := createFakeTrigger(fakeTriggerID, "unit tests", fakeAppID, "shortcut")
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil)
@@ -162,9 +152,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				clientsMock.AddDefaultMocks()
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				expectedTriggerRequest := api.TriggerRequest{
@@ -187,7 +174,7 @@ func TestTriggersCreateCommand(t *testing.T) {
 			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
 			ExpectedErrorStrings: []string{"invalid_auth"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(types.DeployedTrigger{}, errors.New("invalid_auth"))
 				// TODO: testing chicken and egg: we need the default mocks in place before we can use any of the `clients` methods
@@ -195,15 +182,12 @@ func TestTriggersCreateCommand(t *testing.T) {
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 		},
 		"pass --trigger-def, scheduled trigger": {
 			CmdArgs:         []string{"--trigger-def", "trigger_def.json"},
 			ExpectedOutputs: []string{"Trigger successfully created!", "schedule"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				fakeTrigger := createFakeTrigger(fakeTriggerID, "name", fakeAppID, "scheduled")
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil)
@@ -226,9 +210,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				err = afero.WriteFile(clients.Fs, "trigger_def.json", []byte(jsonPayload), 0600)
 				require.NoError(t, err, "Cant write trigger_def.json")
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				expectedTriggerRequest := api.TriggerRequest{
 					Type:          types.TriggerTypeScheduled,
@@ -245,22 +226,19 @@ func TestTriggersCreateCommand(t *testing.T) {
 			CmdArgs:              []string{"--trigger-def", "foo.json"},
 			ExpectedErrorStrings: []string{"File not found"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: testing chicken and egg: we need the default mocks in place before we can use any of the `clients` methods
 				clientsMock.AddDefaultMocks()
 				clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return("", nil)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 		},
 		"--trigger-def, not json": {
 			CmdArgs:         []string{"--trigger-def", "triggers/shortcut.ts"},
 			ExpectedOutputs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(types.DeployedTrigger{}, nil)
 				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{{}}, nil)
 				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).
@@ -275,9 +253,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				require.NoError(t, err, "Cant write apps.json")
 				clients.SDKConfig.Hooks.GetTrigger.Command = "echo {}"
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				clientsMock.HookExecutor.AssertCalled(t, "Execute", mock.Anything, mock.Anything)
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
@@ -287,7 +262,7 @@ func TestTriggersCreateCommand(t *testing.T) {
 			CmdArgs:              []string{"--trigger-def", "triggers/shortcut.ts"},
 			ExpectedErrorStrings: []string{slackerror.ErrSDKHookNotFound},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				// TODO: testing chicken and egg: we need the default mocks in place before we can use any of the `clients` methods
 				clientsMock.AddDefaultMocks()
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
@@ -296,9 +271,6 @@ func TestTriggersCreateCommand(t *testing.T) {
 				err = afero.WriteFile(clients.Fs, "triggers/shortcut.ts", []byte(content), 0600)
 				require.NoError(t, err, "Cant write apps.json")
 				clients.SDKConfig.Hooks.GetTrigger.Command = ""
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				clientsMock.API.AssertNotCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
@@ -331,7 +303,6 @@ func TestTriggersCreateCommand_ManifestSourceFlag_InvalidValue(t *testing.T) {
 }
 
 func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
-	var appSelectTeardown func()
 	var promptForInteractivityTeardown func()
 
 	triggerRequestMissingInputs := api.TriggerRequest{
@@ -362,7 +333,7 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
 			ExpectedOutputs: []string{"Trigger successfully created!"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				promptForInteractivityTeardown = setupMockCreatePromptForInteractivity()
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				extendedErr := &api.TriggerCreateOrUpdateError{
@@ -389,7 +360,6 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, triggerRequestWithInteractivityInputs)
 			},
 			Teardown: func() {
-				appSelectTeardown()
 				promptForInteractivityTeardown()
 			},
 		},
@@ -397,7 +367,7 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
 			ExpectedErrorStrings: []string{"internal_error"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				promptForInteractivityTeardown = setupMockCreatePromptForInteractivity()
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				extendedErr := &api.TriggerCreateOrUpdateError{
@@ -420,7 +390,6 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, triggerRequestWithInteractivityInputs)
 			},
 			Teardown: func() {
-				appSelectTeardown()
 				promptForInteractivityTeardown()
 			},
 		},
@@ -428,7 +397,7 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
 			ExpectedErrorStrings: []string{"invalid_trigger_inputs"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(clientsMock, installedProdApp)
 				promptForInteractivityTeardown = setupMockCreatePromptForInteractivity()
 				// TODO: always a) mock out calls and b) call AddDefaultMocks before making any clients.* calls
 				extendedErr := &api.TriggerCreateOrUpdateError{
@@ -448,7 +417,6 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
 			},
 			Teardown: func() {
-				appSelectTeardown()
 				promptForInteractivityTeardown()
 			},
 		},
@@ -463,7 +431,6 @@ func TestTriggersCreateCommand_MissingParameters(t *testing.T) {
 }
 
 func TestTriggersCreateCommand_AppSelection(t *testing.T) {
-	var appSelectTeardown func()
 	var appCommandMock *app.AppMock
 	var workspaceInstallAppTeardown func()
 	testutil.TableTestCommand(t, testutil.CommandTests{
@@ -472,24 +439,14 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 			ExpectedErrorStrings: []string{"selection error"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockCreateAppSelection(newDevApp)
-				appSelectMock := prompts.NewAppSelectMock()
-				var originalPromptFunc = createAppSelectPromptFunc
-				createAppSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps).Return(prompts.SelectedApp{}, errors.New("selection error"))
-				appSelectTeardown = func() {
-					createAppSelectPromptFunc = originalPromptFunc
-				}
-			},
-			Teardown: func() {
-				appSelectTeardown()
+				clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps).Return(prompts.SelectedApp{}, errors.New("selection error"))
 			},
 		},
 		"select a non-installed local app": {
 			CmdArgs: []string{"--workflow", "#/workflows/my_workflow"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 				// Define app selector mock to choose local app
-				appSelectTeardown = setupMockCreateAppSelection(newDevApp)
+				setupMockCreateAppSelection(clientsMock, newDevApp)
 				// Define app install mock
 				appCommandMock = app.NewAppCommandMock()
 				var originalWorkspaceInstallAppFunc = workspaceInstallAppFunc
@@ -505,7 +462,6 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 				clientsMock.AddDefaultMocks()
 			},
 			Teardown: func() {
-				appSelectTeardown()
 				workspaceInstallAppTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
@@ -517,7 +473,7 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 			CmdArgs: []string{"--workflow", "#/workflows/my_workflow"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 				// Define app selector mock to choose production app
-				appSelectTeardown = setupMockCreateAppSelection(newProdApp)
+				setupMockCreateAppSelection(clientsMock, newProdApp)
 				// Define workspace install mock
 				appCommandMock = app.NewAppCommandMock()
 				var originalWorkspaceInstallAppFunc = workspaceInstallAppFunc
@@ -533,12 +489,90 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 				clientsMock.AddDefaultMocks()
 			},
 			Teardown: func() {
-				appSelectTeardown()
 				workspaceInstallAppTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
 				appCommandMock.AssertCalled(t, "RunAddCommand", mock.Anything, mock.Anything, &newProdApp, mock.Anything)
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+	}, func(clients *shared.ClientFactory) *cobra.Command {
+		cmd := NewCreateCommand(clients)
+		cmd.PreRunE = func(cmd *cobra.Command, args []string) error {
+			clients.Config.SetFlags(cmd)
+			return nil
+		}
+		return cmd
+	})
+}
+
+func TestTriggersCreateCommand_WorkflowNotFound(t *testing.T) {
+	var workspaceInstallAppTeardown func()
+	setupWorkflowNotFound := func(clientsMock *shared.ClientsMock, clients *shared.ClientFactory, manifest types.SlackYaml, manifestErr error) {
+		setupMockCreateAppSelection(clientsMock, installedProdApp)
+		clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).
+			Return(types.DeployedTrigger{}, errors.New("workflow_not_found")).Once()
+		manifestMock := &internalapp.ManifestMockObject{}
+		manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(manifest, manifestErr)
+		clientsMock.AddDefaultMocks()
+		clients.AppClient().Manifest = manifestMock
+	}
+	testutil.TableTestCommand(t, testutil.CommandTests{
+		"lists the app workflows and creates the trigger after a re-install": {
+			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedOutputs: []string{"- #/workflows/my_workflow", "Trigger successfully created!", fakeTriggerName},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{
+					AppManifest: types.AppManifest{
+						Workflows: map[string]types.Workflow{"my_workflow": {}},
+					},
+				}, nil)
+				appCommandMock := app.NewAppCommandMock()
+				originalWorkspaceInstallAppFunc := workspaceInstallAppFunc
+				workspaceInstallAppFunc = appCommandMock.RunAddCommand
+				workspaceInstallAppTeardown = func() {
+					workspaceInstallAppFunc = originalWorkspaceInstallAppFunc
+				}
+				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+					Return(ctx, types.InstallSuccess, installedProdApp.App, nil)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(true, nil)
+				fakeTrigger := createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut")
+				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).Return(fakeTrigger, nil).Once()
+				clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).Return([]types.SlackUser{}, nil)
+				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).
+					Return(types.PermissionEveryone, []string{}, nil).Once()
+			},
+			Teardown: func() {
+				workspaceInstallAppTeardown()
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.API.AssertNumberOfCalls(t, "WorkflowsTriggersCreate", 2)
+			},
+		},
+		"says the app has no workflows when the re-install is declined": {
+			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedOutputs: []string{"Your app has no workflows"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{}, nil)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(false, nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
+				clientsMock.API.AssertNumberOfCalls(t, "WorkflowsTriggersCreate", 1)
+			},
+		},
+		"returns the error when the app manifest cannot be fetched": {
+			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedErrorStrings: []string{"manifest_fetch_failed"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{}, errors.New("manifest_fetch_failed"))
+			},
+		},
+		"returns the error when the re-install prompt fails": {
+			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedErrorStrings: []string{"prompt_failed"},
+			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupWorkflowNotFound(clientsMock, clients, types.SlackYaml{}, nil)
+				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(false, errors.New("prompt_failed"))
 			},
 		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
@@ -677,14 +711,8 @@ func TestTriggersCreateCommand_promptShouldDisplayTriggerDefinitionFiles(t *test
 	}
 }
 
-func setupMockCreateAppSelection(selectedApp prompts.SelectedApp) func() {
-	appSelectMock := prompts.NewAppSelectMock()
-	var originalPromptFunc = createAppSelectPromptFunc
-	createAppSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps).Return(selectedApp, nil)
-	return func() {
-		createAppSelectPromptFunc = originalPromptFunc
-	}
+func setupMockCreateAppSelection(cm *shared.ClientsMock, selectedApp prompts.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps).Return(selectedApp, nil)
 }
 
 func setupMockCreatePromptForInteractivity() func() {

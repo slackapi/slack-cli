@@ -35,12 +35,6 @@ import (
 // requestTimeFormat displays the moment a request changed
 const requestTimeFormat = "2006-01-02 15:04:05 Z07:00"
 
-// Handle to a function used for testing
-var requestAppSelectPromptFunc = prompts.AppSelectPrompt
-
-// Handle to a function used for testing
-var requestTeamSelectPromptFunc = prompts.PromptTeamSlackAuth
-
 // Flags
 type requestCmdFlags struct {
 	workspaceIDs []string
@@ -146,7 +140,7 @@ func requestTeamNames(auth types.SlackAuth) map[string]string {
 // gathered from the authenticated accounts instead of the project apps.
 func requestAppSelection(ctx context.Context, clients *shared.ClientFactory) (appID string, auth types.SlackAuth, err error) {
 	if types.IsAppID(clients.Config.AppFlag) {
-		selected, err := requestTeamSelectPromptFunc(ctx, clients, "Select an account to search with", nil)
+		selected, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select an account to search with", nil)
 		if err != nil {
 			return "", types.SlackAuth{}, err
 		}
@@ -155,7 +149,7 @@ func requestAppSelection(ctx context.Context, clients *shared.ClientFactory) (ap
 		}
 		return clients.Config.AppFlag, *selected, nil
 	}
-	selection, err := requestAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return "", types.SlackAuth{}, err
 	}

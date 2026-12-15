@@ -17,6 +17,7 @@
 version: "2"
 linters:
   enable:
+    - depguard
     - misspell
   exclusions:
     generated: lax
@@ -30,6 +31,17 @@ linters:
       - builtin$
       - examples$
   settings:
+    # https://golangci-lint.run/docs/linters/configuration/#depguard
+    depguard:
+      rules:
+        internal-no-cmd:
+          files:
+            - "**/internal/**"
+          deny:
+            - pkg: "github.com/slackapi/slack-cli/cmd$"
+              desc: "internal packages must not import cmd packages, imports go one way from cmd to internal"
+            - pkg: "github.com/slackapi/slack-cli/cmd/"
+              desc: "internal packages must not import cmd packages, imports go one way from cmd to internal"
     staticcheck:
       checks:
         - all

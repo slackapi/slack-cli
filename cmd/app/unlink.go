@@ -29,9 +29,6 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Handle to function used for testing
-var unlinkAppSelectPromptFunc = prompts.AppSelectPrompt
-
 // NewUnlinkCommand returns a new Cobra command for unlinking apps
 func NewUnlinkCommand(clients *shared.ClientFactory) *cobra.Command {
 	var unlinkedApp types.App // capture app for PostRunE
@@ -85,7 +82,7 @@ func UnlinkCommandRunE(ctx context.Context, clients *shared.ClientFactory, cmd *
 	clients.IO.PrintTrace(ctx, slacktrace.AppUnlinkStart)
 
 	// Get the app selection from the flag or prompt
-	selection, err := unlinkAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return types.App{}, err
 	}

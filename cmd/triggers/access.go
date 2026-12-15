@@ -52,8 +52,6 @@ type accessCmdFlags struct {
 
 var accessFlags accessCmdFlags
 
-var accessAppSelectPromptFunc = prompts.AppSelectPrompt
-
 func NewAccessCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "access --trigger-id <id> [flags]",
@@ -102,7 +100,7 @@ func runAccessCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
-	selection, err := accessAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

@@ -63,10 +63,8 @@ func Test_Env_ListCommandPreRun(t *testing.T) {
 }
 
 func Test_Env_ListCommand(t *testing.T) {
-	mockAppSelect := func() {
-		appSelectMock := prompts.NewAppSelectMock()
-		appSelectPromptFunc = appSelectMock.AppSelectPrompt
-		appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, nil)
+	mockAppSelect := func(cm *shared.ClientsMock) {
+		cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, nil)
 	}
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
@@ -146,7 +144,7 @@ func Test_Env_ListCommand(t *testing.T) {
 		},
 		"lists hosted variables using the API": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				mockAppSelect()
+				mockAppSelect(cm)
 				cm.API.On(
 					"ListVariables",
 					mock.Anything,

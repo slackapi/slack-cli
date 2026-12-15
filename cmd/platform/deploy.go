@@ -25,7 +25,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/pkg/platform"
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -37,7 +36,7 @@ import (
 
 // Create handle to Deploy function for testing
 // TODO - Stopgap until we learn the correct way to structure our code for testing.
-var deployFunc = platform.Deploy
+var deployFunc = Deploy
 
 // TODO - Same as above, but probably even worse
 var runAddCommandFunc = app.RunAddCommand
@@ -67,7 +66,7 @@ func NewDeployCommand(clients *shared.ClientFactory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 
-			selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowHostedOnly, prompts.ShowAllApps)
+			selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowHostedOnly, prompts.ShowAllApps)
 			if err != nil {
 				return err
 			}

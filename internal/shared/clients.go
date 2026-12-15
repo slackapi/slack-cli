@@ -61,6 +61,9 @@ type ClientFactory struct {
 	// Os are a group of operating system functions following the `os` interface that are shared by all packages and enables testing & mocking
 	Os types.Os
 
+	// Prompts ask for input with interactive prompts. The root command sets it, because the prompts package imports this one
+	Prompts Prompts
+
 	// RootCleanupMutex keeps two root command cleanups from running at the same time, since both a process interrupt and the command finishing can start one
 	RootCleanupMutex sync.Mutex
 
