@@ -23,7 +23,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/pkg/apps"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -177,7 +176,7 @@ func LinkExistingApp(ctx context.Context, clients *shared.ClientFactory, app *ty
 
 // promptExistingApp gathers details to represent app information
 func promptExistingApp(ctx context.Context, clients *shared.ClientFactory) (types.App, *types.SlackAuth, error) {
-	slackAuth, err := prompts.PromptTeamSlackAuth(ctx, clients, "Select the existing app team", nil)
+	slackAuth, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select the existing app team", nil)
 	if err != nil {
 		return types.App{}, &types.SlackAuth{}, err
 	}

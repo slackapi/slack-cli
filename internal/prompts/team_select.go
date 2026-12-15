@@ -26,12 +26,9 @@ import (
 	"github.com/slackapi/slack-cli/internal/style"
 )
 
-// PromptTeamSlackAuthConfig is an alias of types.PromptTeamSlackAuthConfig
-type PromptTeamSlackAuthConfig = types.PromptTeamSlackAuthConfig
-
 // PromptTeamSlackAuth prompts the user to select a team that they're logged in to and returns the auth information.
 // If the user is only logged in to one team, we return it by default.
-func PromptTeamSlackAuth(ctx context.Context, clients *shared.ClientFactory, promptText string, promptConfig *PromptTeamSlackAuthConfig) (*types.SlackAuth, error) {
+func PromptTeamSlackAuth(ctx context.Context, clients *shared.ClientFactory, promptText string, promptConfig *types.PromptTeamSlackAuthConfig) (*types.SlackAuth, error) {
 
 	allAuths, err := clients.Auth().Auths(ctx)
 	if err != nil {
