@@ -48,7 +48,6 @@ var traceID string
 // TODO - Stopgap until we learn the correct way to structure our code for testing.
 var activityFunc = Activity
 var runActivityCommandFunc = runActivityCommand
-var appSelectPromptFunc = prompts.AppSelectPrompt
 
 func NewActivityCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -103,7 +102,7 @@ func runActivityCommand(clients *shared.ClientFactory, cmd *cobra.Command, args 
 	}
 
 	// Prompt for an installed app
-	selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

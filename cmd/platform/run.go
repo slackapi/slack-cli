@@ -42,7 +42,6 @@ var runFlags runCmdFlags
 // TODO - Stopgap until we learn the correct way to structure our code for testing.
 var runFunc = Run
 var runRunCommandFunc = RunRunCommand
-var runAppSelectPromptFunc = prompts.AppSelectPrompt
 
 func NewRunCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -110,7 +109,7 @@ func RunRunCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []str
 	}
 
 	// Get the workspace from the flag or prompt
-	selection, err := runAppSelectPromptFunc(ctx, clients, prompts.ShowLocalOnly, prompts.ShowAllApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowLocalOnly, prompts.ShowAllApps)
 	if err != nil {
 		switch slackerror.ToSlackError(err).Code {
 		case slackerror.ErrDeployedAppNotSupported:
