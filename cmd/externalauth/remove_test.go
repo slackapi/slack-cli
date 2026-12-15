@@ -129,19 +129,18 @@ func TestExternalAuthRemoveCommandPreRun(t *testing.T) {
 }
 
 func TestExternalAuthRemoveCommand(t *testing.T) {
-	appSelectTeardown := setupMockAppSelection(installedProdApp)
 	providerSelectTeardown := setupMockProviderSelection()
 	tokenSelectTeardown := setupMockTokenSelection()
 
 	defer tokenSelectTeardown()
 	defer providerSelectTeardown()
-	defer appSelectTeardown()
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"no params": {
 			CmdArgs:         []string{},
 			ExpectedOutputs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalList",
 					mock.Anything, mock.Anything, mock.Anything).
 					Return(types.ExternalAuthorizationInfoLists{
@@ -169,6 +168,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:         []string{"--provider", "provider_a"},
 			ExpectedOutputs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalList",
 					mock.Anything, mock.Anything, mock.Anything).
 					Return(types.ExternalAuthorizationInfoLists{
@@ -194,6 +194,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:         []string{"--all"},
 			ExpectedOutputs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalList",
 					mock.Anything, mock.Anything, mock.Anything).
 					Return(types.ExternalAuthorizationInfoLists{
@@ -219,6 +220,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:         []string{"--all", "--provider", "provider_a"},
 			ExpectedOutputs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalList",
 					mock.Anything, mock.Anything, mock.Anything).
 					Return(types.ExternalAuthorizationInfoLists{
@@ -244,6 +246,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 		"with --all but no auth present": {
 			CmdArgs: []string{"--all"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalList",
 					mock.Anything, mock.Anything, mock.Anything).
 					Return(types.ExternalAuthorizationInfoLists{
@@ -262,6 +265,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:         []string{"--all"},
 			ExpectedOutputs: []string{"Alright, we will not remove any tokens."},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.AddDefaultMocks()
 				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Are you sure you want to remove all tokens for this app from your current team/org?", mock.Anything).Return(false, nil)
 			},
@@ -273,6 +277,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:       []string{"--all"},
 			ExpectedError: slackerror.New(slackerror.ErrInvalidAppID),
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalDelete", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(slackerror.New(slackerror.ErrInvalidAppID))
 				clientsMock.AddDefaultMocks()
 				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Are you sure you want to remove all tokens for this app from your current team/org?", mock.Anything).Return(true, nil)
@@ -282,6 +287,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:         []string{"--provider", "provider_a"},
 			ExpectedOutputs: []string{"Alright, we will not remove any tokens."},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.AddDefaultMocks()
 				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Are you sure you want to remove all tokens for this app relevant to the specified provider from your current team/org?", mock.Anything).Return(false, nil)
 			},
@@ -293,6 +299,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:       []string{"--provider", "provider_a"},
 			ExpectedError: slackerror.New(slackerror.ErrInvalidAppID),
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalDelete", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(slackerror.New(slackerror.ErrInvalidAppID))
 				clientsMock.AddDefaultMocks()
 				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Are you sure you want to remove all tokens for this app relevant to the specified provider from your current team/org?", mock.Anything).Return(true, nil)
@@ -302,6 +309,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:       []string{},
 			ExpectedError: slackerror.New(slackerror.ErrInvalidAppID),
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				clientsMock.API.On("AppsAuthExternalList", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.ExternalAuthorizationInfoLists{}, slackerror.New(slackerror.ErrInvalidAppID))
 				clientsMock.AddDefaultMocks()
@@ -311,6 +319,7 @@ func TestExternalAuthRemoveCommand(t *testing.T) {
 			CmdArgs:         []string{},
 			ExpectedOutputs: []string{"This command will affect every workflow step that uses the removed account"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
+				setupMockAppSelection(clientsMock, installedProdApp)
 				providerAuth := types.ExternalAuthorizationInfo{
 					ProviderName: "Google",
 					ProviderKey:  "provider_a",
