@@ -37,3 +37,18 @@ func Test_PromptsMock_AppSelectPrompt(t *testing.T) {
 	assert.Equal(t, expected, selected)
 	clientsMock.Prompts.AssertExpectations(t)
 }
+
+func Test_PromptsMock_PromptTeamSlackAuth(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	clientsMock := NewClientsMock()
+	clients := NewClientFactory(clientsMock.MockClientFactory())
+	config := &types.PromptTeamSlackAuthConfig{HelpText: "Choose a team"}
+	expected := &types.SlackAuth{TeamID: "T0123456789", TeamDomain: "example"}
+	clientsMock.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team", config).
+		Return(expected, nil)
+
+	auth, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select a team", config)
+	require.NoError(t, err)
+	assert.Equal(t, expected, auth)
+	clientsMock.Prompts.AssertExpectations(t)
+}

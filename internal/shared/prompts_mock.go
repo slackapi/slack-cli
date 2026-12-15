@@ -38,3 +38,14 @@ func (m *PromptsMock) AppSelectPrompt(
 	args := m.Called(ctx, clients, environment, status)
 	return args.Get(0).(types.SelectedApp), args.Error(1)
 }
+
+// PromptTeamSlackAuth records the call and returns the mocked team auth
+func (m *PromptsMock) PromptTeamSlackAuth(
+	ctx context.Context,
+	clients *ClientFactory,
+	promptText string,
+	promptConfig *types.PromptTeamSlackAuthConfig,
+) (*types.SlackAuth, error) {
+	args := m.Called(ctx, clients, promptText, promptConfig)
+	return args.Get(0).(*types.SlackAuth), args.Error(1)
+}

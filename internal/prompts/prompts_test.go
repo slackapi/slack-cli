@@ -18,9 +18,11 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -40,4 +42,18 @@ func Test_Client_AppSelectPrompt(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, slackerror.ErrDeployedAppNotSupported, slackerror.ToSlackError(err).Code)
 	assert.Equal(t, SelectedApp{}, selected)
+}
+
+func Test_Client_PromptTeamSlackAuth(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	expected := types.SlackAuth{Token: team1Token, TeamID: team1TeamID, TeamDomain: team1TeamDomain}
+	clientsMock := shared.NewClientsMock()
+	clientsMock.Auth.On(Auths, mock.Anything).Return([]types.SlackAuth{expected}, nil)
+	clientsMock.AddDefaultMocks()
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+	auth, err := NewClient().PromptTeamSlackAuth(ctx, clients, "Select a team", nil)
+	require.NoError(t, err)
+	assert.Equal(t, expected, *auth)
+	clientsMock.IO.AssertNotCalled(t, SelectPrompt)
 }
