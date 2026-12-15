@@ -35,14 +35,6 @@ import (
 
 var mockLinkAppID1 = "A001"
 
-var mockLinkSlackAuth1 = types.SlackAuth{
-	Token:        "xoxp-example1",
-	TeamDomain:   "team1",
-	TeamID:       "T001",
-	EnterpriseID: "E001",
-	UserID:       "U001",
-}
-
 var mockLinkSlackAuth2 = types.SlackAuth{
 	Token:      "xoxp-example2",
 	TeamDomain: "team2",
@@ -100,27 +92,13 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and link an existing app": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				// Mocks auths to match against team and app
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				// Default setup
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 				// Link an existing app
 				cm.IO.On("ConfirmPrompt", mock.Anything, linkAppConfirmPromptText, mock.Anything).Return(true, nil)
 				// Mock prompt for team
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  1,
-					Option: mockLinkSlackAuth2.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth2, nil)
 				// Mock prompt for App ID
 				cm.IO.On("InputPrompt",
 					mock.Anything,
@@ -159,13 +137,7 @@ func Test_Project_InitCommand(t *testing.T) {
 					mock.Anything,
 				)
 				// Assert prompt for team
-				cm.IO.AssertCalled(t, "SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				)
+				cm.Prompts.AssertCalled(t, "PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil))
 				// Assert prompt for app
 				cm.IO.AssertCalled(t, "InputPrompt",
 					mock.Anything,
@@ -207,26 +179,13 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and link an existing app with the environment flag": {
 			CmdArgs: []string{"--environment", "deployed"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				// Mocks auths to match against team and app
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
 				// Default setup
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
 				// Link an existing app
 				cm.IO.On("ConfirmPrompt", mock.Anything, linkAppConfirmPromptText, mock.Anything).Return(true, nil)
 				// Mock prompt for team
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  1,
-					Option: mockLinkSlackAuth2.TeamDomain,
-				}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth2, nil)
 				// Mock prompt for App ID
 				cm.IO.On("InputPrompt",
 					mock.Anything,

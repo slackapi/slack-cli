@@ -29,7 +29,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -716,7 +715,7 @@ func getFeedbackAuth(ctx context.Context, clients *shared.ClientFactory) (*types
 			WithMessage("You must be logged in to send a feedback message").
 			WithRemediation("Log in with %s, or share feedback without logging in with %s", style.Commandf("login", false), style.Commandf("feedback", false))
 	}
-	return prompts.PromptTeamSlackAuth(ctx, clients, "Select a team to send feedback from", nil)
+	return clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select a team to send feedback from", nil)
 }
 
 // chooseSurveyPrompt prompts the user to select a survey
