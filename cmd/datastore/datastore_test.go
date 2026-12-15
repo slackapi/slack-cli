@@ -55,9 +55,7 @@ func setupDatastoreMocks() *shared.ClientsMock {
 	clientsMock.AppClient.Manifest = manifestMock
 
 	// Select the same example app each time
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{
 		App: types.App{AppID: mockAppID},
 	}, nil)
 

@@ -447,9 +447,7 @@ func TestCountCommand(t *testing.T) {
 			clients.Config.SetFlags(cmd)
 			return nil
 		}
-		appSelectMock := prompts.NewAppSelectMock()
-		appSelectPromptFunc = appSelectMock.AppSelectPrompt
-		appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).
+		clients.Prompts.(*shared.PromptsMock).On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).
 			Return(prompts.SelectedApp{App: types.App{AppID: "A001"}}, nil)
 		return cmd
 	})
