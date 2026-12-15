@@ -163,7 +163,7 @@ func Test_Project_InitCommand(t *testing.T) {
 				assert.Equal(t, expectedApp, actualApp)
 			},
 		},
-		"init a project and continue after failing to link an existing app": {
+		"init a project and return the error after failing to link an existing app": {
 			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "local"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				// Mocks a single auth that is selected without a prompt
@@ -190,16 +190,15 @@ func Test_Project_InitCommand(t *testing.T) {
 					mockLinkSlackAuth1.TeamID,
 				).Return(api.GetAppStatusResult{}, slackerror.New(slackerror.ErrAppNotFound))
 			},
-			ExpectedOutputs: []string{
-				slackerror.ErrAppNotFound, // Assert error is displayed
+			ExpectedErrorStrings: []string{
+				slackerror.ErrAppNotFound, // Assert error is returned
 			},
 			ExpectedStdoutOutputs: []string{
-				"App Link",   // Assert section header
-				"Next Steps", // Assert section header
+				"App Link", // Assert section header
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				// Assert init still succeeds
-				cm.IO.AssertCalled(
+				// Assert init does not succeed
+				cm.IO.AssertNotCalled(
 					t,
 					"PrintTrace",
 					mock.Anything,

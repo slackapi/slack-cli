@@ -123,15 +123,13 @@ func projectInitCommandRunE(clients *shared.ClientFactory, cmd *cobra.Command, a
 		linkedApp := &types.App{}
 		err = app.LinkExistingApp(ctx, clients, linkedApp)
 		if err != nil {
-			// Display the error but continue to init
-			clients.IO.PrintError(ctx, "%s", err.Error())
-		} else {
-			clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
-				Emoji:     "house",
-				Text:      "App",
-				Secondary: app.FormatListSuccess([]types.App{*linkedApp}),
-			}))
+			return err
 		}
+		clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
+			Emoji:     "house",
+			Text:      "App",
+			Secondary: app.FormatListSuccess([]types.App{*linkedApp}),
+		}))
 	}
 
 	printNextStepSection(ctx, clients, projectDirPath)
