@@ -86,7 +86,7 @@ func runEnvUnsetCommandFunc(clients *shared.ClientFactory, cmd *cobra.Command, a
 	hosted := isHostedRuntime(ctx, clients)
 	var selection prompts.SelectedApp
 	if hosted {
-		s, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+		s, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 		if err != nil {
 			return err
 		}
