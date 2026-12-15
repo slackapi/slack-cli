@@ -45,7 +45,7 @@ func (c *Client) PromptTeamSlackAuth(
 	ctx context.Context,
 	clients *shared.ClientFactory,
 	promptText string,
-	promptConfig *PromptTeamSlackAuthConfig,
+	promptConfig *types.PromptTeamSlackAuthConfig,
 ) (*types.SlackAuth, error) {
 	return PromptTeamSlackAuth(ctx, clients, promptText, promptConfig)
 }
