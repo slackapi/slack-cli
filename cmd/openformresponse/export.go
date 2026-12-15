@@ -36,8 +36,6 @@ type exportCmdFlags struct {
 
 var exportFlags exportCmdFlags
 
-var exportAppSelectPromptFunc = prompts.AppSelectPrompt
-
 func NewExportCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := cobra.Command{
 		Use:   "export --workflow <reference> [flags]",
@@ -68,7 +66,7 @@ func runExportCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	_, span := tracer.Start(ctx, "cmd.open-form-response.export")
 	defer span.End()
 
-	selection, err := exportAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}
