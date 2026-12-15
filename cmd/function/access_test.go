@@ -33,7 +33,6 @@ import (
 )
 
 func TestFunctionDistributionCommand(t *testing.T) {
-	var appSelectTeardown func()
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"pass flags to set distribution to app collaborators": {
 			// TODO: passing --name flag so that we don't need to mock chooseFunctionPrompt, which needs a proper mock
@@ -50,12 +49,9 @@ func TestFunctionDistributionCommand(t *testing.T) {
 					Return(types.PermissionAppCollaborators, []types.FunctionDistributionUser{}, nil).Once()
 
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 		},
 		"pass flags to grant distribution to specific users": {
@@ -82,12 +78,9 @@ func TestFunctionDistributionCommand(t *testing.T) {
 					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{{UserName: "user 0", ID: "U00"}, {UserName: "user 1", ID: "U01"}}, nil).Once()
 
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 		},
 		"pass flags to revoke distribution from specific users": {
@@ -110,12 +103,9 @@ func TestFunctionDistributionCommand(t *testing.T) {
 					Return(types.PermissionNamedEntities, []types.FunctionDistributionUser{{UserName: "user 1", ID: "U01"}}, nil).Once()
 
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 		},
 		"prompt to grant distribution to several users": {
@@ -136,12 +126,9 @@ func TestFunctionDistributionCommand(t *testing.T) {
 					Return(nil).Once()
 
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 		},
 		"prompt to revoke distribution from one user": {
@@ -162,12 +149,9 @@ func TestFunctionDistributionCommand(t *testing.T) {
 					Return(nil).Once()
 
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 		},
 		"pass flags to retrieve only distribution information": {
@@ -182,7 +166,7 @@ func TestFunctionDistributionCommand(t *testing.T) {
 					Return(types.PermissionEveryone, []types.FunctionDistributionUser{}, nil).Once()
 				clientsMock.AddDefaultMocks()
 
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
 			},
@@ -191,22 +175,16 @@ func TestFunctionDistributionCommand(t *testing.T) {
 				cm.API.AssertNotCalled(t, "FunctionDistributionRemoveUsers")
 				cm.API.AssertNotCalled(t, "FunctionDistributionSet")
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 		},
 		"attempt to read permissions with the file flag": {
 			CmdArgs: []string{"--file", "permissions.json"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 				clientsMock.AddDefaultMocks()
-				appSelectTeardown = setupMockAppSelection(installedProdApp)
+				setupMockAppSelection(clientsMock, installedProdApp)
 				err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 				require.NoError(t, err, "Cant write apps.json")
 			},
 			ExpectedErrorStrings: []string{"file does not exist"},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
 		cmd := NewDistributeCommand(clients)
@@ -565,10 +543,9 @@ func Test_AddCollaboratorsToNamedEntities(t *testing.T) {
 }
 
 func Test_handleUpdate(t *testing.T) {
-	var appSelectTeardown func()
 	setupApp := func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 		clientsMock.AddDefaultMocks()
-		appSelectTeardown = setupMockAppSelection(installedProdApp)
+		setupMockAppSelection(clientsMock, installedProdApp)
 		err := clients.AppClient().SaveDeployed(ctx, fakeApp)
 		require.NoError(t, err, "Cant write apps.json")
 	}
@@ -581,13 +558,11 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when granting access without the users flag": {
 			CmdArgs:       []string{"--grant", "--name", "F1234"},
 			Setup:         setupApp,
 			ExpectedError: slackerror.New(slackerror.ErrMissingFlag),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when granting access cannot read the current distribution": {
 			CmdArgs: []string{"--users", "U00", "--grant", "--name", "F1234"},
@@ -597,7 +572,6 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when granting access to the users fails": {
 			CmdArgs: []string{"--users", "U00", "--grant", "--name", "F1234"},
@@ -609,13 +583,11 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when revoking access without the users flag": {
 			CmdArgs:       []string{"--revoke", "--name", "F1234"},
 			Setup:         setupApp,
 			ExpectedError: slackerror.New(slackerror.ErrMissingFlag),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when revoking access from the users fails": {
 			CmdArgs: []string{"--users", "U00", "--revoke", "--name", "F1234"},
@@ -625,7 +597,6 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when the distribution prompt cannot read the current distribution": {
 			CmdArgs: []string{"--name", "F1234"},
@@ -635,7 +606,6 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when adding prompted users fails": {
 			CmdArgs: []string{"--users", "", "--name", "F1234"},
@@ -653,7 +623,6 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 		"errors when removing prompted users fails": {
 			CmdArgs: []string{"--users", "", "--name", "F1234"},
@@ -671,7 +640,6 @@ func Test_handleUpdate(t *testing.T) {
 				setupApp(t, ctx, clientsMock, clients)
 			},
 			ExpectedError: slackerror.New(slackerror.ErrHTTPRequestFailed),
-			Teardown:      func() { appSelectTeardown() },
 		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
 		cmd := NewDistributeCommand(clients)
