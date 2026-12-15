@@ -22,7 +22,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -80,8 +79,8 @@ func TestInfoCommand(t *testing.T) {
 		"gathers the --source remote from the apps.manifest.export method": {
 			CmdArgs: []string{"--source", "remote"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(
-					prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(
+					types.SelectedApp{
 						App:  types.App{AppID: "A001"},
 						Auth: types.SlackAuth{Token: "xapp"}}, nil)
 				manifestMock := &app.ManifestMockObject{}
@@ -108,8 +107,8 @@ func TestInfoCommand(t *testing.T) {
 		},
 		"gathers manifest.source local from project configurations": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(
-					prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(
+					types.SelectedApp{
 						App:  types.App{AppID: "A004"},
 						Auth: types.SlackAuth{Token: "xapp"}}, nil)
 				cm.IO.AddDefaultMocks()
@@ -157,7 +156,7 @@ func TestInfoCommand(t *testing.T) {
 					},
 				}, nil)
 				cf.AppClient().Manifest = manifestMock
-				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{
 					App:  types.App{AppID: "A005"},
 					Auth: types.SlackAuth{Token: "xapp-example-005"},
 				}, nil)

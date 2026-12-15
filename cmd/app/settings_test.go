@@ -21,7 +21,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/config"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackdeps"
@@ -41,10 +40,10 @@ func Test_App_SettingsCommand(t *testing.T) {
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
-					prompts.ShowAllEnvironments,
-					prompts.ShowInstalledAndUninstalledApps,
+					types.ShowAllEnvironments,
+					types.ShowInstalledAndUninstalledApps,
 				).Return(
-					prompts.SelectedApp{},
+					types.SelectedApp{},
 					slackerror.New(slackerror.ErrInstallationRequired),
 				)
 				cm.API.On("Host").Return("https://slack.com")
@@ -122,10 +121,10 @@ func Test_App_SettingsCommand(t *testing.T) {
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
-					prompts.ShowAllEnvironments,
-					prompts.ShowInstalledAndUninstalledApps,
+					types.ShowAllEnvironments,
+					types.ShowInstalledAndUninstalledApps,
 				).Return(
-					prompts.SelectedApp{App: types.App{AppID: "A0101010101"}},
+					types.SelectedApp{App: types.App{AppID: "A0101010101"}},
 					nil,
 				)
 			},
@@ -152,10 +151,10 @@ func Test_App_SettingsCommand(t *testing.T) {
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
-					prompts.ShowAllEnvironments,
-					prompts.ShowInstalledAndUninstalledApps,
+					types.ShowAllEnvironments,
+					types.ShowInstalledAndUninstalledApps,
 				).Return(
-					prompts.SelectedApp{},
+					types.SelectedApp{},
 					slackerror.New(slackerror.ErrInstallationRequired),
 				)
 				cm.API.On("Host").Return("https://slack.com")
@@ -183,10 +182,10 @@ func Test_App_SettingsCommand(t *testing.T) {
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
-					prompts.ShowAllEnvironments,
-					prompts.ShowInstalledAndUninstalledApps,
+					types.ShowAllEnvironments,
+					types.ShowInstalledAndUninstalledApps,
 				).Return(
-					prompts.SelectedApp{},
+					types.SelectedApp{},
 					slackerror.New(slackerror.ErrInstallationRequired),
 				)
 				cm.API.On("Host").Return("https://dev1234.slack.com")
@@ -214,10 +213,10 @@ func Test_App_SettingsCommand(t *testing.T) {
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
-					prompts.ShowAllEnvironments,
-					prompts.ShowInstalledAndUninstalledApps,
+					types.ShowAllEnvironments,
+					types.ShowInstalledAndUninstalledApps,
 				).Return(
-					prompts.SelectedApp{App: types.App{AppID: "A0123456789"}},
+					types.SelectedApp{App: types.App{AppID: "A0123456789"}},
 					nil,
 				)
 			},
@@ -245,10 +244,10 @@ func Test_App_SettingsCommand(t *testing.T) {
 					"AppSelectPrompt",
 					mock.Anything,
 					mock.Anything,
-					prompts.ShowAllEnvironments,
-					prompts.ShowInstalledAndUninstalledApps,
+					types.ShowAllEnvironments,
+					types.ShowInstalledAndUninstalledApps,
 				).Return(
-					prompts.SelectedApp{
+					types.SelectedApp{
 						App:  types.App{AppID: "A0123456789"},
 						Auth: types.SlackAuth{APIHost: &host},
 					},

@@ -48,6 +48,64 @@ func Test_ClientFactory_FunctionalOptions(t *testing.T) {
 	require.True(t, clients.Config.SlackDevFlag, "default should be true")
 }
 
+func Test_ClientFactory_InitRuntime(t *testing.T) {
+	projectDir := filepath.Join(slackdeps.MockHomeDirectory, "project")
+	tests := map[string]struct {
+		runtimeFlag      string
+		sdkConfigRuntime string
+		projectFiles     []string
+		expectedName     string
+		expectedError    error
+	}{
+		"uses the runtime flag when it is set": {
+			runtimeFlag:  "node",
+			expectedName: "Node.js",
+		},
+		"prefers the runtime flag over the hooks.json runtime": {
+			runtimeFlag:      "node",
+			sdkConfigRuntime: "python",
+			expectedName:     "Node.js",
+		},
+		"uses the hooks.json runtime when no flag is set": {
+			sdkConfigRuntime: "python",
+			expectedName:     "Python",
+		},
+		"detects the runtime from the project files": {
+			projectFiles: []string{"requirements.txt"},
+			expectedName: "Python",
+		},
+		"errors when the runtime flag is not supported": {
+			runtimeFlag:   "ruby",
+			expectedError: slackerror.New(slackerror.ErrRuntimeNotSupported),
+		},
+		"errors when the project runtime cannot be detected": {
+			expectedError: slackerror.New(slackerror.ErrRuntimeNotSupported),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := NewClientFactory(clientsMock.MockClientFactory())
+			clients.Config.RuntimeFlag = tc.runtimeFlag
+			clients.SDKConfig.Runtime = tc.sdkConfigRuntime
+			require.NoError(t, clients.Fs.MkdirAll(projectDir, 0o755))
+			for _, file := range tc.projectFiles {
+				require.NoError(t, afero.WriteFile(clients.Fs, filepath.Join(projectDir, file), []byte{}, 0o600))
+			}
+			err := clients.InitRuntime(ctx, projectDir)
+			if tc.expectedError != nil {
+				require.Error(t, err)
+				assert.Equal(t, slackerror.ToSlackError(tc.expectedError).Code, slackerror.ToSlackError(err).Code)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedName, clients.Runtime.Name())
+		})
+	}
+}
+
 const getHooksScript = `#!/bin/sh
 	echo "{\"hooks\": {\"start\": \"echo 'start' $@\"}}"
 `

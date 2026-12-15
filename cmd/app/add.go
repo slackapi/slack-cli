@@ -91,7 +91,7 @@ func preRunAddCommand(ctx context.Context, clients *shared.ClientFactory, cmd *c
 }
 
 // RunAddCommand executes the workspace install command, prints output, and returns any errors.
-func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection *prompts.SelectedApp, orgGrantWorkspaceID string) (context.Context, types.InstallState, types.App, error) {
+func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string) (context.Context, types.InstallState, types.App, error) {
 	if selection == nil {
 		// TODO: Move to the promptIsProduction when the prompt is refactored and tested.
 		// Validate that the --app flag is not an app ID when the --environment flag is set.
@@ -140,7 +140,7 @@ func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection
 		// When the app flag is an app ID, the app select prompt can resolve the app.
 		// Otherwise, prompt for the app environment and app.
 		if types.IsAppID(clients.Config.AppFlag) {
-			selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowAllApps)
+			selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowAllApps)
 			if err != nil {
 				return ctx, "", types.App{}, err
 			}
@@ -153,14 +153,14 @@ func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection
 			}
 
 			// Set the app environment type based on the prompt.
-			var appEnvironmentType prompts.AppEnvironmentType
+			var appEnvironmentType types.AppEnvironmentType
 			if isProductionApp {
-				appEnvironmentType = prompts.ShowHostedOnly
+				appEnvironmentType = types.ShowHostedOnly
 			} else {
-				appEnvironmentType = prompts.ShowLocalOnly
+				appEnvironmentType = types.ShowLocalOnly
 			}
 
-			selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, appEnvironmentType, prompts.ShowAllApps)
+			selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, appEnvironmentType, types.ShowAllApps)
 			if err != nil {
 				return ctx, "", types.App{}, err
 			}
@@ -202,7 +202,7 @@ func printAddSuccess(clients *shared.ClientFactory, cmd *cobra.Command, appInsta
 }
 
 // appInstall will install an app to a team. It supports both local and deployed app types.
-func appInstall(ctx context.Context, clients *shared.ClientFactory, selection *prompts.SelectedApp, orgGrantWorkspaceID string) (types.App, types.InstallState, error) {
+func appInstall(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string) (types.App, types.InstallState, error) {
 	if selection != nil && selection.App.IsDev {
 		// Install local dev app to a team
 		installedApp, _, installState, err := appInstallDevAppFunc(ctx, clients, selection.Auth, selection.App, "", true)

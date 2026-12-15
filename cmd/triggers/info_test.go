@@ -21,7 +21,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/test/testutil"
@@ -156,7 +155,7 @@ func TestTriggersInfoCommand_AppSelection(t *testing.T) {
 			ExpectedErrorStrings: []string{"selection error"},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
 				clientsMock.AddDefaultMocks()
-				clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, errors.New("selection error"))
+				clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, errors.New("selection error"))
 			},
 		},
 		"select an non-installed local app": {
@@ -192,6 +191,6 @@ func TestTriggersInfoCommand_AppSelection(t *testing.T) {
 	})
 }
 
-func setupMockInfoAppSelection(cm *shared.ClientsMock, selectedApp prompts.SelectedApp) {
-	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
+func setupMockInfoAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }

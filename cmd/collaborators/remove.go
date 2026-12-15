@@ -22,7 +22,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -58,7 +57,7 @@ func NewRemoveCommand(clients *shared.ClientFactory) *cobra.Command {
 func runRemoveCommandFunc(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, args []string) error {
 	ctx, span := tracer.Start(ctx, "cmd.Collaborators.Remove")
 	defer span.End()
-	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowHostedOnly, types.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return err
 	}
@@ -84,7 +83,7 @@ func promptCollaboratorsRemoveSlackUser(
 	ctx context.Context,
 	clients *shared.ClientFactory,
 	args []string,
-	selection prompts.SelectedApp,
+	selection types.SelectedApp,
 ) (
 	types.SlackUser,
 	error,
@@ -114,7 +113,7 @@ func promptCollaboratorsRemoveSlackUserArguments(input string) (types.SlackUser,
 func promptCollaboratorsRemoveSlackUserPrompts(
 	ctx context.Context,
 	clients *shared.ClientFactory,
-	selection prompts.SelectedApp,
+	selection types.SelectedApp,
 ) (
 	slackUser types.SlackUser,
 	err error,

@@ -23,7 +23,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/cmdutil"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -149,7 +148,7 @@ func requestAppSelection(ctx context.Context, clients *shared.ClientFactory) (ap
 		}
 		return clients.Config.AppFlag, *selected, nil
 	}
-	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return "", types.SlackAuth{}, err
 	}
