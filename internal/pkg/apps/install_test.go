@@ -57,12 +57,20 @@ func TestInstall(t *testing.T) {
 		mockAPIUpdateError      error
 		mockAuth                types.SlackAuth
 		mockAuthSession         api.AuthSession
+		mockAuthSessionError    error
 		mockIsTTY               bool
 		mockManifestAppLocal    types.SlackYaml
+		mockManifestLocalErr    error
 		mockManifestAppRemote   types.SlackYaml
+		mockManifestRemoteErr   error
 		mockManifestHashInitial cache.Hash
+		mockHashInitialErr      error
+		mockHashCachedErr       error
+		mockHashSetErr          error
 		mockManifestHashUpdated cache.Hash
+		mockHashUpdatedErr      error
 		mockManifestSource      config.ManifestSource
+		mockManifestSourceErr   error
 		mockManifestSourceFlag  string
 		mockManifestSyncError   error
 		mockOrgGrantWorkspaceID string
@@ -640,6 +648,77 @@ func TestInstall(t *testing.T) {
 			},
 			expectedUpdate: true,
 		},
+		"errors if the auth session is not valid": {
+			mockAuth:             types.SlackAuth{Token: mockToken},
+			mockAuthSessionError: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedError:        slackerror.New(slackerror.ErrInvalidAuth),
+		},
+		"errors if the manifest source cannot be read": {
+			mockAuth:              types.SlackAuth{Token: mockToken},
+			mockAuthSession:       api.AuthSession{TeamID: &mockTeamID},
+			mockManifestSourceErr: slackerror.New(slackerror.ErrProjectConfigManifestSource),
+			expectedError:         slackerror.New(slackerror.ErrProjectConfigManifestSource),
+		},
+		"errors if the local manifest cannot be read": {
+			mockAuth:             types.SlackAuth{Token: mockToken},
+			mockAuthSession:      api.AuthSession{TeamID: &mockTeamID},
+			mockManifestLocalErr: slackerror.New(slackerror.ErrInvalidManifest),
+			mockManifestSource:   config.ManifestSourceLocal,
+			expectedError:        slackerror.New(slackerror.ErrInvalidManifest),
+		},
+		"errors if the remote manifest cannot be read": {
+			mockApp:               types.App{AppID: "A011", TeamID: mockTeamID},
+			mockAuth:              types.SlackAuth{Token: mockToken},
+			mockAuthSession:       api.AuthSession{TeamID: &mockTeamID},
+			mockManifestRemoteErr: slackerror.New(slackerror.ErrAppManifestAccess),
+			mockManifestSource:    config.ManifestSourceRemote,
+			expectedApp:           types.App{AppID: "A011", TeamID: mockTeamID},
+			expectedError:         slackerror.New(slackerror.ErrAppManifestAccess),
+		},
+		"errors if a new org app manifest is not org ready": {
+			mockAuth:           types.SlackAuth{IsEnterpriseInstall: true, Token: mockToken},
+			mockAuthSession:    api.AuthSession{TeamID: &mockTeamID},
+			mockManifestSource: config.ManifestSourceLocal,
+			expectedError:      slackerror.New(slackerror.ErrAppNotOrgReady),
+		},
+		"errors if the saved manifest hash cannot be read when checking the cache": {
+			mockAPICreate:      api.CreateAppResult{AppID: "A012"},
+			mockAuth:           types.SlackAuth{Token: mockToken},
+			mockAuthSession:    api.AuthSession{TeamID: &mockTeamID, TeamName: &mockTeamDomain},
+			mockHashInitialErr: slackerror.New(slackerror.ErrUnableToParseJSON),
+			mockManifestSource: config.ManifestSourceLocal,
+			expectedError:      slackerror.New(slackerror.ErrUnableToParseJSON),
+			expectedCreate:     true,
+		},
+		"errors if the saved manifest hash cannot be read after creating the app": {
+			mockAPICreate:           api.CreateAppResult{AppID: "A015"},
+			mockAuth:                types.SlackAuth{Token: mockToken},
+			mockAuthSession:         api.AuthSession{TeamID: &mockTeamID, TeamName: &mockTeamDomain},
+			mockHashCachedErr:       slackerror.New(slackerror.ErrUnableToParseJSON),
+			mockManifestHashInitial: cache.Hash("123"),
+			mockManifestSource:      config.ManifestSourceLocal,
+			expectedError:           slackerror.New(slackerror.ErrUnableToParseJSON),
+			expectedCreate:          true,
+		},
+		"errors if the upstream manifest hash cannot be made after creating the app": {
+			mockAPICreate:      api.CreateAppResult{AppID: "A013"},
+			mockAuth:           types.SlackAuth{Token: mockToken},
+			mockAuthSession:    api.AuthSession{TeamID: &mockTeamID, TeamName: &mockTeamDomain},
+			mockHashUpdatedErr: slackerror.New(slackerror.ErrUnableToParseJSON),
+			mockManifestSource: config.ManifestSourceLocal,
+			expectedError:      slackerror.New(slackerror.ErrUnableToParseJSON),
+			expectedCreate:     true,
+		},
+		"errors if the manifest hash cannot be saved after creating the app": {
+			mockAPICreate:           api.CreateAppResult{AppID: "A014"},
+			mockAuth:                types.SlackAuth{Token: mockToken},
+			mockAuthSession:         api.AuthSession{TeamID: &mockTeamID, TeamName: &mockTeamDomain},
+			mockHashSetErr:          slackerror.New(slackerror.ErrUnableToParseJSON),
+			mockManifestHashUpdated: cache.Hash("789"),
+			mockManifestSource:      config.ManifestSourceLocal,
+			expectedError:           slackerror.New(slackerror.ErrUnableToParseJSON),
+			expectedCreate:          true,
+		},
 		"returns the pending state when the install request awaits admin approval": {
 			mockApp: types.App{
 				AppID:  "A009",
@@ -802,7 +881,7 @@ func TestInstall(t *testing.T) {
 				mock.Anything,
 			).Return(
 				tc.mockAuthSession,
-				nil,
+				tc.mockAuthSessionError,
 			)
 			originalSyncFunc := manifestSyncFunc
 			manifestSyncFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.App, _ types.SlackAuth) (*manifestpkg.SyncResult, error) {
@@ -813,20 +892,31 @@ func TestInstall(t *testing.T) {
 			}
 			t.Cleanup(func() { manifestSyncFunc = originalSyncFunc })
 			manifestMock := &app.ManifestMockObject{}
-			manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(tc.mockManifestAppLocal, nil)
-			manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(tc.mockManifestAppRemote, nil)
+			manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(tc.mockManifestAppLocal, tc.mockManifestLocalErr)
+			manifestMock.On("GetManifestRemote", mock.Anything, mock.Anything, mock.Anything).Return(tc.mockManifestAppRemote, tc.mockManifestRemoteErr)
 			clientsMock.AppClient.Manifest = manifestMock
 			mockProjectConfig := config.NewProjectConfigMock()
-			mockProjectConfig.On("GetManifestSource", mock.Anything).Return(tc.mockManifestSource, nil)
+			mockProjectConfig.On("GetManifestSource", mock.Anything).Return(tc.mockManifestSource, tc.mockManifestSourceErr)
 			clientsMock.Config.ManifestSourceFlag = tc.mockManifestSourceFlag
 			mockProjectCache := cache.NewCacheMock()
+			if tc.mockHashCachedErr != nil {
+				mockProjectCache.On(
+					"GetManifestHash",
+					mock.Anything,
+					mock.Anything,
+				).Return(
+					tc.mockManifestHashInitial,
+					nil,
+				).Once()
+				tc.mockHashInitialErr = tc.mockHashCachedErr
+			}
 			mockProjectCache.On(
 				"GetManifestHash",
 				mock.Anything,
 				mock.Anything,
 			).Return(
 				tc.mockManifestHashInitial,
-				nil,
+				tc.mockHashInitialErr,
 			)
 			mockProjectCache.On(
 				"NewManifestHash",
@@ -834,14 +924,14 @@ func TestInstall(t *testing.T) {
 				mock.Anything,
 			).Return(
 				tc.mockManifestHashUpdated,
-				nil,
+				tc.mockHashUpdatedErr,
 			)
 			mockProjectCache.On(
 				"SetManifestHash",
 				mock.Anything,
 				mock.Anything,
 				mock.Anything,
-			).Return(nil)
+			).Return(tc.mockHashSetErr)
 			mockProjectConfig.On("Cache").Return(mockProjectCache)
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
