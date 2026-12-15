@@ -54,23 +54,8 @@ func TestCreateCommand(t *testing.T) {
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"keeps the project but returns an error when dependency installation fails": {
-			CmdArgs: []string{"my-app", "--template", "./template"},
-			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				previousCreate := CreateFunc
-				CreateFunc = create.Create
-				t.Cleanup(func() { CreateFunc = previousCreate })
-				workspace := t.TempDir()
-				t.Chdir(workspace)
-				cf.Fs = afero.NewOsFs()
-				require.NoError(t, cf.Fs.MkdirAll("template", 0755))
-				require.NoError(t, afero.WriteFile(cf.Fs, filepath.Join("template", "package.json"), []byte(`{"name":"template"}`), 0644))
-				cm.Os.On("Getwd").Return(filepath.Join(workspace, "my-app"), nil)
-				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Flag: true, Option: "./template"}, nil)
-				cm.IO.On("SelectPrompt", mock.Anything, "Proceed?", mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Option: "Yes"}, nil)
-				cm.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return("", fmt.Errorf("registry unavailable"))
-			},
+			CmdArgs:              []string{"my-app", "--template", "./template"},
+			Setup:                setupCreateInstallFailure,
 			ExpectedErrorStrings: []string{slackerror.ErrProjectDependencyInstall, "Your project files are in", "my-app", "reinstall the project dependencies", "Slack CLI hooks"},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				assert.FileExists(t, filepath.Join("my-app", "package.json"))
@@ -957,24 +942,31 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 	var createClientMock *CreateClientMock
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
-		"app flag explains how to finish linking after dependency installation fails": {
-			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "local"},
-			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				createClientMock = new(CreateClientMock)
-				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).
-					Return(t.TempDir(), slackerror.New(slackerror.ErrProjectDependencyInstall))
-				CreateFunc = createClientMock.Create
-				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil)
-			},
+		"app flag preserves team and environment after dependency installation fails": {
+			CmdArgs: []string{"my-app", "--template", "./template", "--app", "A0123456789", "--environment", "local", "--team", "T0123456789"},
+			Setup:   setupCreateInstallFailure,
 			ExpectedErrorStrings: []string{
 				slackerror.ErrProjectDependencyInstall, "reinstall the project dependencies", "The app was not linked",
-				"app link --app A0123456789 --environment local", "manifest sync --manifest-source=remote",
+				"app link --app A0123456789 --environment local --team T0123456789", "manifest sync --manifest-source=remote",
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.Auth.AssertNotCalled(t, "Auths", mock.Anything)
 				cm.API.AssertNotCalled(t, "GetAppStatus", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 				assert.NotContains(t, cm.GetCombinedOutput(), "Next Steps")
+			},
+		},
+		"app flag omits manifest sync after dependency installation fails for a remote manifest": {
+			CmdArgs: []string{"my-app", "--template", "./template", "--app", "A0123456789"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupCreateInstallFailure(t, ctx, cm, cf)
+				require.NoError(t, cf.Fs.MkdirAll(filepath.Join("template", ".slack"), 0755))
+				require.NoError(t, afero.WriteFile(cf.Fs, filepath.Join("template", ".slack", "config.json"), []byte(`{"manifest":{"source":"remote"}}`), 0644))
+			},
+			ExpectedErrorStrings: []string{slackerror.ErrProjectDependencyInstall, "app link --app A0123456789"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				output := cm.GetCombinedOutput()
+				assert.NotContains(t, output, "manifest sync")
+				assert.NotContains(t, output, "app link --app A0123456789 --")
 			},
 		},
 		"app flag without template flag returns error": {
@@ -1343,6 +1335,25 @@ type createLinkMockOpts struct {
 	manifestSource    config.ManifestSource
 	manifestRemoteErr error
 	remoteManifest    types.SlackYaml
+}
+
+// setupCreateInstallFailure runs the real create flow with a local template and a failing installer.
+func setupCreateInstallFailure(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+	t.Helper()
+	previousCreate := CreateFunc
+	CreateFunc = create.Create
+	t.Cleanup(func() { CreateFunc = previousCreate })
+	t.Chdir(t.TempDir())
+	cf.Fs = afero.NewOsFs()
+	cf.Os = slackdeps.NewOs()
+	cf.Config.ProjectConfig = config.NewProjectConfig(cf.Fs, cf.Os)
+	require.NoError(t, cf.Fs.MkdirAll("template", 0755))
+	require.NoError(t, afero.WriteFile(cf.Fs, filepath.Join("template", "package.json"), []byte(`{"name":"template"}`), 0644))
+	cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything).
+		Return(iostreams.SelectPromptResponse{Flag: true, Option: "./template"}, nil)
+	cm.IO.On("SelectPrompt", mock.Anything, "Proceed?", mock.Anything, mock.Anything).
+		Return(iostreams.SelectPromptResponse{Option: "Yes"}, nil)
+	cm.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return("", fmt.Errorf("registry unavailable"))
 }
 
 // setupCreateLinkMocks prepares the in-memory project config and manifest mocks

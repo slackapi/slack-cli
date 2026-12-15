@@ -58,6 +58,7 @@ type CreateArgs struct {
 	Template    Template
 	GitBranch   string
 	Subdir      string
+	Environment string
 }
 
 // Create will create a new Slack app on the file system and app manifest on the Slack API.
@@ -226,15 +227,34 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	}
 
 	// Install project dependencies to add CLI support and cache dev dependencies.
-	// CLI created projects always default to config.ManifestSourceLocal.
 	if _, err := InstallProjectDependencies(ctx, clients, projectDirPath); err != nil {
-		// The dependency section already includes the installer's diagnostics.
-		installErr := slackerror.New(slackerror.ErrProjectDependencyInstall)
-		return appDirPath, installErr.WithRemediation("Your project files are in %s.\n%s", style.Highlight(projectPathF), installErr.Remediation)
+		return appDirPath, dependencyInstallError(ctx, clients, projectPathF, createArgs.Environment)
 	}
 	clients.IO.PrintTrace(ctx, slacktrace.CreateDependenciesSuccess)
 
 	return appDirPath, nil
+}
+
+// dependencyInstallError builds recovery instructions while the new project is still the working directory.
+func dependencyInstallError(ctx context.Context, clients *shared.ClientFactory, projectPath, environment string) error {
+	installErr := slackerror.New(slackerror.ErrProjectDependencyInstall)
+	installErr = installErr.WithRemediation("Your project files are in %s.\n%s", style.Highlight(projectPath), installErr.Remediation)
+	if clients.Config.AppFlag == "" {
+		return installErr
+	}
+
+	link := "app link --app " + clients.Config.AppFlag
+	if environment != "" {
+		link += " --environment " + environment
+	}
+	if clients.Config.TeamFlag != "" {
+		link += " --team " + clients.Config.TeamFlag
+	}
+	installErr = installErr.AppendRemediation("The app was not linked. After installing dependencies, run " + style.Commandf(link, false) + ".")
+	if source, err := clients.Config.ProjectConfig.GetManifestSource(ctx); err == nil && source.Equals(config.ManifestSourceLocal) {
+		return installErr.AppendRemediation("If you want to copy app settings to manifest.json, run " + style.Commandf("manifest sync --manifest-source=remote", false) + ".")
+	}
+	return installErr
 }
 
 // isWorkingDirPath returns if the app path argument is the current directory

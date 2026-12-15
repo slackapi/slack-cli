@@ -209,20 +209,12 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 		Template:    template,
 		GitBranch:   createGitBranchFlag,
 		Subdir:      subdir,
+		Environment: createEnvironmentFlag,
 	}
 	clients.EventTracker.SetAppTemplate(template.GetTemplatePath())
 
 	appDirPath, err := CreateFunc(ctx, clients, createArgs)
 	if err != nil {
-		if installErr, ok := err.(*slackerror.Error); appFlagProvided && ok && installErr.Code == slackerror.ErrProjectDependencyInstall {
-			link := "app link --app " + clients.Config.AppFlag
-			if createEnvironmentFlag != "" {
-				link += " --environment " + createEnvironmentFlag
-			}
-			return installErr.
-				AppendRemediation("The app was not linked. After installing dependencies, run " + style.Commandf(link, false) + ".").
-				AppendRemediation("If you want to copy app settings to manifest.json, run " + style.Commandf("manifest sync --manifest-source=remote", false) + ".")
-		}
 		return err
 	}
 
