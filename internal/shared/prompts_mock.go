@@ -47,5 +47,8 @@ func (m *PromptsMock) PromptTeamSlackAuth(
 	promptConfig *types.PromptTeamSlackAuthConfig,
 ) (*types.SlackAuth, error) {
 	args := m.Called(ctx, clients, promptText, promptConfig)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
 	return args.Get(0).(*types.SlackAuth), args.Error(1)
 }

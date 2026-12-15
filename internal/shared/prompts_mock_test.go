@@ -19,6 +19,7 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -39,16 +40,38 @@ func Test_PromptsMock_AppSelectPrompt(t *testing.T) {
 }
 
 func Test_PromptsMock_PromptTeamSlackAuth(t *testing.T) {
-	ctx := slackcontext.MockContext(t.Context())
-	clientsMock := NewClientsMock()
-	clients := NewClientFactory(clientsMock.MockClientFactory())
 	config := &types.PromptTeamSlackAuthConfig{HelpText: "Choose a team"}
-	expected := &types.SlackAuth{TeamID: "T0123456789", TeamDomain: "example"}
-	clientsMock.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team", config).
-		Return(expected, nil)
+	tests := map[string]struct {
+		auth         *types.SlackAuth
+		err          error
+		expectedAuth *types.SlackAuth
+		expectedErr  error
+	}{
+		"returns the mocked team auth": {
+			auth:         &types.SlackAuth{TeamID: "T0123456789", TeamDomain: "example"},
+			expectedAuth: &types.SlackAuth{TeamID: "T0123456789", TeamDomain: "example"},
+		},
+		"returns the mocked error with a nil team auth": {
+			err:         slackerror.New(slackerror.ErrPrompt),
+			expectedErr: slackerror.New(slackerror.ErrPrompt),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := NewClientsMock()
+			clients := NewClientFactory(clientsMock.MockClientFactory())
+			var auth any = tc.auth
+			if tc.auth == nil {
+				auth = nil
+			}
+			clientsMock.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team", config).
+				Return(auth, tc.err)
 
-	auth, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select a team", config)
-	require.NoError(t, err)
-	assert.Equal(t, expected, auth)
-	clientsMock.Prompts.AssertExpectations(t)
+			actual, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select a team", config)
+			assert.Equal(t, tc.expectedErr, err)
+			assert.Equal(t, tc.expectedAuth, actual)
+			clientsMock.Prompts.AssertExpectations(t)
+		})
+	}
 }
