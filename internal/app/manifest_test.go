@@ -70,13 +70,14 @@ func Test_AppManifest_SetManifestEnvTeamVars(t *testing.T) {
 
 func Test_AppManifest_GetManifestLocal(t *testing.T) {
 	tests := map[string]struct {
-		hookCommand      string
-		hookOutput       string
-		hookErr          error
-		manifestFile     string
-		expectedManifest types.SlackYaml
-		expectedErrCode  string
-		expectHookCall   bool
+		hookCommand         string
+		hookOutput          string
+		hookErr             error
+		manifestFile        string
+		expectedManifest    types.SlackYaml
+		expectedErrCode     string
+		expectedRemediation string
+		expectHookCall      bool
 	}{
 		"prefers hook over manifest.json when hook is available": {
 			hookCommand:  "echo manifest",
@@ -131,6 +132,15 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 			expectedErrCode: slackerror.ErrInvalidManifest,
 			expectHookCall:  true,
 		},
+		"errors with a suggestion if the hook rejects the source flag": {
+			hookCommand: "cat manifest.json",
+			hookErr: slackerror.New(slackerror.ErrSDKHookInvocationFailed).
+				WithDetails(slackerror.ErrorDetails{{Message: "cat: --source=/project: No such file or directory"}}),
+			manifestFile:        `{"display_information":{"name":"file-app"}}`,
+			expectedErrCode:     slackerror.ErrInvalidManifest,
+			expectedRemediation: "Remove the hook to read \"manifest.json\" from the project root",
+			expectHookCall:      true,
+		},
 		"errors if hook output has no JSON": {
 			hookCommand:     "generate-manifest",
 			hookOutput:      `...unknown`,
@@ -172,6 +182,11 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 			if tc.expectedErrCode != "" {
 				require.Error(t, err)
 				assert.Equal(t, tc.expectedErrCode, err.(*slackerror.Error).Code)
+				if tc.expectedRemediation != "" {
+					assert.Contains(t, err.(*slackerror.Error).Remediation, tc.expectedRemediation)
+				} else {
+					assert.Empty(t, err.(*slackerror.Error).Remediation)
+				}
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tc.expectedManifest, result)

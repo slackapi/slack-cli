@@ -119,9 +119,18 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 
 	slackManifestInfo, err := hookExecutor.Execute(ctx, manifestHookOpts)
 	if err != nil {
-		return sl, slackerror.New("Failed to get app manifest details. Please check your manifest file.").
+		manifestErr := slackerror.New("Failed to get app manifest details. Please check your manifest file.").
 			WithRootCause(err).
 			WithCode(slackerror.ErrInvalidManifest)
+		hookRejectedSourceFlag := strings.Contains(err.Error(), "--source")
+		if hookRejectedSourceFlag {
+			manifestErr = manifestErr.WithRemediation(
+				"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root, or end the hook command with \"#\" to ignore the flag",
+				config.GetProjectHooksJSONFilePath(),
+				manifestFileName,
+			)
+		}
+		return sl, manifestErr
 	}
 	// Because we listen to file changes on localrun, we sometimes get a list
 	// of files that changed printed on the console so we want to skip straight to where the
