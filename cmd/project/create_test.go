@@ -1017,7 +1017,9 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				assert.Equal(t, "A0123456789", saved.AppID)
 				assert.Equal(t, mockCreateLinkAuth.TeamID, saved.TeamID)
 				assert.False(t, saved.IsDev)
+				projectDir := createClientMock.Calls[0].ReturnArguments[0].(string)
 				cm.Os.AssertNumberOfCalls(t, "Chdir", 2)
+				cm.Os.AssertCalled(t, "Chdir", projectDir)
 				cm.Os.AssertCalled(t, "Chdir", slackdeps.MockWorkingDirectory)
 			},
 		},
