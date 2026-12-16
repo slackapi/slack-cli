@@ -147,8 +147,8 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 	return sl, err
 }
 
-// hookRejectedSourceFlag returns true when a line of the hook error names the
-// appended --source flag
+// hookRejectedSourceFlag returns true when the hook failed on the --source flag
+// the CLI appends, as a hand-written "cat manifest.json" hook does
 func hookRejectedSourceFlag(err error) bool {
 	for line := range strings.SplitSeq(err.Error(), "\n") {
 		if strings.Contains(line, "--source") && !isNpmUnknownConfigWarning(line) && !isHookArgumentList(line) {
