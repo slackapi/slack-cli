@@ -57,7 +57,7 @@ func Test_TriggerGenerate_accept_prompt(t *testing.T) {
 	t.Run(tc.name, func(t *testing.T) {
 		ctx, clientsMock := prepareMocks(t, tc.triggersListResponse, tc.globResponse, tc.triggersCreateResponse, nil /*trigger create error*/)
 
-		clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose a trigger definition file:", mock.Anything, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
+		clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose a trigger definition file:", []string{filepath.Join("triggers", "trigger.ts"), "Do not create a trigger"}, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
 			Flag: clientsMock.Config.Flags.Lookup("trigger-def"),
 		})).Return(iostreams.SelectPromptResponse{
 			Prompt: true,
