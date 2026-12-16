@@ -442,6 +442,10 @@ func TestNormalizeSubdir(t *testing.T) {
 			input:    "/",
 			expected: "",
 		},
+		"double slash returns empty": {
+			input:    "//",
+			expected: "",
+		},
 		"simple subdir": {
 			input:    "pydantic-ai/",
 			expected: "pydantic-ai",
@@ -452,7 +456,7 @@ func TestNormalizeSubdir(t *testing.T) {
 		},
 		"nested subdir": {
 			input:    "apps/my-app",
-			expected: "apps/my-app",
+			expected: filepath.FromSlash("apps/my-app"),
 		},
 		"parent traversal is rejected": {
 			input:       "../escape",
