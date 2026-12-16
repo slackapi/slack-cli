@@ -231,6 +231,7 @@ func TestDeployCommand_DeployHook(t *testing.T) {
 				"./deployer.sh: No such file or directory",
 				"./deployer.sh: not found",
 				"no such file or directory: ./deployer.sh",
+				"'./deployer.sh' is not recognized as the name of a cmdlet",
 			},
 		},
 		"echos stdout output to standard out": {
