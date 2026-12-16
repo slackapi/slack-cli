@@ -968,6 +968,7 @@ func TestCreate_appPath(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, expectedAppDirPath, appDirPath)
+			clientsMock.Os.AssertCalled(t, "Chdir", filepath.Join(workingDirPath, tc.expectedAppDirPath))
 			clientsMock.Os.AssertCalled(t, "Chdir", workingDirPath)
 			manifest, err := os.ReadFile(filepath.Join(workingDirPath, tc.expectedAppDirPath, "manifest.json"))
 			require.NoError(t, err)
