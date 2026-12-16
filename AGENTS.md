@@ -23,6 +23,7 @@ make test                                          # Run all unit tests
 make test testdir=cmd/auth testname=TestLoginCommand  # Run specific test
 make coverage                                      # View test coverage report
 bash scripts/upgrade-test.sh                       # Update a build below the latest release with auto-update, in an empty home
+pwsh scripts/upgrade-windows-test.ps1              # Same, on Windows
 ```
 
 ### Linting
