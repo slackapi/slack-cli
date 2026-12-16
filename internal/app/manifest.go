@@ -123,20 +123,11 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 			WithRootCause(err).
 			WithCode(slackerror.ErrInvalidManifest)
 		if hookRejectedSourceFlag(err) {
-			if sdkConfig.Config.SupportedProtocols.Preferred() == hooks.HookProtocolV2 {
-				manifestErr = manifestErr.WithRemediation(
-					"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root",
-					config.GetProjectHooksJSONFilePath(),
-					manifestFileName,
-				)
-			} else {
-				manifestErr = manifestErr.WithRemediation(
-					"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root, or end the hook command with \" #\" to ignore the flag, like \"cat %s #\"",
-					config.GetProjectHooksJSONFilePath(),
-					manifestFileName,
-					manifestFileName,
-				)
-			}
+			manifestErr = manifestErr.WithRemediation(
+				"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root",
+				config.GetProjectHooksJSONFilePath(),
+				manifestFileName,
+			)
 		}
 		return sl, manifestErr
 	}
@@ -156,15 +147,27 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 	return sl, err
 }
 
-// hookRejectedSourceFlag returns true when the hook error mentions the appended
-// --source flag, other than in the warning npm prints for flags it doesn't know
+// hookRejectedSourceFlag returns true when a line of the hook error names the
+// appended --source flag
 func hookRejectedSourceFlag(err error) bool {
 	for line := range strings.SplitSeq(err.Error(), "\n") {
-		if strings.Contains(line, "--source") && !strings.Contains(strings.ToLower(line), "npm warn") {
+		if strings.Contains(line, "--source") && !isNpmUnknownConfigWarning(line) && !isHookArgumentList(line) {
 			return true
 		}
 	}
 	return false
+}
+
+// isNpmUnknownConfigWarning returns true for the warning npm prints about a flag
+// it doesn't know, which doesn't fail the hook
+func isNpmUnknownConfigWarning(line string) bool {
+	return strings.Contains(strings.ToLower(line), "npm warn unknown")
+}
+
+// isHookArgumentList returns true for a line that lists every appended flag, as
+// a crashed runtime prints its arguments, rather than rejecting one
+func isHookArgumentList(line string) bool {
+	return strings.Contains(line, "--boundary")
 }
 
 // GetManifestRemote retrieves the current app manifest from app settings
