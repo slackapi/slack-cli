@@ -158,6 +158,13 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 			expectedErrCode: slackerror.ErrInvalidManifest,
 			expectHookCall:  true,
 		},
+		"errors without a suggestion if npm warns in caps about the source flag": {
+			hookCommand: "npm run manifest",
+			hookErr: slackerror.New(slackerror.ErrSDKHookInvocationFailed).
+				WithDetails(slackerror.ErrorDetails{{Message: "npm WARN Unknown cli config \"--source\". This will stop working in the next major version of npm.\nError: Cannot find module './manifest'"}}),
+			expectedErrCode: slackerror.ErrInvalidManifest,
+			expectHookCall:  true,
+		},
 		"errors if hook output has no JSON": {
 			hookCommand:     "generate-manifest",
 			hookOutput:      `...unknown`,

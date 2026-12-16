@@ -160,7 +160,7 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 // --source flag, other than in the warning npm prints for flags it doesn't know
 func hookRejectedSourceFlag(err error) bool {
 	for line := range strings.SplitSeq(err.Error(), "\n") {
-		if strings.Contains(line, "--source") && !strings.Contains(line, "npm warn") {
+		if strings.Contains(line, "--source") && !strings.Contains(strings.ToLower(line), "npm warn") {
 			return true
 		}
 	}
