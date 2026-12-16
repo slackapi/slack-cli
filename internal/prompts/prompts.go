@@ -33,10 +33,10 @@ func NewClient() *Client {
 func (c *Client) AppSelectPrompt(
 	ctx context.Context,
 	clients *shared.ClientFactory,
-	environment AppEnvironmentType,
-	status AppInstallStatus,
-	opts ...AppSelectOption,
-) (SelectedApp, error) {
+	environment types.AppEnvironmentType,
+	status types.AppInstallStatus,
+	opts ...types.AppSelectOption,
+) (types.SelectedApp, error) {
 	return AppSelectPrompt(ctx, clients, environment, status, opts...)
 }
 
