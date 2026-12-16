@@ -442,6 +442,10 @@ func TestNormalizeSubdir(t *testing.T) {
 			input:    "/",
 			expected: "",
 		},
+		"double slash returns empty": {
+			input:    "//",
+			expected: "",
+		},
 		"simple subdir": {
 			input:    "pydantic-ai/",
 			expected: "pydantic-ai",

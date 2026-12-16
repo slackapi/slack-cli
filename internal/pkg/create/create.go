@@ -561,7 +561,7 @@ func normalizeSubdir(subdir string) (string, error) {
 		return "", nil
 	}
 	cleaned := filepath.Clean(subdir)
-	if cleaned == "." || cleaned == string(filepath.Separator) {
+	if cleaned == "." || strings.Trim(cleaned, string(filepath.Separator)) == "" {
 		return "", nil
 	}
 	if !filepath.IsLocal(cleaned) {
