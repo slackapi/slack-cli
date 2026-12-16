@@ -157,6 +157,13 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 			expectedErrCode: slackerror.ErrInvalidManifest,
 			expectHookCall:  true,
 		},
+		"errors without a suggestion if the hook rejects every message boundaries flag on one line": {
+			hookCommand: "python3 get_manifest.py",
+			hookErr: slackerror.New(slackerror.ErrSDKHookInvocationFailed).
+				WithDetails(slackerror.ErrorDetails{{Message: "usage: get_manifest.py [-h]\nget_manifest.py: error: unrecognized arguments: --source=/project --protocol=message-boundaries --boundary=abc123"}}),
+			expectedErrCode: slackerror.ErrInvalidManifest,
+			expectHookCall:  true,
+		},
 		"errors without a suggestion if only npm warns about the source flag": {
 			hookCommand: "npm run manifest",
 			hookErr: slackerror.New(slackerror.ErrSDKHookInvocationFailed).
