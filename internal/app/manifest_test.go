@@ -73,6 +73,7 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 		hookCommand         string
 		hookOutput          string
 		hookErr             error
+		hookProtocols       hooks.ProtocolVersions
 		manifestFile        string
 		expectedManifest    types.SlackYaml
 		expectedErrCode     string
@@ -138,8 +139,24 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 				WithDetails(slackerror.ErrorDetails{{Message: "cat: --source=/project: No such file or directory"}}),
 			manifestFile:        `{"display_information":{"name":"file-app"}}`,
 			expectedErrCode:     slackerror.ErrInvalidManifest,
-			expectedRemediation: "Remove the hook to read \"manifest.json\" from the project root",
+			expectedRemediation: "The \"get-manifest\" hook in \".slack/hooks.json\" is run with a --source flag appended\nRemove the hook to read \"manifest.json\" from the project root, or end the hook command with \" #\" to ignore the flag, like \"cat manifest.json #\"",
 			expectHookCall:      true,
+		},
+		"errors with a suggestion to remove the hook if the message boundaries hook rejects the source flag": {
+			hookCommand: "cat manifest.json",
+			hookErr: slackerror.New(slackerror.ErrSDKHookInvocationFailed).
+				WithDetails(slackerror.ErrorDetails{{Message: "cat: --source=/project: No such file or directory"}}),
+			hookProtocols:       hooks.ProtocolVersions{hooks.HookProtocolV2},
+			expectedErrCode:     slackerror.ErrInvalidManifest,
+			expectedRemediation: "The \"get-manifest\" hook in \".slack/hooks.json\" is run with a --source flag appended\nRemove the hook to read \"manifest.json\" from the project root",
+			expectHookCall:      true,
+		},
+		"errors without a suggestion if only npm warns about the source flag": {
+			hookCommand: "npm run manifest",
+			hookErr: slackerror.New(slackerror.ErrSDKHookInvocationFailed).
+				WithDetails(slackerror.ErrorDetails{{Message: "npm warn Unknown cli config \"--source\". This will stop working in the next major version of npm.\nError: Cannot find module './manifest'"}}),
+			expectedErrCode: slackerror.ErrInvalidManifest,
+			expectHookCall:  true,
 		},
 		"errors if hook output has no JSON": {
 			hookCommand:     "generate-manifest",
@@ -158,6 +175,7 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 			configMock.DomainAuthTokens = "api.slack.com"
 			mockSDKConfig := hooks.NewSDKConfigMock()
 			mockSDKConfig.WorkingDirectory = "/project"
+			mockSDKConfig.Config.SupportedProtocols = tc.hookProtocols
 
 			if tc.hookCommand != "" {
 				mockSDKConfig.Hooks.GetManifest = hooks.HookScript{Name: "GetManifest", Command: tc.hookCommand}
@@ -182,11 +200,7 @@ func Test_AppManifest_GetManifestLocal(t *testing.T) {
 			if tc.expectedErrCode != "" {
 				require.Error(t, err)
 				assert.Equal(t, tc.expectedErrCode, err.(*slackerror.Error).Code)
-				if tc.expectedRemediation != "" {
-					assert.Contains(t, err.(*slackerror.Error).Remediation, tc.expectedRemediation)
-				} else {
-					assert.Empty(t, err.(*slackerror.Error).Remediation)
-				}
+				assert.Equal(t, tc.expectedRemediation, err.(*slackerror.Error).Remediation)
 			} else {
 				require.NoError(t, err)
 				assert.Equal(t, tc.expectedManifest, result)

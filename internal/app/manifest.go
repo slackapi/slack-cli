@@ -122,13 +122,21 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 		manifestErr := slackerror.New("Failed to get app manifest details. Please check your manifest file.").
 			WithRootCause(err).
 			WithCode(slackerror.ErrInvalidManifest)
-		hookRejectedSourceFlag := strings.Contains(err.Error(), "--source")
-		if hookRejectedSourceFlag {
-			manifestErr = manifestErr.WithRemediation(
-				"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root, or end the hook command with \"#\" to ignore the flag",
-				config.GetProjectHooksJSONFilePath(),
-				manifestFileName,
-			)
+		if hookRejectedSourceFlag(err) {
+			if sdkConfig.Config.SupportedProtocols.Preferred() == hooks.HookProtocolV2 {
+				manifestErr = manifestErr.WithRemediation(
+					"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root",
+					config.GetProjectHooksJSONFilePath(),
+					manifestFileName,
+				)
+			} else {
+				manifestErr = manifestErr.WithRemediation(
+					"The \"get-manifest\" hook in \"%s\" is run with a --source flag appended\nRemove the hook to read \"%s\" from the project root, or end the hook command with \" #\" to ignore the flag, like \"cat %s #\"",
+					config.GetProjectHooksJSONFilePath(),
+					manifestFileName,
+					manifestFileName,
+				)
+			}
 		}
 		return sl, manifestErr
 	}
@@ -146,6 +154,17 @@ func (c *ManifestClient) getManifestFromHook(ctx context.Context, sdkConfig hook
 
 	err = json.Unmarshal([]byte(slackManifestInfo), &sl)
 	return sl, err
+}
+
+// hookRejectedSourceFlag returns true when the hook error mentions the appended
+// --source flag, other than in the warning npm prints for flags it doesn't know
+func hookRejectedSourceFlag(err error) bool {
+	for line := range strings.SplitSeq(err.Error(), "\n") {
+		if strings.Contains(line, "--source") && !strings.Contains(line, "npm warn") {
+			return true
+		}
+	}
+	return false
 }
 
 // GetManifestRemote retrieves the current app manifest from app settings
