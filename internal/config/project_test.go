@@ -549,7 +549,7 @@ func Test_Config_GetProjectConfigDirPath(t *testing.T) {
 	}{
 		"Absolute project path": {
 			projectDirPath:        "/path/to/project-name",
-			expectedConfigDirPath: "/path/to/project-name/.slack",
+			expectedConfigDirPath: filepath.FromSlash("/path/to/project-name/.slack"),
 		},
 		"Empty project path": {
 			projectDirPath:        "",
@@ -573,13 +573,13 @@ func Test_Config_CreateProjectConfigDir(t *testing.T) {
 	}{
 		"Valid project path": {
 			projectDirPath:        "/path/to/project-name",
-			expectedConfigDirPath: "/path/to/project-name/.slack",
+			expectedConfigDirPath: filepath.FromSlash("/path/to/project-name/.slack"),
 			expectedError:         nil,
 		},
 		"Existing dotslack directory": {
 			projectDirPath:        "/path/to/project-name",
 			existingDir:           true,
-			expectedConfigDirPath: "/path/to/project-name/.slack",
+			expectedConfigDirPath: filepath.FromSlash("/path/to/project-name/.slack"),
 			expectedError:         os.ErrExist,
 		},
 	}
@@ -605,7 +605,7 @@ func Test_Config_GetProjectConfigJSONFilePath(t *testing.T) {
 	}{
 		"Valid project path": {
 			projectDirPath:             "/path/to/project-name",
-			expectedConfigJSONFilePath: "/path/to/project-name/.slack/config.json",
+			expectedConfigJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/config.json"),
 		},
 	}
 	for name, tc := range tests {
@@ -628,14 +628,14 @@ func Test_Config_CreateProjectConfigJSONFile(t *testing.T) {
 			projectDirPath:             "/path/to/project-name",
 			existingConfigJSONData:     "",
 			expectedError:              nil,
-			expectedConfigJSONFilePath: "/path/to/project-name/.slack/config.json",
+			expectedConfigJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/config.json"),
 			expectedConfigJSONFileData: `{}`,
 		},
 		"Existing slack/hooks.json": {
 			projectDirPath:             "/path/to/project-name",
 			existingConfigJSONData:     `{ "project_id": "abc123" }`,
 			expectedError:              os.ErrExist,
-			expectedConfigJSONFilePath: "/path/to/project-name/.slack/config.json",
+			expectedConfigJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/config.json"),
 			expectedConfigJSONFileData: `{ "project_id": "abc123" }`,
 		},
 	}
@@ -677,7 +677,7 @@ func Test_Config_GetProjectHooksJSONFilePath(t *testing.T) {
 	}{
 		"Valid project path": {
 			projectDirPath:            "/path/to/project-name",
-			expectedHooksJSONFilePath: "/path/to/project-name/.slack/hooks.json",
+			expectedHooksJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/hooks.json"),
 		},
 	}
 	for name, tc := range tests {
@@ -702,7 +702,7 @@ func Test_Config_CreateProjectHooksJSONFile(t *testing.T) {
 			hooksJSONData:             `{ "valid": "json" }`,
 			existingHooksJSONData:     "",
 			expectedError:             nil,
-			expectedHooksJSONFilePath: "/path/to/project-name/.slack/hooks.json",
+			expectedHooksJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/hooks.json"),
 			expectedHooksJSONFileData: `{ "valid": "json" }`,
 		},
 		"Existing slack/hooks.json": {
@@ -710,7 +710,7 @@ func Test_Config_CreateProjectHooksJSONFile(t *testing.T) {
 			hooksJSONData:             `{ "valid": "json" }`,
 			existingHooksJSONData:     `{ "existing": "file" }`,
 			expectedError:             os.ErrExist,
-			expectedHooksJSONFilePath: "/path/to/project-name/.slack/hooks.json",
+			expectedHooksJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/hooks.json"),
 			expectedHooksJSONFileData: `{ "existing": "file" }`,
 		},
 	}
@@ -746,7 +746,7 @@ func Test_Config_GetProjectConfigDirDotGitIgnoreFilePath(t *testing.T) {
 	}{
 		"Valid file path": {
 			projectDirPath:               "/path/to/project-name",
-			expectedDotGitignoreFilePath: "/path/to/project-name/.slack/.gitignore",
+			expectedDotGitignoreFilePath: filepath.FromSlash("/path/to/project-name/.slack/.gitignore"),
 		},
 	}
 	for name, tc := range tests {
@@ -769,14 +769,14 @@ func Test_Config_CreateProjectConfigDirDotGitIgnoreFile(t *testing.T) {
 			projectDirPath:               "/path/to/project-name",
 			existingDotGitIgnoreFileData: "",
 			expectedError:                nil,
-			expectedDotGitIgnoreFilePath: "/path/to/project-name/.slack/.gitignore",
+			expectedDotGitIgnoreFilePath: filepath.FromSlash("/path/to/project-name/.slack/.gitignore"),
 			expectedDotGitIgnoreFileData: "apps.dev.json\ncache/\n",
 		},
 		"Existing slack/hooks.json": {
 			projectDirPath:               "/path/to/project-name",
 			existingDotGitIgnoreFileData: `# existing .gitignore file data`,
 			expectedError:                os.ErrExist,
-			expectedDotGitIgnoreFilePath: "/path/to/project-name/.slack/.gitignore",
+			expectedDotGitIgnoreFilePath: filepath.FromSlash("/path/to/project-name/.slack/.gitignore"),
 			expectedDotGitIgnoreFileData: `# existing .gitignore file data`,
 		},
 	}

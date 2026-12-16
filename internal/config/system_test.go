@@ -152,7 +152,7 @@ func Test_Config_SlackConfigDir(t *testing.T) {
 		config := NewConfig(fs, os)
 		dir, err := config.SystemConfig.SlackConfigDir(ctx)
 
-		require.Contains(t, dir, slackdeps.MockHomeDirectory)
+		require.Contains(t, dir, filepath.FromSlash(slackdeps.MockHomeDirectory))
 		require.NoError(t, err)
 	})
 
@@ -238,7 +238,7 @@ func Test_Config_SlackConfigDir(t *testing.T) {
 		config := NewConfig(fs, os)
 		dir, err := config.SystemConfig.SlackConfigDir(ctx)
 
-		require.Contains(t, dir, slackdeps.MockHomeDirectory)
+		require.Contains(t, dir, filepath.FromSlash(slackdeps.MockHomeDirectory))
 		require.Nil(t, err)
 	})
 }
