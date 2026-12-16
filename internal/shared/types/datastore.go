@@ -133,9 +133,9 @@ type AppDatastoreBulkPutResult struct {
 }
 
 type AppDatastoreUpdate struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	App       string                 `json:"app,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	App       string         `json:"app,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 // Name returns the name of the datastore
@@ -154,8 +154,8 @@ func (datastore *AppDatastoreUpdate) AppID() string {
 }
 
 type AppDatastoreUpdateResult struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 type AppDatastoreDelete struct {
@@ -232,8 +232,8 @@ func (datastore *AppDatastoreGet) AppID() string {
 }
 
 type AppDatastoreGetResult struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 type AppDatastoreBulkGet struct {
