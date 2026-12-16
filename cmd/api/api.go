@@ -313,7 +313,7 @@ func resolveToken(ctx context.Context, clients *shared.ClientFactory) (string, e
 				WithMessage("The --app flag needs a Slack project directory").
 				WithRemediation("Run the command in a Slack project directory, or pass a token with --token")
 		}
-		selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+		selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 		if err != nil {
 			return "", err
 		}
@@ -331,7 +331,7 @@ func resolveToken(ctx context.Context, clients *shared.ClientFactory) (string, e
 	}
 
 	if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
-		selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly, prompts.WithNoAppOption())
+		selected, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly, prompts.WithNoAppOption())
 		if err != nil {
 			if slackerror.Is(err, slackerror.ErrNoAppSelected) {
 				return "", nil
@@ -347,7 +347,7 @@ func resolveToken(ctx context.Context, clients *shared.ClientFactory) (string, e
 }
 
 // installAndGetBotToken installs the selected app and returns its bot token
-func installAndGetBotToken(ctx context.Context, clients *shared.ClientFactory, selected prompts.SelectedApp) (string, error) {
+func installAndGetBotToken(ctx context.Context, clients *shared.ClientFactory, selected types.SelectedApp) (string, error) {
 	manifestSource, _ := clients.Config.ProjectConfig.GetManifestSource(ctx)
 	var slackManifest types.SlackYaml
 	var err error
