@@ -26,7 +26,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -54,7 +53,7 @@ type AppCmdMock struct {
 	mock.Mock
 }
 
-func (m *AppCmdMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *prompts.SelectedApp, orgGrant string) (context.Context, types.InstallState, types.App, error) {
+func (m *AppCmdMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *types.SelectedApp, orgGrant string) (context.Context, types.InstallState, types.App, error) {
 	m.Called()
 	return ctx, "", types.App{}, nil
 }
@@ -81,7 +80,7 @@ func TestDeployCommand(t *testing.T) {
 	deployFunc = deployPkgMock.Deploy
 	deployPkgMock.On("Deploy", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
 
-	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{}, nil)
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{}, nil)
 
 	manifestMock := &app.ManifestMockObject{}
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
@@ -284,7 +283,7 @@ func TestDeployCommand_DeployHook(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.AddDefaultMocks()
-			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{}, nil)
+			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{}, nil)
 			sdkConfigMock := hooks.NewSDKConfigMock()
 			sdkConfigMock.Config.SupportedProtocols = []hooks.Protocol{hooks.HookProtocolDefault}
 			sdkConfigMock.Hooks.Deploy = hooks.HookScript{Name: "Deploy", Command: tc.command}
