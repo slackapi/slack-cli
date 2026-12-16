@@ -24,12 +24,11 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
-
-const scriptTemplate = "#!/bin/bash\necho %s\n"
 
 type testFile struct {
 	path    string
@@ -51,6 +50,9 @@ func TestDownload(t *testing.T) {
 }
 
 func TestUpgradeFromLocalFile_copiesUnlinkableBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows moves the binary to back it up")
+	}
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
 	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
@@ -83,6 +85,9 @@ func TestUpgradeFromLocalFile_copiesUnlinkableBinary(t *testing.T) {
 }
 
 func TestUpgradeFromLocalFile_keepsBinaryWhenBackupFails(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows moves the binary to back it up")
+	}
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
 	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
@@ -110,6 +115,9 @@ func TestUpgradeFromLocalFile_keepsBinaryWhenBackupFails(t *testing.T) {
 }
 
 func TestUpgradeFromLocalFile_movesUncopyableBinary(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows moves the binary to back it up")
+	}
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
 	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
@@ -139,6 +147,9 @@ func TestUpgradeFromLocalFile_movesUncopyableBinary(t *testing.T) {
 }
 
 func TestUpgradeFromLocalFile_keepsBinaryAfterFailedSwap(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows places the update with a hard link instead of a swap")
+	}
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
 	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
@@ -164,7 +175,7 @@ func TestUpgradeFromLocalFile_multiFile(t *testing.T) {
 
 	filesToArchive := []testFile{
 		{
-			path:    "bin/slack",
+			path:    "bin/" + testBinaryName,
 			content: fmt.Sprintf(scriptTemplate, newVersion),
 		},
 		{
@@ -195,7 +206,7 @@ func TestUpgradeFromLocalFile_multiFile(t *testing.T) {
 			dir := t.TempDir()
 			archivePath := filepath.Join(dir, testCase.archiveName)
 			testCase.compressFn(testCase.archiveFiles, archivePath, t)
-			oldBinary := filepath.Join(dir, "slack")
+			oldBinary := filepath.Join(dir, testBinaryName)
 			err := os.WriteFile(oldBinary, []byte(fmt.Sprint(oldVersion)), 0700)
 			if err != nil {
 				t.Errorf("failed to write old binary, %s", err)
@@ -217,9 +228,9 @@ func TestUpgradeFromLocalFile_multiFile(t *testing.T) {
 			verifyFileContainsVersion(oldBinary, "2.0.0", t)
 			// TODO(mcodik) should this just be bin/2.0.0/slack? it keeps bin/ since its in that dir in the archive
 			// compare with TestAutoUpdate_zipFile_singleFile
-			fileInVersionedFolder := filepath.Join(dir, "bin", "v2.0.0", "bin", "slack")
+			fileInVersionedFolder := filepath.Join(dir, "bin", "v2.0.0", "bin", testBinaryName)
 			verifyFileContainsVersion(fileInVersionedFolder, "2.0.0", t)
-			fileInBackupFolder := filepath.Join(dir, "bin", "backups", "v1.0.1", "slack")
+			fileInBackupFolder := filepath.Join(dir, "bin", "backups", "v1.0.1", testBinaryName)
 			verifyFileContainsVersion(fileInBackupFolder, "1.0.1", t)
 		})
 	}
@@ -231,7 +242,7 @@ func TestUpgradeFromLocalFile_singleFile(t *testing.T) {
 
 	filesToArchive := []testFile{
 		{
-			path:    "slack",
+			path:    testBinaryName,
 			content: fmt.Sprintf(scriptTemplate, newVersion),
 		},
 	}
@@ -254,7 +265,7 @@ func TestUpgradeFromLocalFile_singleFile(t *testing.T) {
 			dir := t.TempDir()
 			archivePath := filepath.Join(dir, testCase.archiveName)
 			testCase.compressFn(testCase.archiveFiles, archivePath, t)
-			oldBinary := filepath.Join(dir, "slack")
+			oldBinary := filepath.Join(dir, testBinaryName)
 			err := os.WriteFile(oldBinary, []byte(fmt.Sprint(oldVersion)), 0700)
 			if err != nil {
 				t.Errorf("failed to write old binary, %s", err)
@@ -274,9 +285,9 @@ func TestUpgradeFromLocalFile_singleFile(t *testing.T) {
 			}
 
 			verifyFileContainsVersion(oldBinary, "2.0.0", t)
-			fileInVersionedFolder := filepath.Join(dir, "bin", "v2.0.0", "slack")
+			fileInVersionedFolder := filepath.Join(dir, "bin", "v2.0.0", testBinaryName)
 			verifyFileContainsVersion(fileInVersionedFolder, "2.0.0", t)
-			fileInBackupFolder := filepath.Join(dir, "bin", "backups", "v1.0.1", "slack")
+			fileInBackupFolder := filepath.Join(dir, "bin", "backups", "v1.0.1", testBinaryName)
 			verifyFileContainsVersion(fileInBackupFolder, "1.0.1", t)
 		})
 	}
@@ -285,10 +296,18 @@ func TestUpgradeFromLocalFile_singleFile(t *testing.T) {
 func TestUpgradeFromLocalFile_reportsFailedRestore(t *testing.T) {
 	dir := t.TempDir()
 	archive := filepath.Join(dir, "slack-v2.0.0.zip")
-	backups := filepath.Join(dir, "bin", "backups")
-	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf("#!/bin/bash\nrm -rf %q\necho vBadVersion\n", backups)}}, archive, t)
-	oldBinary := filepath.Join(dir, "slack")
+	backup := filepath.Join(dir, "bin", "backups", "v1.0.0", testBinaryName)
+	zipArchive([]testFile{{path: testBinaryName, content: fmt.Sprintf(scriptTemplate, "vBadVersion")}}, archive, t)
+	oldBinary := filepath.Join(dir, testBinaryName)
 	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	originalLinkFile := linkFile
+	t.Cleanup(func() { linkFile = originalLinkFile })
+	linkFile = func(src string, dst string) error {
+		if src == backup {
+			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrNotExist}
+		}
+		return os.Link(src, dst)
+	}
 	err := UpgradeFromLocalFile(cliUpgrade{
 		UpgradeArchivePath: archive,
 		ExistingBinaryPath: oldBinary,
@@ -300,21 +319,21 @@ func TestUpgradeFromLocalFile_reportsFailedRestore(t *testing.T) {
 	require.ErrorIs(t, err, fs.ErrNotExist)
 	require.Contains(t, err.Error(), "versions did not match")
 	require.Contains(t, err.Error(), "failed to restore the previous version")
-	require.Contains(t, err.Error(), filepath.Join(backups, "v1.0.0", "slack"))
+	require.Contains(t, err.Error(), backup)
 }
 
 func TestUpgradeFromLocalFile_restoresAfterBadUpgrade(t *testing.T) {
 	oldVersion := "v1.0.0"
 	filesToArchive := []testFile{
 		{
-			path:    "slack",
+			path:    testBinaryName,
 			content: fmt.Sprintf(scriptTemplate, "vBadVersion"),
 		},
 	}
 	dir := t.TempDir()
 	archivePath := filepath.Join(dir, "slack-v2.0.0.zip")
 	zipArchive(filesToArchive, archivePath, t)
-	oldBinary := filepath.Join(dir, "slack")
+	oldBinary := filepath.Join(dir, testBinaryName)
 	err := os.WriteFile(oldBinary, []byte(fmt.Sprint(oldVersion)), 0700)
 	if err != nil {
 		t.Errorf("failed to write old binary, %s", err)
@@ -337,6 +356,9 @@ func TestUpgradeFromLocalFile_restoresAfterBadUpgrade(t *testing.T) {
 }
 
 func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("Windows places the update with a hard link instead of a swap")
+	}
 	if os.Geteuid() == 0 {
 		t.Skip("root removes files from a folder without write permission")
 	}
@@ -374,11 +396,11 @@ func TestUpgradeFromLocalFile_restoresAfterFailedPlacement(t *testing.T) {
 
 func TestUpgradeFromLocalFile_retriesAfterRestore(t *testing.T) {
 	dir := t.TempDir()
-	oldBinary := filepath.Join(dir, "slack")
+	oldBinary := filepath.Join(dir, testBinaryName)
 	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
 	upgrade := func(version string, content string) error {
 		archive := filepath.Join(dir, "slack-"+version+".zip")
-		zipArchive([]testFile{{path: "slack", content: content}}, archive, t)
+		zipArchive([]testFile{{path: testBinaryName, content: content}}, archive, t)
 		return UpgradeFromLocalFile(cliUpgrade{
 			UpgradeArchivePath: archive,
 			ExistingBinaryPath: oldBinary,
@@ -412,6 +434,7 @@ func zipArchive(files []testFile, destination string, t *testing.T) {
 		t.Errorf("failed open zip: %s", err.Error())
 		return
 	}
+	defer destFile.Close()
 	w := zip.NewWriter(destFile)
 	for _, testFile := range files {
 		header := &zip.FileHeader{}

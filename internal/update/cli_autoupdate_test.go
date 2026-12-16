@@ -86,10 +86,10 @@ func Test_CLIDependency_InstallUpdate(t *testing.T) {
 			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
 			defer cancel()
 			homeDir := t.TempDir()
-			binaryPath := filepath.Join(homeDir, ".slack", "bin", "slack")
+			binaryPath := filepath.Join(homeDir, ".slack", "bin", testBinaryName)
 			executablePath := binaryPath
 			if tc.movedBinary {
-				executablePath = filepath.Join(homeDir, ".slack", "bin", "backups", "v4.11.0", "slack")
+				executablePath = filepath.Join(homeDir, ".slack", "bin", "backups", "v4.11.0", testBinaryName)
 			}
 			require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0o755))
 			require.NoError(t, os.WriteFile(executablePath, fmt.Appendf(nil, scriptTemplate, "Using slack "+tc.installedVersion), 0o755))
