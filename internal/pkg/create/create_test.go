@@ -711,7 +711,7 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 				require.NotContains(t, outputs, filepath.FromSlash(unexpectedOutput))
 			}
 			for _, output := range outputs {
-				require.False(t, strings.HasPrefix(output, "Error adding the "), "unexpected error output: %s", output)
+				require.False(t, strings.HasPrefix(output, "Error adding the ") || strings.HasPrefix(output, "Error: "), "unexpected error output: %s", output)
 			}
 			for _, expectedVerboseOutput := range tc.expectedVerboseOutputs {
 				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, expectedVerboseOutput, tc.expectedVerboseArgs)
