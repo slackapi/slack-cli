@@ -249,7 +249,7 @@ func TestBulkPutCommandImport(t *testing.T) {
 
 				output := cm.GetCombinedOutput()
 
-				filePattern := regexp.MustCompile(`(/[^\s]+)`)
+				filePattern := regexp.MustCompile(`(?:[A-Za-z]:)?[/\\][^\s]+`)
 				filePaths := filePattern.FindAllString(output, -1)
 				assert.Equal(t, len(filePaths), 1)
 			},
@@ -279,7 +279,7 @@ func TestBulkPutCommandImport(t *testing.T) {
 
 				output := cm.GetCombinedOutput()
 
-				filePattern := regexp.MustCompile(`(/[^\s]+)`)
+				filePattern := regexp.MustCompile(`(?:[A-Za-z]:)?[/\\][^\s]+`)
 				filePaths := filePattern.FindAllString(output, -1)
 				assert.Equal(t, len(filePaths), 2) //we log both items file and error log file
 
