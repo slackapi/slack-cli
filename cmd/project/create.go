@@ -18,7 +18,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -223,15 +222,15 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 		if err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
-		originalDir, err := os.Getwd()
+		originalDir, err := clients.Os.Getwd()
 		if err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
-		if err := os.Chdir(absProjectPath); err != nil {
+		if err := clients.Os.Chdir(absProjectPath); err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
 		defer func() {
-			_ = os.Chdir(originalDir)
+			_ = clients.Os.Chdir(originalDir)
 		}()
 		linkedApp := &types.App{}
 		if err := app.LinkExistingApp(ctx, clients, linkedApp); err != nil {
