@@ -111,6 +111,8 @@ const getHooksScript = `#!/bin/sh
 	echo "{\"hooks\": {\"start\": \"echo 'start' $@\"}}"
 `
 
+const getHooksBatchScript = "@echo off\r\necho {\"hooks\": {\"start\": \"echo 'start' %*\"}}\r\n"
+
 func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 	tests := map[string]struct {
 		mockHooksJSONContent     string
@@ -322,7 +324,7 @@ func setupGetHooksScript(t *testing.T) string {
 	script := getHooksScript
 	if runtime.GOOS == "windows" {
 		path = filepath.Join(dir, "get-hooks.cmd")
-		script = "@echo off\r\necho {\"hooks\": {\"start\": \"echo 'start' %*\"}}\r\n"
+		script = getHooksBatchScript
 	}
 	err := os.WriteFile(path, []byte(script), 0700)
 	if err != nil {
