@@ -442,6 +442,10 @@ func TestNormalizeSubdir(t *testing.T) {
 			input:    "/",
 			expected: "",
 		},
+		"double slash returns empty": {
+			input:    "//",
+			expected: "",
+		},
 		"simple subdir": {
 			input:    "pydantic-ai/",
 			expected: "pydantic-ai",
@@ -452,7 +456,7 @@ func TestNormalizeSubdir(t *testing.T) {
 		},
 		"nested subdir": {
 			input:    "apps/my-app",
-			expected: "apps/my-app",
+			expected: filepath.FromSlash("apps/my-app"),
 		},
 		"parent traversal is rejected": {
 			input:       "../escape",
@@ -580,7 +584,6 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 			},
 			unexpectedOutputs: []string{
 				"Added project-name/.slack", // Already exists
-				"Error adding the directory project-name/.slack",
 			},
 			expectedVerboseOutputs: []string{
 				"Detected a project using %s",
@@ -702,10 +705,13 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 
 			// Assertions
 			for _, expectedOutput := range tc.expectedOutputs {
-				require.Contains(t, outputs, expectedOutput)
+				require.Contains(t, outputs, filepath.FromSlash(expectedOutput))
 			}
 			for _, unexpectedOutput := range tc.unexpectedOutputs {
-				require.NotContains(t, outputs, unexpectedOutput)
+				require.NotContains(t, outputs, filepath.FromSlash(unexpectedOutput))
+			}
+			for _, output := range outputs {
+				require.False(t, strings.HasPrefix(output, "Error adding the ") || strings.HasPrefix(output, "Error: "), "unexpected error output: %s", output)
 			}
 			for _, expectedVerboseOutput := range tc.expectedVerboseOutputs {
 				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, expectedVerboseOutput, tc.expectedVerboseArgs)
@@ -932,7 +938,6 @@ func TestCreate_appPath(t *testing.T) {
 			for _, dir := range tc.existingDirs {
 				require.NoError(t, os.MkdirAll(filepath.Join(workingDirPath, dir), 0755))
 			}
-			t.Chdir(workingDirPath)
 			appPath := tc.appPath
 			expectedAppDirPath := tc.expectedAppDirPath
 			if tc.absolutePath {
@@ -943,6 +948,7 @@ func TestCreate_appPath(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
+			clientsMock.Os.On("Getwd").Return(workingDirPath, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
 				c.Fs = afero.NewOsFs()
@@ -962,6 +968,8 @@ func TestCreate_appPath(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, expectedAppDirPath, appDirPath)
+			clientsMock.Os.AssertCalled(t, "Chdir", filepath.Join(workingDirPath, tc.expectedAppDirPath))
+			clientsMock.Os.AssertCalled(t, "Chdir", workingDirPath)
 			manifest, err := os.ReadFile(filepath.Join(workingDirPath, tc.expectedAppDirPath, "manifest.json"))
 			require.NoError(t, err)
 			assert.Contains(t, string(manifest), tc.expectedManifestName)
@@ -1040,11 +1048,11 @@ func TestCreate_workingDirectory(t *testing.T) {
 			for _, file := range tc.existingFiles {
 				require.NoError(t, os.WriteFile(filepath.Join(workingDirPath, file), []byte("existing"), 0644))
 			}
-			t.Chdir(workingDirPath)
 
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
+			clientsMock.Os.On("Getwd").Return(workingDirPath, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
 				c.Fs = afero.NewOsFs()

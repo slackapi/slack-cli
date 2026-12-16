@@ -28,19 +28,21 @@ type Browser interface {
 
 // GoBrowser wraps the browser to handle errors
 type GoBrowser struct {
-	out io.Writer
+	out  io.Writer
+	open func(url string) error
 }
 
 // NewBrowser prepares a browser for visiting URLs
 func NewBrowser(out io.Writer) GoBrowser {
 	return GoBrowser{
-		out: out,
+		out:  out,
+		open: browser.OpenURL,
 	}
 }
 
 // OpenURL opens the URL in browser or otherwise prints the URL
 func (bw GoBrowser) OpenURL(url string) {
-	err := browser.OpenURL(url)
+	err := bw.open(url)
 	if err != nil {
 		_, _ = bw.out.Write([]byte(fmt.Sprintln(url)))
 	}

@@ -16,6 +16,7 @@ package runtime
 
 import (
 	"path/filepath"
+	goruntime "runtime"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/hooks"
@@ -87,6 +88,9 @@ func Test_ActivatePythonVenvIfPresent(t *testing.T) {
 			if tc.createVenv {
 				// Create the pip executable so venvExists returns true
 				pipPath := filepath.Join(venvPath, "bin", "pip")
+				if goruntime.GOOS == "windows" {
+					pipPath = filepath.Join(venvPath, "Scripts", "pip.exe")
+				}
 				err := fs.MkdirAll(filepath.Dir(pipPath), 0755)
 				require.NoError(t, err)
 				err = afero.WriteFile(fs, pipPath, []byte(""), 0755)

@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -110,6 +111,8 @@ const getHooksScript = `#!/bin/sh
 	echo "{\"hooks\": {\"start\": \"echo 'start' $@\"}}"
 `
 
+const getHooksBatchScript = "@echo off\r\necho {\"hooks\": {\"start\": \"echo 'start' %*\"}}\r\n"
+
 func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 	tests := map[string]struct {
 		mockHooksJSONContent     string
@@ -118,6 +121,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 		expectedError            error
 		expectedWorkingDirectory string
 		expectedGetHooksScript   string
+		expectedStartScript      string
 	}{
 		"initializes hooks from the project slack hooks file": {
 			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo {}"}}`,
@@ -127,25 +131,28 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 			expectedGetHooksScript:   "echo {}",
 		},
 		"initializes hooks from within a nested directory": {
-			mockHooksJSONContent:     fmt.Sprintf(`{"hooks":{"get-hooks":"%s"}}`, `echo \"{\\\"hooks\\\":{\\\"start\\\":\\\"time\\\"}}\"`),
+			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo '{\"hooks\":{\"start\":\"time\"}}'"}}`,
 			mockHooksJSONFilePath:    filepath.Join(slackdeps.MockHomeDirectory, "project", ".slack", "hooks.json"),
 			mockWorkingDirectory:     filepath.Join(slackdeps.MockHomeDirectory, "project", ".slack"),
 			expectedWorkingDirectory: filepath.Join(slackdeps.MockHomeDirectory, "project"),
-			expectedGetHooksScript:   `echo "{\"hooks\":{\"start\":\"time\"}}"`,
+			expectedGetHooksScript:   `echo '{"hooks":{"start":"time"}}'`,
+			expectedStartScript:      "time",
 		},
 		"initializes hooks from the deprecated project slack configuration": {
-			mockHooksJSONContent:     fmt.Sprintf(`{"hooks":{"get-hooks":"%s"}}`, `echo \"{\\\"hooks\\\":{\\\"start\\\":\\\"date\\\"}}\"`),
+			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo '{\"hooks\":{\"start\":\"date\"}}'"}}`,
 			mockHooksJSONFilePath:    filepath.Join(slackdeps.MockHomeDirectory, "project", "slack.json"),
 			mockWorkingDirectory:     filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedWorkingDirectory: filepath.Join(slackdeps.MockHomeDirectory, "project"),
-			expectedGetHooksScript:   `echo "{\"hooks\":{\"start\":\"date\"}}"`,
+			expectedGetHooksScript:   `echo '{"hooks":{"start":"date"}}'`,
+			expectedStartScript:      "date",
 		},
 		"initializes hooks from the deprecated dotslack slack configuration": {
-			mockHooksJSONContent:     fmt.Sprintf(`{"hooks":{"get-hooks":"%s"}}`, `echo \"{\\\"hooks\\\":{\\\"start\\\":\\\"time\\\"}}\"`),
+			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo '{\"hooks\":{\"start\":\"time\"}}'"}}`,
 			mockHooksJSONFilePath:    filepath.Join(slackdeps.MockHomeDirectory, "project", ".slack", "slack.json"),
 			mockWorkingDirectory:     filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedWorkingDirectory: filepath.Join(slackdeps.MockHomeDirectory, "project"),
-			expectedGetHooksScript:   `echo "{\"hooks\":{\"start\":\"time\"}}"`,
+			expectedGetHooksScript:   `echo '{"hooks":{"start":"time"}}'`,
+			expectedStartScript:      "time",
 		},
 		"errors if an outdated cli configuration file is used": {
 			mockHooksJSONContent:  "{}",
@@ -191,6 +198,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 			err = clients.InitSDKConfig(ctx, tc.mockWorkingDirectory)
 			assert.Equal(t, tc.expectedError, err)
 			assert.Equal(t, tc.expectedGetHooksScript, clients.SDKConfig.Hooks.GetHooks.Command)
+			assert.Equal(t, tc.expectedStartScript, clients.SDKConfig.Hooks.Start.Command)
 			assert.Equal(t, tc.expectedWorkingDirectory, clients.SDKConfig.WorkingDirectory)
 		})
 	}
@@ -200,7 +208,7 @@ func Test_ClientFactory_InitSDKConfigFromJSON(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	path := setupGetHooksScript(t)
 	clients := NewClientFactory()
-	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": "%s"}}`, path)
+	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": %q}}`, path)
 	if err := clients.InitSDKConfigFromJSON(ctx, []byte(getHooksJSON)); err != nil {
 		t.Errorf("error init'ing SDK from JSON %s", err)
 	}
@@ -214,7 +222,7 @@ func Test_ClientFactory_InitSDKConfigFromJSON_reflectionSetsNameProperty(t *test
 	ctx := slackcontext.MockContext(t.Context())
 	path := setupGetHooksScript(t)
 	clients := NewClientFactory()
-	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": "%s", "get-trigger": "echo {}", "": "echo {}"}}`, path)
+	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": %q, "get-trigger": "echo {}", "": "echo {}"}}`, path)
 	// Execute test
 	if err := clients.InitSDKConfigFromJSON(ctx, []byte(getHooksJSON)); err != nil {
 		t.Errorf("error init'ing SDK from JSON %s", err)
@@ -229,7 +237,7 @@ func Test_ClientFactory_InitSDKConfigFromJSON_numberedDevInstance(t *testing.T) 
 	ctx := slackcontext.MockContext(t.Context())
 	path := setupGetHooksScript(t)
 	clients := NewClientFactory()
-	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": "%s"}}`, path)
+	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": %q}}`, path)
 	clients.Config.APIHostResolved = "https://dev1234.slack.com"
 	if err := clients.InitSDKConfigFromJSON(ctx, []byte(getHooksJSON)); err != nil {
 		t.Errorf("error init'ing SDK from JSON %s", err)
@@ -243,7 +251,7 @@ func Test_ClientFactory_InitSDKConfigFromJSON_dev(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	path := setupGetHooksScript(t)
 	clients := NewClientFactory()
-	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": "%s"}}`, path)
+	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": %q}}`, path)
 	clients.Config.APIHostResolved = "https://dev.slack.com"
 	if err := clients.InitSDKConfigFromJSON(ctx, []byte(getHooksJSON)); err != nil {
 		t.Errorf("error init'ing SDK from JSON %s", err)
@@ -257,7 +265,7 @@ func Test_ClientFactory_InitSDKConfigFromJSON_qa(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	path := setupGetHooksScript(t)
 	clients := NewClientFactory()
-	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": "%s"}}`, path)
+	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": %q}}`, path)
 	clients.Config.APIHostResolved = "https://qa.slack.com"
 	if err := clients.InitSDKConfigFromJSON(ctx, []byte(getHooksJSON)); err != nil {
 		t.Errorf("error init'ing SDK from JSON %s", err)
@@ -271,7 +279,7 @@ func Test_ClientFactory_InitSDKConfigFromJSON_mergesExistingFile(t *testing.T) {
 	ctx := slackcontext.MockContext(t.Context())
 	path := setupGetHooksScript(t)
 	clients := NewClientFactory()
-	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": "%s", "start": "foobar"}}`, path)
+	getHooksJSON := fmt.Sprintf(`{"hooks":{"get-hooks": %q, "start": "foobar"}}`, path)
 	if err := clients.InitSDKConfigFromJSON(ctx, []byte(getHooksJSON)); err != nil {
 		t.Errorf("error init'ing SDK from JSON %s", err)
 	}
@@ -313,10 +321,17 @@ func Test_ClientFactory_InitSDKConfigFromJSON_brokenJSONFile(t *testing.T) {
 	assert.Equal(t, slackerror.New(slackerror.ErrUnableToParseJSON).Code, slackerror.ToSlackError(err).Code)
 }
 
+// setupGetHooksScript writes a get-hooks script that returns a start hook ending with its arguments.
+// Hooks run in PowerShell on Windows, so the script there is a batch file.
 func setupGetHooksScript(t *testing.T) string {
 	dir := t.TempDir()
 	path := filepath.Join(dir, "get-hooks.sh")
-	err := os.WriteFile(path, []byte(getHooksScript), 0700)
+	script := getHooksScript
+	if runtime.GOOS == "windows" {
+		path = filepath.Join(dir, "get-hooks.cmd")
+		script = getHooksBatchScript
+	}
+	err := os.WriteFile(path, []byte(script), 0700)
 	if err != nil {
 		t.Errorf("Failed to write file %s", err)
 	}

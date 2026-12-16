@@ -18,6 +18,7 @@ import (
 	"bytes"
 	"context"
 	"log"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -217,6 +218,7 @@ func TestDeployCommand_HasValidDeploymentMethod(t *testing.T) {
 func TestDeployCommand_DeployHook(t *testing.T) {
 	tests := map[string]struct {
 		command        string
+		shellOnly      bool
 		expectedStderr []string
 		expectedStdout string
 		expectedError  error
@@ -228,6 +230,7 @@ func TestDeployCommand_DeployHook(t *testing.T) {
 				"./deployer.sh: No such file or directory",
 				"./deployer.sh: not found",
 				"no such file or directory: ./deployer.sh",
+				"'./deployer.sh' is not recognized as the name of a cmdlet",
 			},
 		},
 		"echos stdout output to standard out": {
@@ -236,6 +239,7 @@ func TestDeployCommand_DeployHook(t *testing.T) {
 		},
 		"echos stderr output to standard err": {
 			command:        ">&2 echo 'uhoh'",
+			shellOnly:      true,
 			expectedStderr: []string{"uhoh"},
 		},
 		"works well with shell built ins": {
@@ -250,10 +254,12 @@ func TestDeployCommand_DeployHook(t *testing.T) {
 			expectedError:  slackerror.New(slackerror.ErrSDKHookInvocationFailed),
 		},
 		"performs truthful conditionals correctly": {
-			command: "true || exit 1",
+			command:   "true || exit 1",
+			shellOnly: true,
 		},
 		"performs falseful conditionals correctly": {
 			command:        "false || echo 'not facts'",
+			shellOnly:      true,
 			expectedStdout: "not facts",
 		},
 	}
@@ -271,6 +277,9 @@ func TestDeployCommand_DeployHook(t *testing.T) {
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
+			if tc.shellOnly && runtime.GOOS == "windows" {
+				t.Skip("hooks run in PowerShell on Windows, which doesn't have this sh syntax")
+			}
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.AddDefaultMocks()
