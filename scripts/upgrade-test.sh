@@ -18,6 +18,7 @@ set -euxo pipefail
 latest=$(curl --fail --silent "https://docs.slack.dev/tools/metadata.json" | jq -r '."slack-cli".releases[0].version')
 previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' --exclude 'v*-*' "v${latest}^")
 sandbox=$(mktemp -d)
+trap 'rm -rf "$sandbox"' EXIT
 slack="${sandbox}/.slack/bin/slack"
 go build -ldflags="-X github.com/slackapi/slack-cli/internal/version.Version=${previous}" -o "$slack"
 

@@ -19,22 +19,27 @@ $PSNativeCommandUseErrorActionPreference = $true
 $cli_info = Invoke-RestMethod -Uri "https://docs.slack.dev/tools/metadata.json"
 $latest = $cli_info.'slack-cli'.releases[0].version
 $previous = git describe --tags --abbrev=0 --match "v*.*.*" --exclude "v*-*" "v$latest^"
-$sandbox = Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName())
-$slack = Join-Path $sandbox "AppData\Local\slack-cli\bin\slack.exe"
-go build -ldflags="-X github.com/slackapi/slack-cli/internal/version.Version=$previous" -o $slack
+$sandbox = (New-Item -ItemType Directory -Path (Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName()))).FullName
+try {
+  $slack = Join-Path $sandbox "AppData\Local\slack-cli\bin\slack.exe"
+  go build -ldflags="-X github.com/slackapi/slack-cli/internal/version.Version=$previous" -o $slack
 
-# Update to the latest release with the auto-update experiment
-$env:USERPROFILE = $sandbox
-$env:SLACK_DISABLE_TELEMETRY = "true"
-& $slack upgrade --experiment auto-update
+  # Update to the latest release with the auto-update experiment
+  $env:USERPROFILE = $sandbox
+  $env:SLACK_DISABLE_TELEMETRY = "true"
+  & $slack upgrade --experiment auto-update
 
-# Check the updated version and the backup of the previous one
-$version = & $slack --version
-if ($version -notlike "* v$latest") {
-  throw "The update did not install v${latest}: $version"
+  # Check the updated version and the backup of the previous one
+  $version = & $slack --version
+  if ($version -notlike "* v$latest") {
+    throw "The update did not install v${latest}: $version"
+  }
+  $backup = Join-Path $sandbox ".slack\bin\backups\$previous\slack.exe"
+  $backupVersion = & $backup --version
+  if ($backupVersion -notlike "* $previous") {
+    throw "The update did not back up ${previous}: $backupVersion"
+  }
 }
-$backup = Join-Path $sandbox ".slack\bin\backups\$previous\slack.exe"
-$backupVersion = & $backup --version
-if ($backupVersion -notlike "* $previous") {
-  throw "The update did not back up ${previous}: $backupVersion"
+finally {
+  Remove-Item -Path $sandbox -Recurse -Force -ErrorAction Continue
 }
