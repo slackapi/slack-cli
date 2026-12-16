@@ -30,10 +30,6 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestEnvironmentAdd(t *testing.T) {
-	assert.True(t, true, "should be true")
-}
-
 func Test_Add(t *testing.T) {
 	mockTeamID := "T001"
 	mockTeamDomain := "sandbox"
