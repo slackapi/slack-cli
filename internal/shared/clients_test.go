@@ -121,6 +121,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 		expectedError            error
 		expectedWorkingDirectory string
 		expectedGetHooksScript   string
+		expectedStartScript      string
 	}{
 		"initializes hooks from the project slack hooks file": {
 			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo {}"}}`,
@@ -135,6 +136,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 			mockWorkingDirectory:     filepath.Join(slackdeps.MockHomeDirectory, "project", ".slack"),
 			expectedWorkingDirectory: filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedGetHooksScript:   `echo '{"hooks":{"start":"time"}}'`,
+			expectedStartScript:      "time",
 		},
 		"initializes hooks from the deprecated project slack configuration": {
 			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo '{\"hooks\":{\"start\":\"date\"}}'"}}`,
@@ -142,6 +144,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 			mockWorkingDirectory:     filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedWorkingDirectory: filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedGetHooksScript:   `echo '{"hooks":{"start":"date"}}'`,
+			expectedStartScript:      "date",
 		},
 		"initializes hooks from the deprecated dotslack slack configuration": {
 			mockHooksJSONContent:     `{"hooks":{"get-hooks":"echo '{\"hooks\":{\"start\":\"time\"}}'"}}`,
@@ -149,6 +152,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 			mockWorkingDirectory:     filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedWorkingDirectory: filepath.Join(slackdeps.MockHomeDirectory, "project"),
 			expectedGetHooksScript:   `echo '{"hooks":{"start":"time"}}'`,
+			expectedStartScript:      "time",
 		},
 		"errors if an outdated cli configuration file is used": {
 			mockHooksJSONContent:  "{}",
@@ -194,6 +198,7 @@ func Test_ClientFactory_InitSDKConfig(t *testing.T) {
 			err = clients.InitSDKConfig(ctx, tc.mockWorkingDirectory)
 			assert.Equal(t, tc.expectedError, err)
 			assert.Equal(t, tc.expectedGetHooksScript, clients.SDKConfig.Hooks.GetHooks.Command)
+			assert.Equal(t, tc.expectedStartScript, clients.SDKConfig.Hooks.Start.Command)
 			assert.Equal(t, tc.expectedWorkingDirectory, clients.SDKConfig.WorkingDirectory)
 		})
 	}
