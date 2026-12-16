@@ -268,6 +268,8 @@ All Slack API interactions go through `internal/api/`:
 
 Always use `clients.Fs` (afero.Fs) instead of direct `os` calls to enable testing and mocking.
 
+Use the CLI's own packages over the standard library where one exists. Operating system calls, like the working directory and environment variables, go through `clients.Os`. When it lacks a function, add it to the `Os` interface in `internal/shared/types/slackdeps.go`, with a mock in `internal/slackdeps/os_mock.go`, instead of calling `os` directly.
+
 ## Development Notes
 
 - The CLI binary in development builds is at `./bin/slack`
