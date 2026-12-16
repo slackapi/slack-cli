@@ -38,10 +38,10 @@ func Test_Client_AppSelectPrompt(t *testing.T) {
 	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 	clients.Config.AppFlag = "deploy"
 
-	selected, err := NewClient().AppSelectPrompt(ctx, clients, ShowLocalOnly, ShowAllApps)
+	selected, err := NewClient().AppSelectPrompt(ctx, clients, types.ShowLocalOnly, types.ShowAllApps)
 	require.Error(t, err)
 	assert.Equal(t, slackerror.ErrDeployedAppNotSupported, slackerror.ToSlackError(err).Code)
-	assert.Equal(t, SelectedApp{}, selected)
+	assert.Equal(t, types.SelectedApp{}, selected)
 }
 
 func Test_Client_PromptTeamSlackAuth(t *testing.T) {
