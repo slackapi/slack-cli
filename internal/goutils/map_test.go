@@ -15,12 +15,17 @@
 package goutils
 
 import (
+	"runtime"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
 )
 
 func Test_MapToStringSlice(t *testing.T) {
+	escapedQuote := `\"`
+	if runtime.GOOS == "windows" {
+		escapedQuote = "`\""
+	}
 	tests := map[string]struct {
 		inputMap      map[string]string
 		prefix        string
@@ -47,7 +52,7 @@ func Test_MapToStringSlice(t *testing.T) {
 				"quotes": `some "values" are important`,
 			},
 			prefix:        "--",
-			expectedSlice: []string{`--quotes="some \"values\" are important"`},
+			expectedSlice: []string{`--quotes="some ` + escapedQuote + `values` + escapedQuote + ` are important"`},
 		},
 	}
 	for name, tc := range tests {

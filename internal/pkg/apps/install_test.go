@@ -17,6 +17,7 @@ package apps
 import (
 	"bytes"
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
@@ -2401,7 +2402,7 @@ func Test_resolveIconPath(t *testing.T) {
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 
 			result := resolveIconPath(ctx, clients, tc.manifestIcon)
-			assert.Equal(t, tc.expected, result)
+			assert.Equal(t, filepath.FromSlash(tc.expected), result)
 		})
 	}
 }
