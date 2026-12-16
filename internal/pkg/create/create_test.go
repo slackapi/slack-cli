@@ -938,7 +938,6 @@ func TestCreate_appPath(t *testing.T) {
 			for _, dir := range tc.existingDirs {
 				require.NoError(t, os.MkdirAll(filepath.Join(workingDirPath, dir), 0755))
 			}
-			t.Chdir(workingDirPath)
 			appPath := tc.appPath
 			expectedAppDirPath := tc.expectedAppDirPath
 			if tc.absolutePath {
@@ -949,6 +948,7 @@ func TestCreate_appPath(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
+			clientsMock.Os.On("Getwd").Return(workingDirPath, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
 				c.Fs = afero.NewOsFs()
@@ -968,6 +968,7 @@ func TestCreate_appPath(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, expectedAppDirPath, appDirPath)
+			clientsMock.Os.AssertCalled(t, "Chdir", workingDirPath)
 			manifest, err := os.ReadFile(filepath.Join(workingDirPath, tc.expectedAppDirPath, "manifest.json"))
 			require.NoError(t, err)
 			assert.Contains(t, string(manifest), tc.expectedManifestName)
@@ -1046,11 +1047,11 @@ func TestCreate_workingDirectory(t *testing.T) {
 			for _, file := range tc.existingFiles {
 				require.NoError(t, os.WriteFile(filepath.Join(workingDirPath, file), []byte("existing"), 0644))
 			}
-			t.Chdir(workingDirPath)
 
 			ctx := slackcontext.MockContext(t.Context())
 			clientsMock := shared.NewClientsMock()
 			clientsMock.HookExecutor.On("Execute", mock.Anything, mock.Anything).Return(`{}`, nil)
+			clientsMock.Os.On("Getwd").Return(workingDirPath, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(c *shared.ClientFactory) {
 				c.Fs = afero.NewOsFs()

@@ -66,7 +66,7 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 	defer span.End()
 
 	// Get the current directory to use as the base for the project
-	workingDirPath, err := os.Getwd()
+	workingDirPath, err := clients.Os.Getwd()
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 	}
@@ -210,11 +210,11 @@ func Create(ctx context.Context, clients *shared.ClientFactory, createArgs Creat
 
 	// Change into the project directory to configure defaults and dependencies
 	// then return to the starting directory
-	if err = os.Chdir(projectDirPath); err != nil {
+	if err = clients.Os.Chdir(projectDirPath); err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 	}
 	defer func() {
-		_ = os.Chdir(workingDirPath)
+		_ = clients.Os.Chdir(workingDirPath)
 	}()
 
 	// Update default project files' app name, bot name, etc unless the project
