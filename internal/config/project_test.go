@@ -280,6 +280,7 @@ func Test_ProjectConfig_SetProjectID(t *testing.T) {
 func Test_ProjectConfig_SetSurveyConfig(t *testing.T) {
 	tests := map[string]struct {
 		projectExists   bool
+		noConfigFile    bool
 		surveys         map[string]SurveyConfig
 		survey          SurveyConfig
 		expectedSurveys map[string]SurveyConfig
@@ -289,6 +290,14 @@ func Test_ProjectConfig_SetSurveyConfig(t *testing.T) {
 			projectExists: false,
 			survey:        SurveyConfig{AskedAt: "2026-01-02T03:04:05Z"},
 			expectedError: slackerror.ErrInvalidAppDirectory,
+		},
+		"saves a survey when the project has no config file": {
+			projectExists: true,
+			noConfigFile:  true,
+			survey:        SurveyConfig{AskedAt: "2026-01-02T03:04:05Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"survey-a": {AskedAt: "2026-01-02T03:04:05Z"},
+			},
 		},
 		"saves a new survey and keeps the other surveys": {
 			projectExists: true,
@@ -316,6 +325,8 @@ func Test_ProjectConfig_SetSurveyConfig(t *testing.T) {
 			os.AddDefaultMocks()
 			if tc.projectExists {
 				addProjectMocks(t, fs)
+			}
+			if tc.projectExists && !tc.noConfigFile {
 				_, err := WriteProjectConfigFile(ctx, fs, os, ProjectConfig{Surveys: tc.surveys})
 				require.NoError(t, err)
 			}

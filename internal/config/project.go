@@ -213,6 +213,9 @@ func (c *ProjectConfig) SetSurveyConfig(ctx context.Context, name string, survey
 		return err
 	}
 
+	if projectConfig.Surveys == nil {
+		projectConfig.Surveys = map[string]SurveyConfig{}
+	}
 	projectConfig.Surveys[name] = SurveyConfig{
 		AskedAt:     surveyConfig.AskedAt,
 		CompletedAt: surveyConfig.CompletedAt,
