@@ -706,10 +706,10 @@ func Test_Create_installProjectDependencies(t *testing.T) {
 
 			// Assertions
 			for _, expectedOutput := range tc.expectedOutputs {
-				require.Contains(t, outputs, expectedOutput)
+				require.Contains(t, outputs, filepath.FromSlash(expectedOutput))
 			}
 			for _, unexpectedOutput := range tc.unexpectedOutputs {
-				require.NotContains(t, outputs, unexpectedOutput)
+				require.NotContains(t, outputs, filepath.FromSlash(unexpectedOutput))
 			}
 			for _, expectedVerboseOutput := range tc.expectedVerboseOutputs {
 				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, expectedVerboseOutput, tc.expectedVerboseArgs)
