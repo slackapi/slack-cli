@@ -15,7 +15,11 @@
 set -euxo pipefail
 
 # Build this branch as the release before the latest, in the install script folder of an empty home
-latest=$(curl --fail --silent "https://docs.slack.dev/tools/metadata.json" | jq -r '."slack-cli".releases[0].version')
+latest=$(curl --fail --silent --show-error --retry 3 "https://docs.slack.dev/tools/metadata.json" | jq -r '."slack-cli".releases[0].version')
+if [ -z "$(git tag --list "v${latest}")" ]; then
+        echo "Error: The latest release v${latest} has no tag in this checkout"
+        exit 1
+fi
 previous=$(git describe --tags --abbrev=0 --match 'v*.*.*' --exclude 'v*-*' "v${latest}^")
 sandbox=$(mktemp -d)
 trap 'rm -rf "$sandbox"' EXIT

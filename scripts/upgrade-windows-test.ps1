@@ -16,8 +16,11 @@ $ErrorActionPreference = "Stop"
 $PSNativeCommandUseErrorActionPreference = $true
 
 # Build this branch as the release before the latest, in the install script folder of an empty home
-$cli_info = Invoke-RestMethod -Uri "https://docs.slack.dev/tools/metadata.json"
+$cli_info = Invoke-RestMethod -Uri "https://docs.slack.dev/tools/metadata.json" -MaximumRetryCount 3
 $latest = $cli_info.'slack-cli'.releases[0].version
+if (-not (git tag --list "v$latest")) {
+  throw "The latest release v$latest has no tag in this checkout"
+}
 $previous = git describe --tags --abbrev=0 --match "v*.*.*" --exclude "v*-*" "v$latest^"
 $sandbox = (New-Item -ItemType Directory -Path (Join-Path ([System.IO.Path]::GetTempPath()) ([System.IO.Path]::GetRandomFileName()))).FullName
 try {
