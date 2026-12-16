@@ -17,6 +17,7 @@ package help
 import (
 	"testing"
 
+	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -56,7 +57,7 @@ func TestHelpFunc(t *testing.T) {
 			},
 			expectedOutput: []string{
 				"EXAMPLE",
-				"$ help.test root  # Eat more dirt",
+				"$ " + cmdutil.GetProcessName() + " root  # Eat more dirt",
 			},
 		},
 		"experiments are included in output": {
