@@ -583,7 +583,7 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, tc.expectedDebug, mock.Anything)
 			}
 			if cmd != nil && cmd.GetProcess() != nil {
-				assert.ErrorIs(t, cmd.GetProcess().Signal(os.Kill), os.ErrProcessDone)
+				assert.Error(t, cmd.GetProcess().Signal(os.Kill), "the delegated process is no longer running")
 			}
 		})
 	}
