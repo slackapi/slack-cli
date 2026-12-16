@@ -25,7 +25,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -66,7 +65,7 @@ func NewDeployCommand(clients *shared.ClientFactory) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
 
-			selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowHostedOnly, prompts.ShowAllApps)
+			selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowHostedOnly, types.ShowAllApps)
 			if err != nil {
 				return err
 			}
