@@ -17,7 +17,7 @@ package triggers
 import (
 	"context"
 	"fmt"
-	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/config"
@@ -26,6 +26,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
@@ -42,22 +43,21 @@ type unitTest struct {
 }
 
 func Test_TriggerGenerate_accept_prompt(t *testing.T) {
-	projDir, _ := os.Getwd()
 	tc := unitTest{
 		name:                   "Accept prompt to create a trigger",
 		triggersListResponse:   []types.DeployedTrigger{}, // no existing triggers
-		globResponse:           []string{fmt.Sprintf("%v/triggers/trigger.ts", projDir)},
+		globResponse:           []string{filepath.Join(slackdeps.MockWorkingDirectory, "triggers", "trigger.ts")},
 		triggersCreateResponse: types.DeployedTrigger{Name: "trigger name", ID: "Ft123", Type: "shortcut"},
 		check: func(t *testing.T, trigger *types.DeployedTrigger, err error) {
-			assert.Equal(t, trigger.ID, "Ft123")
-			assert.Nil(t, err)
+			require.NoError(t, err)
+			assert.Equal(t, "Ft123", trigger.ID)
 		},
 	}
 
 	t.Run(tc.name, func(t *testing.T) {
 		ctx, clientsMock := prepareMocks(t, tc.triggersListResponse, tc.globResponse, tc.triggersCreateResponse, nil /*trigger create error*/)
 
-		clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose a trigger definition file:", mock.Anything, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
+		clientsMock.IO.On("SelectPrompt", mock.Anything, "Choose a trigger definition file:", []string{filepath.Join("triggers", "trigger.ts"), "Do not create a trigger"}, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
 			Flag: clientsMock.Config.Flags.Lookup("trigger-def"),
 		})).Return(iostreams.SelectPromptResponse{
 			Prompt: true,
@@ -82,12 +82,11 @@ func Test_TriggerGenerate_accept_prompt(t *testing.T) {
 }
 
 func Test_TriggerGenerate_decline_prompt(t *testing.T) {
-	projDir, _ := os.Getwd()
 	tc := unitTest{
 		name:                   "Decline prompt to create a trigger",
 		triggersListResponse:   []types.DeployedTrigger{}, // no existing triggers
 		triggersCreateResponse: types.DeployedTrigger{},
-		globResponse:           []string{fmt.Sprintf("%v/triggers/trigger.ts", projDir)},
+		globResponse:           []string{filepath.Join(slackdeps.MockWorkingDirectory, "triggers", "trigger.ts")},
 		check: func(t *testing.T, trigger *types.DeployedTrigger, err error) {
 			assert.Nil(t, trigger)
 			assert.Nil(t, err)
@@ -146,11 +145,10 @@ func Test_TriggerGenerate_skip_prompt(t *testing.T) {
 }
 
 func Test_TriggerGenerate_handle_error(t *testing.T) {
-	projDir, _ := os.Getwd()
 	tc := unitTest{
 		name:                   "Handle error on trigger creation",
 		triggersListResponse:   []types.DeployedTrigger{}, // no existing triggers
-		globResponse:           []string{fmt.Sprintf("%v/triggers/trigger.ts", projDir)},
+		globResponse:           []string{filepath.Join(slackdeps.MockWorkingDirectory, "triggers", "trigger.ts")},
 		triggersCreateResponse: types.DeployedTrigger{Name: "trigger name", ID: "Ft123", Type: "shortcut"},
 		check: func(t *testing.T, trigger *types.DeployedTrigger, err error) {
 			assert.Nil(t, trigger)
@@ -184,11 +182,10 @@ func Test_TriggerGenerate_handle_error(t *testing.T) {
 }
 
 func Test_TriggerGenerate_handle_invalid_paths(t *testing.T) {
-	projDir, _ := os.Getwd()
 	tc := unitTest{
 		name:                   "Omit invalid paths in triggers project directory",
-		triggersListResponse:   []types.DeployedTrigger{},                                 // no existing triggers
-		globResponse:           []string{fmt.Sprintf("%v/triggers/trigger.ts~", projDir)}, // invalid trigger
+		triggersListResponse:   []types.DeployedTrigger{},                                                          // no existing triggers
+		globResponse:           []string{filepath.Join(slackdeps.MockWorkingDirectory, "triggers", "trigger.ts~")}, // invalid trigger
 		triggersCreateResponse: types.DeployedTrigger{Name: "trigger name", ID: "Ft123", Type: "shortcut"},
 		check: func(t *testing.T, trigger *types.DeployedTrigger, err error) {
 			// should not create a trigger or error but rather treat globResponse as having 0 valid triggers
@@ -214,15 +211,14 @@ func Test_TriggerGenerate_handle_invalid_paths(t *testing.T) {
 }
 
 func Test_TriggerGenerate_Config_TriggerPaths_Default(t *testing.T) {
-	projDir, _ := os.Getwd()
 	tc := unitTest{
 		name:                   "Should use default when 'trigger-path' is missing",
 		triggersListResponse:   []types.DeployedTrigger{}, // no existing triggers
-		globResponse:           []string{fmt.Sprintf("%v/triggers/trigger.ts", projDir)},
+		globResponse:           []string{filepath.Join(slackdeps.MockWorkingDirectory, "triggers", "trigger.ts")},
 		triggersCreateResponse: types.DeployedTrigger{Name: "trigger name", ID: "Ft123", Type: "shortcut"},
 		check: func(t *testing.T, trigger *types.DeployedTrigger, err error) {
-			assert.Equal(t, trigger.ID, "Ft123")
-			assert.Nil(t, err)
+			require.NoError(t, err)
+			assert.Equal(t, "Ft123", trigger.ID)
 		},
 	}
 
@@ -254,15 +250,14 @@ func Test_TriggerGenerate_Config_TriggerPaths_Default(t *testing.T) {
 }
 
 func Test_TriggerGenerate_Config_TriggerPaths_Custom(t *testing.T) {
-	projDir, _ := os.Getwd()
 	tc := unitTest{
 		name:                   "Should use custom 'trigger-path' in hooks.json",
 		triggersListResponse:   []types.DeployedTrigger{}, // no existing triggers
-		globResponse:           []string{fmt.Sprintf("%v/triggers/trigger.ts", projDir)},
+		globResponse:           []string{filepath.Join(slackdeps.MockWorkingDirectory, "triggers", "trigger.ts")},
 		triggersCreateResponse: types.DeployedTrigger{Name: "trigger name", ID: "Ft123", Type: "shortcut"},
 		check: func(t *testing.T, trigger *types.DeployedTrigger, err error) {
-			assert.Equal(t, trigger.ID, "Ft123")
-			assert.Nil(t, err)
+			require.NoError(t, err)
+			assert.Equal(t, "Ft123", trigger.ID)
 		},
 	}
 

@@ -34,6 +34,7 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 type BulkPutPkgMock struct {
@@ -249,9 +250,9 @@ func TestBulkPutCommandImport(t *testing.T) {
 
 				output := cm.GetCombinedOutput()
 
-				filePattern := regexp.MustCompile(`(/[^\s]+)`)
+				filePattern := regexp.MustCompile(`(?:[A-Za-z]:)?[/\\][^\s]+`)
 				filePaths := filePattern.FindAllString(output, -1)
-				assert.Equal(t, len(filePaths), 1)
+				require.Len(t, filePaths, 1)
 			},
 		},
 		"import items from a file with errors": {
@@ -279,9 +280,9 @@ func TestBulkPutCommandImport(t *testing.T) {
 
 				output := cm.GetCombinedOutput()
 
-				filePattern := regexp.MustCompile(`(/[^\s]+)`)
+				filePattern := regexp.MustCompile(`(?:[A-Za-z]:)?[/\\][^\s]+`)
 				filePaths := filePattern.FindAllString(output, -1)
-				assert.Equal(t, len(filePaths), 2) //we log both items file and error log file
+				require.Len(t, filePaths, 2) //we log both items file and error log file
 
 				errorsLogFilePath := filePaths[1]
 

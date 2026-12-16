@@ -16,12 +16,10 @@ package slackdeps
 
 import (
 	"bytes"
-	"log"
-	"os"
+	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/require"
 )
 
 func Test_NewBrowser(t *testing.T) {
@@ -30,19 +28,37 @@ func Test_NewBrowser(t *testing.T) {
 		b := NewBrowser(&buff)
 		assert.NotNil(t, b)
 		assert.Equal(t, &buff, b.out)
+		assert.NotNil(t, b.open)
 	})
 }
 
 func TestBrowserOpenURL(t *testing.T) {
-	t.Run("print the url if opening the browser fails", func(t *testing.T) {
-		path := os.Getenv("PATH")
-		err := os.Setenv("PATH", "")
-		require.NoError(t, err)
-		defer os.Setenv("PATH", path)
-		buff := bytes.Buffer{}
-		logs := log.New(&buff, "", 0)
-		browser := NewBrowser(logs.Writer())
-		browser.OpenURL("https://example.com")
-		assert.Equal(t, buff.String(), "https://example.com\n")
-	})
+	tests := map[string]struct {
+		openErr        error
+		expectedOutput string
+	}{
+		"prints the url if opening the browser fails": {
+			openErr:        errors.New("no browser"),
+			expectedOutput: "https://example.com\n",
+		},
+		"prints nothing when the browser opens the url": {
+			expectedOutput: "",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			buff := bytes.Buffer{}
+			var openedURL string
+			browser := GoBrowser{
+				out: &buff,
+				open: func(url string) error {
+					openedURL = url
+					return tc.openErr
+				},
+			}
+			browser.OpenURL("https://example.com")
+			assert.Equal(t, "https://example.com", openedURL)
+			assert.Equal(t, tc.expectedOutput, buff.String())
+		})
+	}
 }
