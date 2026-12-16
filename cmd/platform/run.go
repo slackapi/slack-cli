@@ -23,6 +23,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
@@ -109,7 +110,7 @@ func RunRunCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []str
 	}
 
 	// Get the workspace from the flag or prompt
-	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, prompts.ShowLocalOnly, prompts.ShowAllApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowLocalOnly, types.ShowAllApps)
 	if err != nil {
 		switch slackerror.ToSlackError(err).Code {
 		case slackerror.ErrDeployedAppNotSupported:
