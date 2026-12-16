@@ -21,7 +21,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/test/testutil"
@@ -31,7 +30,7 @@ import (
 
 var appID = "appID"
 var token = "token"
-var installedProdApp = prompts.SelectedApp{Auth: types.SlackAuth{Token: token}, App: types.App{AppID: appID}}
+var installedProdApp = types.SelectedApp{Auth: types.SlackAuth{Token: token}, App: types.App{AppID: appID}}
 
 func TestExportCommand(t *testing.T) {
 	testutil.TableTestCommand(t, testutil.CommandTests{
@@ -110,6 +109,6 @@ func TestExportCommand(t *testing.T) {
 	})
 }
 
-func setupMockCreateAppSelection(cm *shared.ClientsMock, selectedApp prompts.SelectedApp) {
-	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
+func setupMockCreateAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }
