@@ -17,6 +17,7 @@ package project
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -922,6 +923,8 @@ func TestCreateCommand_confirmExternalTemplateSelection(t *testing.T) {
 
 func TestCreateCommand_AppFlag(t *testing.T) {
 	var createClientMock *CreateClientMock
+	startingDir, err := os.Getwd()
+	require.NoError(t, err)
 
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"app flag without template flag returns error": {
@@ -1017,6 +1020,9 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				assert.Equal(t, "A0123456789", saved.AppID)
 				assert.Equal(t, mockCreateLinkAuth.TeamID, saved.TeamID)
 				assert.False(t, saved.IsDev)
+				workingDir, err := os.Getwd()
+				require.NoError(t, err)
+				assert.Equal(t, startingDir, workingDir, "returns to the starting directory after linking")
 			},
 		},
 		"app flag without environment links a local app via prompt": {

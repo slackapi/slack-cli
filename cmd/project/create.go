@@ -223,7 +223,7 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 		if err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
-		originalDir, err := clients.Os.Getwd()
+		originalDir, err := os.Getwd()
 		if err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
