@@ -85,18 +85,8 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		return InstallResult{}, slackerror.Wrap(err, slackerror.ErrInvalidAuth)
 	}
 
-	// Set the user_id, team id, team_domain of team that app belongs to on context
-	// TODO: we should probably pick one place to store team/user/enterprise ID
-	ctx = config.SetContextTeamID(ctx, *authSession.TeamID)
-	clients.EventTracker.SetAuthTeamID(*authSession.TeamID)
-	ctx = config.SetContextTeamDomain(ctx, auth.TeamDomain)
-	if authSession.UserID != nil {
-		ctx = config.SetContextUserID(ctx, *authSession.UserID)
-		clients.EventTracker.SetAuthUserID(*authSession.UserID)
-	}
+	ctx = setAuthSessionContext(ctx, clients, auth, authSession)
 	if authSession.EnterpriseID != nil {
-		ctx = config.SetContextEnterpriseID(ctx, *authSession.EnterpriseID)
-		clients.EventTracker.SetAuthEnterpriseID(*authSession.EnterpriseID)
 		app.EnterpriseID = *authSession.EnterpriseID
 	}
 
@@ -480,6 +470,25 @@ func resolveIconPath(ctx context.Context, clients *shared.ClientFactory, manifes
 		return ""
 	}
 	return icon.ResolveIconPath(clients.Fs)
+}
+
+// setAuthSessionContext puts the team, user, and enterprise IDs of the auth
+// session, and the team domain of auth, on the context and the event tracker.
+// The user and enterprise IDs are skipped when the session has none.
+func setAuthSessionContext(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, authSession api.AuthSession) context.Context {
+	// TODO: we should probably pick one place to store team/user/enterprise ID
+	ctx = config.SetContextTeamID(ctx, *authSession.TeamID)
+	clients.EventTracker.SetAuthTeamID(*authSession.TeamID)
+	ctx = config.SetContextTeamDomain(ctx, auth.TeamDomain)
+	if authSession.UserID != nil {
+		ctx = config.SetContextUserID(ctx, *authSession.UserID)
+		clients.EventTracker.SetAuthUserID(*authSession.UserID)
+	}
+	if authSession.EnterpriseID != nil {
+		ctx = config.SetContextEnterpriseID(ctx, *authSession.EnterpriseID)
+		clients.EventTracker.SetAuthEnterpriseID(*authSession.EnterpriseID)
+	}
+	return ctx
 }
 
 // shouldCreateManifest decides if an app manifest needs to be created for an
