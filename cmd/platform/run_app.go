@@ -22,6 +22,7 @@ import (
 	"github.com/slackapi/slack-cli/cmd/feedback"
 	"github.com/slackapi/slack-cli/cmd/triggers"
 	"github.com/slackapi/slack-cli/internal/config"
+	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/pkg/apps"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -45,6 +46,31 @@ type RunArgs struct {
 	Cleanup             bool
 	ShowTriggers        bool
 	OrgGrantWorkspaceID string
+
+	// newServer builds the local server that Run starts, and tests can replace it. Defaults to newLocalServer
+	newServer func(clients *shared.ClientFactory, token string, localHostedContext LocalHostedContext, cliConfig hooks.SDKCLIConfig, appFilePath string) localRunServer
+}
+
+// localRunServer is the part of the local server that Run starts and stops
+type localRunServer interface {
+	Start(ctx context.Context) error
+	WatchActivityLogs(ctx context.Context, minLevel string) error
+	WatchApp(ctx context.Context) error
+	WatchManifest(ctx context.Context, auth types.SlackAuth, app types.App) error
+	closeConnection(ctx context.Context)
+	stopDelegateProcess(ctx context.Context)
+}
+
+// newLocalServer builds the LocalServer that Run starts by default
+func newLocalServer(clients *shared.ClientFactory, token string, localHostedContext LocalHostedContext, cliConfig hooks.SDKCLIConfig, appFilePath string) localRunServer {
+	return &LocalServer{
+		clients:            clients,
+		token:              token,
+		localHostedContext: localHostedContext,
+		cliConfig:          cliConfig,
+		appFilePath:        appFilePath,
+		Connection:         nil,
+	}
 }
 
 // Run locally runs your app.
@@ -129,14 +155,11 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 		Variables:      variables,
 	}
 
-	var server = LocalServer{
-		clients:            clients,
-		token:              localInstallResult.APIAccessTokens.AppLevel,
-		localHostedContext: localHostedContext,
-		cliConfig:          cliConfig,
-		appFilePath:        runArgs.AppFilePath,
-		Connection:         nil,
+	var newServer = runArgs.newServer
+	if newServer == nil {
+		newServer = newLocalServer
 	}
+	var server = newServer(clients, localInstallResult.APIAccessTokens.AppLevel, localHostedContext, cliConfig, runArgs.AppFilePath)
 
 	// Once the "run" command completes, delete the app if the --cleanup flag is
 	// provided and gracefully shutdown websocket connections.
@@ -156,7 +179,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 		// in Listen() below (as per WS spec), which we can detect and gracefully return from.
 		// In turn, should trigger the final cleanup routine below (see deferred function below), which closes the socket connection.
 		// In case this is an SDK-managed run, the next line is a no-op.
-		sendWebSocketCloseControlMessage(ctx, clients, server.Connection)
+		server.closeConnection(ctx)
 		server.stopDelegateProcess(ctx)
 		clients.IO.PrintTrace(ctx, slacktrace.PlatformRunStop)
 		clients.CleanupWaitGroup.Done()

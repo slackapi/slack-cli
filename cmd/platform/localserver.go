@@ -243,6 +243,11 @@ func (r *LocalServer) Listen(ctx context.Context, errChan chan<- error, done cha
 	}
 }
 
+// closeConnection notifies Slack that the socket connection is closing. A no-op for SDK-managed runs, which have no connection
+func (r *LocalServer) closeConnection(ctx context.Context) {
+	sendWebSocketCloseControlMessage(ctx, r.clients, r.Connection)
+}
+
 // stopDelegateProcess terminates the currently running delegated process if one exists
 func (r *LocalServer) stopDelegateProcess(ctx context.Context) {
 	r.delegateCmdMutex.Lock()
