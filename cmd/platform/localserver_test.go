@@ -547,6 +547,40 @@ func Test_sendWebSocketMessage(t *testing.T) {
 	})
 }
 
+func Test_LocalServer_closeConnection(t *testing.T) {
+	tests := map[string]struct {
+		connected bool
+	}{
+		"sends the close message when connected": {
+			connected: true,
+		},
+		"does nothing without a connection": {
+			connected: false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			server := LocalServer{clients: shared.NewClientFactory(clientsMock.MockClientFactory())}
+			conn := NewWebSocketConnMock()
+			conn.AddDefaultMocks()
+			if tc.connected {
+				server.Connection = conn
+			}
+
+			server.closeConnection(ctx)
+
+			if tc.connected {
+				conn.AssertCalled(t, "WriteControl", websocket.CloseMessage, mock.Anything, mock.Anything)
+			} else {
+				conn.AssertNotCalled(t, "WriteControl", mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
 func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 	for name, tc := range map[string]struct {
 		delegateCmd   func(t *testing.T) hooks.ShellCommand

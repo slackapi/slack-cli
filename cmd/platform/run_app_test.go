@@ -38,6 +38,23 @@ type unreadableFs struct{ afero.Fs }
 // Open returns a permission error for every path, which slackdotenv.Read reports as a read failure
 func (unreadableFs) Open(string) (afero.File, error) { return nil, os.ErrPermission }
 
+func Test_newLocalServer(t *testing.T) {
+	clients := shared.NewClientFactory()
+	localHostedContext := LocalHostedContext{AppID: "A123"}
+	cliConfig := hooks.SDKCLIConfig{Runtime: "node"}
+
+	server := newLocalServer(clients, "xapp-123", localHostedContext, cliConfig, "app.js")
+
+	expected := &LocalServer{
+		clients:            clients,
+		token:              "xapp-123",
+		localHostedContext: localHostedContext,
+		cliConfig:          cliConfig,
+		appFilePath:        "app.js",
+	}
+	assert.Equal(t, expected, server)
+}
+
 func Test_Run(t *testing.T) {
 	teamID := "T123"
 	teamName := "team"
@@ -194,6 +211,61 @@ func Test_Run(t *testing.T) {
 			if tc.sessionErr == nil {
 				assert.Equal(t, teamID, clients.Config.TeamFlag)
 			}
+		})
+	}
+}
+
+func Test_Run_localServer(t *testing.T) {
+	teamID := "T123"
+	teamName := "team"
+	tests := map[string]struct {
+		startErr      error
+		expectedState types.InstallState
+	}{
+		"returns success when the local server stops without an error": {
+			expectedState: types.InstallSuccess,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx, cancel := context.WithCancel(slackcontext.MockContext(t.Context()))
+			clientsMock := shared.NewClientsMock()
+			clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-123").Return(api.AuthSession{
+				TeamID:   &teamID,
+				TeamName: &teamName,
+			}, nil)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.SDKConfig = hooks.NewSDKConfigMock()
+			})
+			clients.SDKConfig.Hooks.Start = hooks.HookScript{Name: "Start", Command: "npm start"}
+			originalInstallAppFunc := installAppFunc
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+				return app, api.DeveloperAppInstallResult{}, types.InstallSuccess, nil
+			}
+			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
+			serverMock := &localRunServerMock{}
+			serverMock.On("WatchManifest", mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
+				<-args.Get(0).(context.Context).Done()
+			}).Return(nil)
+			serverMock.On("Start", mock.Anything).Return(tc.startErr)
+			serverMock.On("closeConnection", mock.Anything).Return()
+			serverMock.On("stopDelegateProcess", mock.Anything).Return()
+
+			state, err := Run(ctx, clients, RunArgs{
+				App:  types.App{AppID: "A123"},
+				Auth: types.SlackAuth{Token: "xoxp-123"},
+				newServer: func(_ *shared.ClientFactory, _ string, _ LocalHostedContext, _ hooks.SDKCLIConfig, _ string) localRunServer {
+					return serverMock
+				},
+			})
+			cancel()
+			clients.CleanupWaitGroup.Wait()
+
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedState, state)
+			serverMock.AssertCalled(t, "Start", mock.Anything)
+			serverMock.AssertCalled(t, "stopDelegateProcess", mock.Anything)
 		})
 	}
 }
