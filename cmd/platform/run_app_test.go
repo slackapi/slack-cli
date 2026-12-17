@@ -38,6 +38,23 @@ type unreadableFs struct{ afero.Fs }
 // Open returns a permission error for every path, which slackdotenv.Read reports as a read failure
 func (unreadableFs) Open(string) (afero.File, error) { return nil, os.ErrPermission }
 
+func Test_newLocalServer(t *testing.T) {
+	clients := shared.NewClientFactory()
+	localHostedContext := LocalHostedContext{AppID: "A123"}
+	cliConfig := hooks.SDKCLIConfig{Runtime: "node"}
+
+	server := newLocalServer(clients, "xapp-123", localHostedContext, cliConfig, "app.js")
+
+	expected := &LocalServer{
+		clients:            clients,
+		token:              "xapp-123",
+		localHostedContext: localHostedContext,
+		cliConfig:          cliConfig,
+		appFilePath:        "app.js",
+	}
+	assert.Equal(t, expected, server)
+}
+
 func Test_Run(t *testing.T) {
 	teamID := "T123"
 	teamName := "team"
