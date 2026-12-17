@@ -36,8 +36,9 @@ const autoUpdateLogFileName = "autoupdate.log"
 // scripts write to, so nothing starts when the running path follows a binary that an update
 // moved to the backups folder. It runs from that folder so a project in the current directory
 // isn't read or changed. Telemetry is disabled so the process sends no events or traces.
-// Output goes to the autoupdate log in the logs folder, which is opened with os because the
-// process writes to a file descriptor.
+// Output is appended to the autoupdate log in the logs folder, which is opened with os because
+// the process writes to a file descriptor. The process empties the log unless another update
+// holds the lock, so a process that starts while another update installs keeps its output.
 func startBackgroundUpdate(ctx context.Context, clients *shared.ClientFactory, targetVersion string) error {
 	binaryPath, ok := installScriptPath(ctx, clients)
 	if !ok {
@@ -51,7 +52,7 @@ func startBackgroundUpdate(ctx context.Context, clients *shared.ClientFactory, t
 	if err != nil {
 		return err
 	}
-	logFile, err := os.OpenFile(filepath.Join(logsDir, autoUpdateLogFileName), os.O_APPEND|os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
+	logFile, err := os.OpenFile(filepath.Join(logsDir, autoUpdateLogFileName), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
 	if err != nil {
 		return err
 	}

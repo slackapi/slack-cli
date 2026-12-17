@@ -44,7 +44,8 @@ var versionPattern = regexp.MustCompile(`v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?`)
 // AutoUpdate installs the targetVersion of the CLI over the currentVersion and records the
 // result for the next command to report, including a lock that can't be taken. It returns
 // without installing or recording while another update holds the lock next to the binary,
-// or when the binary is already updated.
+// or when the binary is already updated. The autoupdate log is emptied once the lock is taken
+// or fails, so an update that skips while another one holds the lock leaves that update's log.
 func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersion string, targetVersion string) error {
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
@@ -54,6 +55,7 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 	}
 	locked, err := lock.TryLock()
 	if err != nil {
+		clearAutoUpdateLog(ctx, clients)
 		return recordAutoUpdate(ctx, clients, currentVersion, targetVersion, err)
 	}
 	if !locked {
@@ -65,6 +67,7 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 			clients.IO.PrintDebug(ctx, "Failed to release the update lock: %s", err)
 		}
 	}()
+	clearAutoUpdateLog(ctx, clients)
 	if isInstalled(ctx, binaryPath, targetVersion) {
 		clients.IO.PrintDebug(ctx, "Skipping the update since %s is already installed", targetVersion)
 		return nil
@@ -89,6 +92,24 @@ func recordAutoUpdate(ctx context.Context, clients *shared.ClientFactory, curren
 	}
 	writeErr := writeAutoUpdateResult(ctx, clients, result)
 	return errors.Join(updateErr, writeErr)
+}
+
+// clearAutoUpdateLog empties the autoupdate log in the logs folder so it holds only the output of
+// this update. A log that is missing or can't be emptied is left as it is.
+func clearAutoUpdateLog(ctx context.Context, clients *shared.ClientFactory) {
+	logsDir, err := clients.Config.SystemConfig.LogsDir(ctx)
+	if err != nil {
+		clients.IO.PrintDebug(ctx, "Failed to find the update log: %s", err)
+		return
+	}
+	logFile, err := clients.Fs.OpenFile(filepath.Join(logsDir, autoUpdateLogFileName), os.O_TRUNC|os.O_WRONLY, 0o600)
+	if err != nil {
+		clients.IO.PrintDebug(ctx, "Failed to clear the update log: %s", err)
+		return
+	}
+	if err := logFile.Close(); err != nil {
+		clients.IO.PrintDebug(ctx, "Failed to close the update log: %s", err)
+	}
 }
 
 // newUpdateLock returns the lock next to the binary in the installation folder, and that binary.
