@@ -178,6 +178,10 @@ func Test_Deploy(t *testing.T) {
 				appClientMock.AssertCalled(t, "SaveDeployed", mock.Anything, tc.app)
 				assert.ErrorContains(t, err, tc.saveErr.Error())
 			}
+			if tc.triggersErr != nil {
+				clientsMock.API.AssertNotCalled(t, "UploadApp", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				assert.ErrorContains(t, err, tc.triggersErr.Error())
+			}
 			if tc.showTriggers {
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersList", mock.Anything, "xoxp-123", api.TriggerListRequest{AppID: "A123", Limit: 4})
 			} else {
