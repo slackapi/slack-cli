@@ -175,6 +175,67 @@ func Test_TriggerAccessLabels(t *testing.T) {
 	}
 }
 
+func Test_TriggerChooseNamedEntityActionPrompt(t *testing.T) {
+	tests := map[string]struct {
+		grantFlag      bool
+		revokeFlag     bool
+		selectResponse iostreams.SelectPromptResponse
+		selectErr      error
+		expectedAction string
+		expectedErr    error
+	}{
+		"returns grant when granting access from the prompt": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			expectedAction: "grant",
+		},
+		"returns revoke when revoking access from the prompt": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 1},
+			expectedAction: "revoke",
+		},
+		"returns cancel when cancelling from the prompt": {
+			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 2},
+			expectedAction: "cancel",
+		},
+		"returns grant when the grant flag is set": {
+			grantFlag:      true,
+			selectResponse: iostreams.SelectPromptResponse{Flag: true},
+			expectedAction: "grant",
+		},
+		"returns revoke when the revoke flag is set": {
+			revokeFlag:     true,
+			selectResponse: iostreams.SelectPromptResponse{Flag: true},
+			expectedAction: "revoke",
+		},
+		"returns the error when the action prompt fails": {
+			selectErr:   slackerror.New(slackerror.ErrProcessInterrupted),
+			expectedErr: slackerror.New(slackerror.ErrProcessInterrupted),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			var grant, revoke bool
+			clientsMock.Config.Flags.BoolVar(&grant, "grant", false, "mock grant flag")
+			clientsMock.Config.Flags.BoolVar(&revoke, "revoke", false, "mock revoke flag")
+			if tc.grantFlag {
+				_ = clientsMock.Config.Flags.Set("grant", "true")
+			}
+			if tc.revokeFlag {
+				_ = clientsMock.Config.Flags.Set("revoke", "true")
+			}
+			clientsMock.IO.On(SelectPrompt, mock.Anything, "Choose an action", []string{"grant access", "revoke access", "cancel"}, mock.Anything).
+				Return(tc.selectResponse, tc.selectErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			action, err := TriggerChooseNamedEntityActionPrompt(ctx, clients)
+			assert.Equal(t, tc.expectedErr, err)
+			assert.Equal(t, tc.expectedAction, action)
+		})
+	}
+}
+
 func Test_TriggerChooseNamedEntityPrompt(t *testing.T) {
 	tests := map[string]struct {
 		accessAction            string

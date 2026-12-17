@@ -937,14 +937,15 @@ func TestInstall(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, _, state, err := Install(
+			result, err := Install(
 				ctx,
 				clients,
 				tc.mockAuth,
 				tc.mockApp,
 				tc.mockOrgGrantWorkspaceID,
-				false,
+				InstallDeployed,
 			)
+			app, state := result.App, result.State
 			var installAttributes []attribute.KeyValue
 			for _, span := range recorder.Ended() {
 				if span.Name() == "pkg.apps.install" {
@@ -1837,14 +1838,15 @@ func TestInstallDev(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, _, state, err := Install(
+			result, err := Install(
 				ctx,
 				clients,
 				tc.mockAuth,
 				tc.mockApp,
 				tc.mockOrgGrantWorkspaceID,
-				true,
+				InstallLocal,
 			)
+			app, state := result.App, result.State
 			var installAttributes []attribute.KeyValue
 			for _, span := range recorder.Ended() {
 				if span.Name() == "pkg.apps.install" {
@@ -2403,6 +2405,60 @@ func Test_resolveIconPath(t *testing.T) {
 
 			result := resolveIconPath(ctx, clients, tc.manifestIcon)
 			assert.Equal(t, filepath.FromSlash(tc.expected), result)
+		})
+	}
+}
+
+func Test_setAuthSessionContext(t *testing.T) {
+	mockEnterpriseID := "E001"
+	mockTeamID := "T001"
+	mockUserID := "U001"
+
+	tests := map[string]struct {
+		authSession        api.AuthSession
+		expectedEnterprise string
+		expectedUser       string
+	}{
+		"sets the team, user, and enterprise IDs": {
+			authSession: api.AuthSession{
+				EnterpriseID: &mockEnterpriseID,
+				TeamID:       &mockTeamID,
+				UserID:       &mockUserID,
+			},
+			expectedEnterprise: mockEnterpriseID,
+			expectedUser:       mockUserID,
+		},
+		"skips the user and enterprise IDs when the session has none": {
+			authSession: api.AuthSession{
+				TeamID: &mockTeamID,
+			},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			auth := types.SlackAuth{TeamDomain: "sandbox"}
+
+			ctx = setAuthSessionContext(ctx, clients, auth, tc.authSession)
+
+			assert.Equal(t, mockTeamID, config.GetContextTeamID(ctx))
+			assert.Equal(t, "sandbox", config.GetContextTeamDomain(ctx))
+			assert.Equal(t, tc.expectedUser, config.GetContextUserID(ctx))
+			assert.Equal(t, tc.expectedEnterprise, config.GetContextEnterpriseID(ctx))
+			clientsMock.EventTracker.AssertCalled(t, "SetAuthTeamID", mockTeamID)
+			if tc.expectedUser != "" {
+				clientsMock.EventTracker.AssertCalled(t, "SetAuthUserID", tc.expectedUser)
+			} else {
+				clientsMock.EventTracker.AssertNotCalled(t, "SetAuthUserID", mock.Anything)
+			}
+			if tc.expectedEnterprise != "" {
+				clientsMock.EventTracker.AssertCalled(t, "SetAuthEnterpriseID", tc.expectedEnterprise)
+			} else {
+				clientsMock.EventTracker.AssertNotCalled(t, "SetAuthEnterpriseID", mock.Anything)
+			}
 		})
 	}
 }

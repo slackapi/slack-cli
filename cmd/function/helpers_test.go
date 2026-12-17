@@ -15,7 +15,6 @@
 package function
 
 import (
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/stretchr/testify/mock"
@@ -25,7 +24,7 @@ var (
 	fakeAppID        = "A1234"
 	fakeAppTeamID    = "T1234"
 	fakeAppUserID    = "U1234"
-	installedProdApp = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID}}
+	installedProdApp = types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID}}
 )
 
 var fakeApp = types.App{
@@ -35,6 +34,6 @@ var fakeApp = types.App{
 	UserID:     fakeAppUserID,
 }
 
-func setupMockAppSelection(clientsMock *shared.ClientsMock, selectedApp prompts.SelectedApp) {
-	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
+func setupMockAppSelection(clientsMock *shared.ClientsMock, selectedApp types.SelectedApp) {
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }

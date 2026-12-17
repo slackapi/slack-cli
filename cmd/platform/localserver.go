@@ -32,6 +32,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/pkg/apps"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -243,6 +244,11 @@ func (r *LocalServer) Listen(ctx context.Context, errChan chan<- error, done cha
 	}
 }
 
+// closeConnection notifies Slack that the socket connection is closing. A no-op for SDK-managed runs, which have no connection
+func (r *LocalServer) closeConnection(ctx context.Context) {
+	sendWebSocketCloseControlMessage(ctx, r.clients, r.Connection)
+}
+
 // stopDelegateProcess terminates the currently running delegated process if one exists
 func (r *LocalServer) stopDelegateProcess(ctx context.Context) {
 	r.delegateCmdMutex.Lock()
@@ -447,7 +453,7 @@ func (r *LocalServer) watchManifestEvents(ctx context.Context, w *watcher.Watche
 				if auth.ShouldRotateToken() || auth.TokenIsExpired() {
 					auth = refreshedAuth(ctx, r.clients, auth)
 				}
-				if _, _, _, err := installAppFunc(ctx, r.clients, auth, app, "", true); err != nil {
+				if _, err := installAppFunc(ctx, r.clients, auth, app, "", apps.InstallLocal); err != nil {
 					r.clients.IO.PrintError(ctx, "Error: %s", err)
 				} else {
 					r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary("App successfully reinstalled"))
