@@ -64,6 +64,35 @@ jobs:
         shell: pwsh
         run: ./scripts/install-windows-test.ps1
 
+  upgrade-tests:
+    name: Upgrade Tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          - macos-latest
+          - ubuntu-latest
+          - windows-latest
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Upgrade Tests (Unix)
+        if: runner.os != 'Windows'
+        run: bash scripts/upgrade-test.sh
+      - name: Upgrade Tests (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/upgrade-windows-test.ps1
+
   # Monitor code coverage and TODO/FIXME-type comments
   health-score:
     name: Health Score
