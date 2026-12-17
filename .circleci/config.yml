@@ -128,7 +128,7 @@ jobs:
       - checkout # check out source code to working directory
       - restore_cache: # restores saved cache if no changes are detected since last run
           keys:
-            - go-mod-v4-{{ checksum "go.sum" }}
+            - go-mod-v4-{{ checksum "go.mod" }}
       - retrieve-oidc-secrets
       - run:
           name: Download Go modules
@@ -144,7 +144,7 @@ jobs:
           name: Verify Go modules
           command: go mod verify
       - save_cache:
-          key: go-mod-v4-{{ checksum "go.sum" }}
+          key: go-mod-v4-{{ checksum "go.mod" }}
           paths:
             - /home/circleci/go/pkg/mod
       - run:
