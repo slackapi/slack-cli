@@ -37,8 +37,8 @@ const autoUpdateLogFileName = "autoupdate.log"
 // moved to the backups folder. It runs from that folder so a project in the current directory
 // isn't read or changed. Telemetry is disabled so the process sends no events or traces.
 // Output is appended to the autoupdate log in the logs folder, which is opened with os because
-// the process writes to a file descriptor. The process empties the log unless another update
-// holds the lock, so a process that starts while another update installs keeps its output.
+// the process writes to a file descriptor. The process empties the log only before it installs
+// or when the lock fails, so a process that skips keeps the output of the update before it.
 func startBackgroundUpdate(ctx context.Context, clients *shared.ClientFactory, targetVersion string) error {
 	binaryPath, ok := installScriptPath(ctx, clients)
 	if !ok {

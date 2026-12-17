@@ -45,8 +45,8 @@ var versionPattern = regexp.MustCompile(`v\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?`)
 // AutoUpdate installs the targetVersion of the CLI over the currentVersion and records the
 // result for the next command to report, including a lock that can't be taken. It returns
 // without installing or recording while another update holds the lock next to the binary,
-// or when the binary is already updated. The autoupdate log is emptied once the lock is taken
-// or fails, so an update that skips while another one holds the lock leaves that update's log.
+// or when the binary is already updated. The autoupdate log is emptied before installing or when
+// the lock fails, so an update that skips leaves the log of the update that ran before it.
 func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersion string, targetVersion string) error {
 	ctx, cancel := context.WithTimeout(ctx, downloadTimeout)
 	defer cancel()
@@ -68,11 +68,11 @@ func AutoUpdate(ctx context.Context, clients *shared.ClientFactory, currentVersi
 			clients.IO.PrintDebug(ctx, "Failed to release the update lock: %s", err)
 		}
 	}()
-	clearAutoUpdateLog(ctx, clients)
 	if isInstalled(ctx, binaryPath, targetVersion) {
 		clients.IO.PrintDebug(ctx, "Skipping the update since %s is already installed", targetVersion)
 		return nil
 	}
+	clearAutoUpdateLog(ctx, clients)
 
 	cli := NewCLIDependency(clients, currentVersion)
 	cli.releaseInfo = &LatestCLIRelease{Version: targetVersion}

@@ -24,10 +24,13 @@ import (
 	"testing"
 
 	"github.com/gofrs/flock"
+	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackdeps"
 	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -95,6 +98,7 @@ func Test_AutoUpdate(t *testing.T) {
 			attempts:         1,
 			expectedCalls:    0,
 			expectedResult:   nil,
+			expectedLog:      "output of an earlier update\n",
 		},
 	}
 	for name, tc := range tests {
@@ -188,4 +192,30 @@ func Test_AutoUpdate(t *testing.T) {
 			require.NoError(t, releasedLock.Unlock())
 		})
 	}
+}
+
+func Test_clearAutoUpdateLog(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	logsDir := t.TempDir()
+	logPath := filepath.Join(logsDir, "autoupdate.log")
+	logFile, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = logFile.Close() })
+	_, err = logFile.WriteString("output of an earlier update\n")
+	require.NoError(t, err)
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+	clients.Fs = slackdeps.NewFs()
+	systemConfigMock := &config.SystemConfigMock{}
+	systemConfigMock.On("LogsDir", mock.Anything).Return(logsDir, nil)
+	clients.Config.SystemConfig = systemConfigMock
+
+	clearAutoUpdateLog(ctx, clients)
+	_, err = logFile.WriteString("output of this update\n")
+	require.NoError(t, err)
+
+	logs, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Equal(t, "output of this update\n", string(logs), "writes from the open append handle start the emptied log")
 }
