@@ -4,16 +4,18 @@ Share feedback about your experience or project
 
 ## Description
 
-Help us make Slack's platform better with your feedback.
+Help us make Slack's platform better with your feedback!
 
 Send a message to the Slack Platform team. Messages are read by the Slack team
-but don't receive replies, and sending one requires a login.
+but don't receive replies, and sending one requires a login. Write a message
+with the --message flag, or select general feedback from the prompts. Add a
+--type and extra details with --field flags.
 
-Write a message with the --message flag, or select general feedback from the
-prompts. Add a --type and extra details with --field flags.
+Open a GitHub issue for Slack CLI questions, issues, or feature requests:
+https://github.com/slackapi/slack-cli/issues
 
-For help, questions, or to report issues on GitHub, select another option from
-the prompts.
+For help building with the Slack platform, contact developer support:
+https://docs.slack.dev/developer-support
 
 ```
 slack feedback [flags]
