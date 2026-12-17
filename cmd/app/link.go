@@ -174,9 +174,29 @@ func LinkExistingApp(ctx context.Context, clients *shared.ClientFactory, app *ty
 	return nil
 }
 
+// getExistingAppAuth returns the login for the existing app team from the
+// --token flag, which must match the --team flag if both are set, or a
+// selection prompt between logins
+func getExistingAppAuth(ctx context.Context, clients *shared.ClientFactory) (*types.SlackAuth, error) {
+	if clients.Config.TokenFlag != "" {
+		auth, err := clients.Auth().AuthWithToken(ctx, clients.Config.TokenFlag)
+		if err != nil {
+			return nil, err
+		}
+		switch clients.Config.TeamFlag {
+		case "", auth.TeamID, auth.TeamDomain:
+		default:
+			return nil, slackerror.New(slackerror.ErrTeamNotFound)
+		}
+		clients.Auth().SetSelectedAuth(ctx, auth, clients.Config, clients.Os)
+		return &auth, nil
+	}
+	return clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select the existing app team", nil)
+}
+
 // promptExistingApp gathers details to represent app information
 func promptExistingApp(ctx context.Context, clients *shared.ClientFactory) (types.App, *types.SlackAuth, error) {
-	slackAuth, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select the existing app team", nil)
+	slackAuth, err := getExistingAppAuth(ctx, clients)
 	if err != nil {
 		return types.App{}, &types.SlackAuth{}, err
 	}
