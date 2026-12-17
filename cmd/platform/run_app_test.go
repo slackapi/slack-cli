@@ -16,9 +16,11 @@ package platform
 
 import (
 	"context"
+	"os"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -30,19 +32,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// unreadableFs wraps a filesystem so reading the .env file errors with something other than a missing file
+type unreadableFs struct{ afero.Fs }
+
+// Open returns a permission error for every path, which slackdotenv.Read reports as a read failure
+func (unreadableFs) Open(string) (afero.File, error) { return nil, os.ErrPermission }
+
 func Test_Run(t *testing.T) {
 	teamID := "T123"
 	teamName := "team"
 	userID := "U123"
 	tests := map[string]struct {
-		sessionErr    error
-		startHook     hooks.HookScript
-		installState  types.InstallState
-		installErr    error
-		dotenv        string
-		expectedState types.InstallState
-		expectedErr   string
-		expectInstall bool
+		sessionErr     error
+		startHook      hooks.HookScript
+		installState   types.InstallState
+		installErr     error
+		showTriggers   bool
+		triggersErr    error
+		manifestErr    error
+		dotenv         string
+		dotenvReadErr  bool
+		expectedState  types.InstallState
+		expectedErr    string
+		expectedMsg    string
+		expectedOutput string
+		expectInstall  bool
+		expectList     bool
 	}{
 		"errors when the auth session is not valid": {
 			sessionErr:  slackerror.New(slackerror.ErrInvalidAuth),
@@ -75,6 +90,42 @@ func Test_Run(t *testing.T) {
 			expectedState: types.InstallSuccess,
 			expectInstall: true,
 		},
+		"errors when generating a trigger fails": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallSuccess,
+			showTriggers:  true,
+			triggersErr:   slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr:   slackerror.ErrHTTPRequestFailed,
+			expectInstall: true,
+		},
+		"errors with the trigger error after listing workflows when the workflow is not found": {
+			startHook:      hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:   types.InstallSuccess,
+			showTriggers:   true,
+			triggersErr:    slackerror.New(slackerror.ErrWorkflowNotFound),
+			expectedErr:    slackerror.ErrWorkflowNotFound,
+			expectedOutput: "Your app has no workflows",
+			expectInstall:  true,
+			expectList:     true,
+		},
+		"errors listing workflows when the workflow is not found and the manifest cannot be fetched": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallSuccess,
+			showTriggers:  true,
+			triggersErr:   slackerror.New(slackerror.ErrWorkflowNotFound),
+			manifestErr:   slackerror.New(slackerror.ErrAppManifestAccess),
+			expectedMsg:   "Error listing workflows",
+			expectInstall: true,
+			expectList:    true,
+		},
+		"errors when the local .env file cannot be read": {
+			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
+			installState:  types.InstallSuccess,
+			dotenvReadErr: true,
+			expectedErr:   slackerror.ErrLocalAppRun,
+			expectedMsg:   "Failed to read the local .env file",
+			expectInstall: true,
+		},
 		"errors when the local .env file cannot be parsed": {
 			startHook:     hooks.HookScript{Name: "Start", Command: "npm start"},
 			installState:  types.InstallSuccess,
@@ -92,13 +143,20 @@ func Test_Run(t *testing.T) {
 				TeamName: &teamName,
 				UserID:   &userID,
 			}, tc.sessionErr)
+			clientsMock.API.On("WorkflowsTriggersList", mock.Anything, "xoxp-123", mock.Anything).Return([]types.DeployedTrigger{}, "", tc.triggersErr)
 			clientsMock.AddDefaultMocks()
+			manifestMock := &app.ManifestMockObject{}
+			manifestMock.On("GetManifestRemote", mock.Anything, "xoxp-123", "A123").Return(types.SlackYaml{}, tc.manifestErr)
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
+				cf.AppClient().Manifest = manifestMock
 				cf.SDKConfig = hooks.NewSDKConfigMock()
 			})
 			clients.SDKConfig.Hooks.Start = tc.startHook
 			if tc.dotenv != "" {
 				require.NoError(t, afero.WriteFile(clients.Fs, ".env", []byte(tc.dotenv), 0o600))
+			}
+			if tc.dotenvReadErr {
+				clients.Fs = unreadableFs{clients.Fs}
 			}
 			installed := false
 			originalInstallAppFunc := installAppFunc
@@ -109,14 +167,27 @@ func Test_Run(t *testing.T) {
 			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
 
 			state, err := Run(ctx, clients, RunArgs{
-				App:  types.App{AppID: "A123"},
-				Auth: types.SlackAuth{Token: "xoxp-123"},
+				App:          types.App{AppID: "A123"},
+				Auth:         types.SlackAuth{Token: "xoxp-123"},
+				ShowTriggers: tc.showTriggers,
 			})
 
 			if tc.expectedErr != "" {
 				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
-			} else {
+			}
+			if tc.expectedMsg != "" {
+				assert.Equal(t, tc.expectedMsg, slackerror.ToSlackError(err).Message)
+			}
+			if tc.expectedOutput != "" {
+				assert.Contains(t, clientsMock.GetCombinedOutput(), tc.expectedOutput)
+			}
+			if tc.expectedErr == "" && tc.expectedMsg == "" {
 				assert.NoError(t, err)
+			}
+			if tc.expectList {
+				manifestMock.AssertCalled(t, "GetManifestRemote", mock.Anything, "xoxp-123", "A123")
+			} else {
+				manifestMock.AssertNotCalled(t, "GetManifestRemote", mock.Anything, mock.Anything, mock.Anything)
 			}
 			assert.Equal(t, tc.expectedState, state)
 			assert.Equal(t, tc.expectInstall, installed)
