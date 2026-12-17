@@ -222,6 +222,10 @@ func Test_Run_localServer(t *testing.T) {
 		startErr      error
 		expectedState types.InstallState
 	}{
+		"returns success when the local app exits cleanly": {
+			startErr:      slackerror.New(slackerror.ErrLocalAppRunCleanExit),
+			expectedState: types.InstallSuccess,
+		},
 		"returns success when the local server stops without an error": {
 			expectedState: types.InstallSuccess,
 		},

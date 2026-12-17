@@ -1137,6 +1137,12 @@ Read about manifest sourcing with the `slack manifest info --help` command
 
 ---
 
+### local_app_run_clean_exit {#local_app_run_clean_exit}
+
+**Message**: The local app run exited cleanly
+
+---
+
 ### local_app_run_error {#local_app_run_error}
 
 **Message**: Couldn't run app locally
