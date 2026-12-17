@@ -943,7 +943,7 @@ func TestInstall(t *testing.T) {
 				tc.mockAuth,
 				tc.mockApp,
 				tc.mockOrgGrantWorkspaceID,
-				false,
+				InstallDeployed,
 			)
 			app, state := result.App, result.State
 			var installAttributes []attribute.KeyValue
@@ -1844,7 +1844,7 @@ func TestInstallDev(t *testing.T) {
 				tc.mockAuth,
 				tc.mockApp,
 				tc.mockOrgGrantWorkspaceID,
-				true,
+				InstallLocal,
 			)
 			app, state := result.App, result.State
 			var installAttributes []attribute.KeyValue

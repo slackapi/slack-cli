@@ -178,7 +178,7 @@ func Test_Run(t *testing.T) {
 			}
 			installed := false
 			originalInstallAppFunc := installAppFunc
-			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (apps.InstallResult, error) {
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ apps.InstallMode) (apps.InstallResult, error) {
 				installed = true
 				return apps.InstallResult{App: app, State: tc.installState}, tc.installErr
 			}
@@ -288,7 +288,7 @@ func Test_Run_localServer(t *testing.T) {
 				require.NoError(t, afero.WriteFile(clients.Fs, ".env", []byte(tc.dotenv), 0o600))
 			}
 			originalInstallAppFunc := installAppFunc
-			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (apps.InstallResult, error) {
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ apps.InstallMode) (apps.InstallResult, error) {
 				return apps.InstallResult{App: app, State: types.InstallSuccess}, nil
 			}
 			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
