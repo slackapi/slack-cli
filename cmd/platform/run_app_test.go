@@ -219,8 +219,16 @@ func Test_Run_localServer(t *testing.T) {
 	teamID := "T123"
 	teamName := "team"
 	tests := map[string]struct {
-		startErr      error
-		expectedState types.InstallState
+		dotenv         string
+		activity       bool
+		activityErr    error
+		cleanup        bool
+		sdkManaged     bool
+		startErr       error
+		expectedAPIURL string
+		expectedErr    string
+		expectedOutput string
+		expectedState  types.InstallState
 	}{
 		"returns success when the local app exits cleanly": {
 			startErr:      slackerror.New(slackerror.ErrLocalAppRunCleanExit),
@@ -228,6 +236,33 @@ func Test_Run_localServer(t *testing.T) {
 		},
 		"returns success when the local server stops without an error": {
 			expectedState: types.InstallSuccess,
+		},
+		"returns the error unwrapped when the sdk hook fails": {
+			startErr:    slackerror.New(slackerror.ErrSDKHookInvocationFailed),
+			expectedErr: slackerror.ErrSDKHookInvocationFailed,
+		},
+		"wraps other local server errors as a local app run error": {
+			startErr:    slackerror.New(slackerror.ErrSocketConnection),
+			expectedErr: slackerror.ErrLocalAppRun,
+		},
+		"sets the api url from the local .env file": {
+			dotenv:         "SLACK_API_URL=https://dev.slack.com/api/",
+			expectedAPIURL: "https://dev.slack.com/api/",
+			expectedState:  types.InstallSuccess,
+		},
+		"delegates the connection to the sdk when the sdk manages it": {
+			sdkManaged:    true,
+			expectedState: types.InstallSuccess,
+		},
+		"wraps errors from watching activity logs": {
+			activity:    true,
+			activityErr: slackerror.New(slackerror.ErrHTTPRequestFailed),
+			expectedErr: slackerror.ErrLocalAppRun,
+		},
+		"deletes the app on terminate when cleanup is set": {
+			cleanup:        true,
+			expectedOutput: `Cleaned up local app install for "team"`,
+			expectedState:  types.InstallSuccess,
 		},
 	}
 	for name, tc := range tests {
@@ -238,37 +273,82 @@ func Test_Run_localServer(t *testing.T) {
 				TeamID:   &teamID,
 				TeamName: &teamName,
 			}, nil)
+			clientsMock.API.On("DeleteApp", mock.Anything, "xoxp-123", "A123").Return(nil)
+			clientsMock.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("api host")
+			clientsMock.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("logstash host")
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
 				cf.SDKConfig = hooks.NewSDKConfigMock()
 			})
 			clients.SDKConfig.Hooks.Start = hooks.HookScript{Name: "Start", Command: "npm start"}
+			clients.SDKConfig.Config.SDKManagedConnection = tc.sdkManaged
+			clients.Config.APIHostResolved = "https://slack.com"
+			if tc.dotenv != "" {
+				require.NoError(t, afero.WriteFile(clients.Fs, ".env", []byte(tc.dotenv), 0o600))
+			}
 			originalInstallAppFunc := installAppFunc
 			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
 				return app, api.DeveloperAppInstallResult{}, types.InstallSuccess, nil
 			}
 			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
+			untilDone := func(args mock.Arguments) { <-args.Get(0).(context.Context).Done() }
+			connection, skipped := "Start", "WatchApp"
+			if tc.sdkManaged {
+				connection, skipped = "WatchApp", "Start"
+			}
 			serverMock := &localRunServerMock{}
-			serverMock.On("WatchManifest", mock.Anything, mock.Anything, mock.Anything).Run(func(args mock.Arguments) {
-				<-args.Get(0).(context.Context).Done()
-			}).Return(nil)
-			serverMock.On("Start", mock.Anything).Return(tc.startErr)
+			serverMock.On("WatchManifest", mock.Anything, mock.Anything, mock.Anything).Run(untilDone).Return(nil)
+			serverMock.On("WatchActivityLogs", mock.Anything, "warn").Return(tc.activityErr)
+			if tc.activity {
+				serverMock.On(connection, mock.Anything).Run(untilDone).Return(nil)
+			} else {
+				serverMock.On(connection, mock.Anything).Return(tc.startErr)
+			}
 			serverMock.On("closeConnection", mock.Anything).Return()
 			serverMock.On("stopDelegateProcess", mock.Anything).Return()
+			var hosted LocalHostedContext
 
 			state, err := Run(ctx, clients, RunArgs{
-				App:  types.App{AppID: "A123"},
-				Auth: types.SlackAuth{Token: "xoxp-123"},
-				newServer: func(_ *shared.ClientFactory, _ string, _ LocalHostedContext, _ hooks.SDKCLIConfig, _ string) localRunServer {
+				Activity:      tc.activity,
+				ActivityLevel: "warn",
+				App:           types.App{AppID: "A123", TeamDomain: "ws", TeamID: "T123", IsDev: true},
+				Auth:          types.SlackAuth{Token: "xoxp-123"},
+				Cleanup:       tc.cleanup,
+				newServer: func(_ *shared.ClientFactory, _ string, localHostedContext LocalHostedContext, _ hooks.SDKCLIConfig, _ string) localRunServer {
+					hosted = localHostedContext
 					return serverMock
 				},
 			})
 			cancel()
 			clients.CleanupWaitGroup.Wait()
 
-			require.NoError(t, err)
+			if tc.expectedErr != "" {
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+			} else {
+				require.NoError(t, err)
+			}
 			assert.Equal(t, tc.expectedState, state)
-			serverMock.AssertCalled(t, "Start", mock.Anything)
+			if tc.expectedAPIURL != "" {
+				assert.Equal(t, tc.expectedAPIURL, hosted.Variables["SLACK_API_URL"])
+				clientsMock.Os.AssertCalled(t, "Setenv", "SLACK_API_URL", tc.expectedAPIURL)
+			} else {
+				assert.Equal(t, "https://slack.com/api/", hosted.Variables["SLACK_API_URL"])
+				clientsMock.Os.AssertNotCalled(t, "Setenv", "SLACK_API_URL", mock.Anything)
+			}
+			if tc.activity {
+				serverMock.AssertCalled(t, "WatchActivityLogs", mock.Anything, "warn")
+			} else {
+				serverMock.AssertCalled(t, connection, mock.Anything)
+				serverMock.AssertNotCalled(t, "WatchActivityLogs", mock.Anything, mock.Anything)
+			}
+			serverMock.AssertNotCalled(t, skipped, mock.Anything)
+			if tc.cleanup {
+				clientsMock.API.AssertCalled(t, "DeleteApp", mock.Anything, "xoxp-123", "A123")
+				assert.Contains(t, clientsMock.GetCombinedOutput(), tc.expectedOutput)
+			} else {
+				clientsMock.API.AssertNotCalled(t, "DeleteApp", mock.Anything, mock.Anything, mock.Anything)
+			}
+			serverMock.AssertCalled(t, "closeConnection", mock.Anything)
 			serverMock.AssertCalled(t, "stopDelegateProcess", mock.Anything)
 		})
 	}
