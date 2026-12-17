@@ -2409,6 +2409,60 @@ func Test_resolveIconPath(t *testing.T) {
 	}
 }
 
+func Test_setAuthSessionContext(t *testing.T) {
+	mockEnterpriseID := "E001"
+	mockTeamID := "T001"
+	mockUserID := "U001"
+
+	tests := map[string]struct {
+		authSession        api.AuthSession
+		expectedEnterprise string
+		expectedUser       string
+	}{
+		"sets the team, user, and enterprise IDs": {
+			authSession: api.AuthSession{
+				EnterpriseID: &mockEnterpriseID,
+				TeamID:       &mockTeamID,
+				UserID:       &mockUserID,
+			},
+			expectedEnterprise: mockEnterpriseID,
+			expectedUser:       mockUserID,
+		},
+		"skips the user and enterprise IDs when the session has none": {
+			authSession: api.AuthSession{
+				TeamID: &mockTeamID,
+			},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			auth := types.SlackAuth{TeamDomain: "sandbox"}
+
+			ctx = setAuthSessionContext(ctx, clients, auth, tc.authSession)
+
+			assert.Equal(t, mockTeamID, config.GetContextTeamID(ctx))
+			assert.Equal(t, "sandbox", config.GetContextTeamDomain(ctx))
+			assert.Equal(t, tc.expectedUser, config.GetContextUserID(ctx))
+			assert.Equal(t, tc.expectedEnterprise, config.GetContextEnterpriseID(ctx))
+			clientsMock.EventTracker.AssertCalled(t, "SetAuthTeamID", mockTeamID)
+			if tc.expectedUser != "" {
+				clientsMock.EventTracker.AssertCalled(t, "SetAuthUserID", tc.expectedUser)
+			} else {
+				clientsMock.EventTracker.AssertNotCalled(t, "SetAuthUserID", mock.Anything)
+			}
+			if tc.expectedEnterprise != "" {
+				clientsMock.EventTracker.AssertCalled(t, "SetAuthEnterpriseID", tc.expectedEnterprise)
+			} else {
+				clientsMock.EventTracker.AssertNotCalled(t, "SetAuthEnterpriseID", mock.Anything)
+			}
+		})
+	}
+}
+
 func Test_usesLocalManifest(t *testing.T) {
 	tests := map[string]struct {
 		manifestSource  config.ManifestSource

@@ -453,7 +453,7 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 				workspaceInstallAppTeardown = func() {
 					workspaceInstallAppFunc = originalWorkspaceInstallAppFunc
 				}
-				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything, "").
 					Return(ctx, types.InstallSuccess, newDevApp.App, nil)
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.DeployedTrigger{}, nil)
@@ -464,7 +464,7 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 				workspaceInstallAppTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
-				appCommandMock.AssertCalled(t, "RunAddCommand", mock.Anything, mock.Anything, &newDevApp, mock.Anything)
+				appCommandMock.AssertCalled(t, "RunAddCommand", mock.Anything, mock.Anything, &newDevApp, mock.Anything, "")
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
@@ -480,7 +480,7 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 				workspaceInstallAppTeardown = func() {
 					workspaceInstallAppFunc = originalWorkspaceInstallAppFunc
 				}
-				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything, "").
 					Return(ctx, types.InstallSuccess, newDevApp.App, nil)
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.DeployedTrigger{}, nil)
@@ -491,7 +491,7 @@ func TestTriggersCreateCommand_AppSelection(t *testing.T) {
 				workspaceInstallAppTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock) {
-				appCommandMock.AssertCalled(t, "RunAddCommand", mock.Anything, mock.Anything, &newProdApp, mock.Anything)
+				appCommandMock.AssertCalled(t, "RunAddCommand", mock.Anything, mock.Anything, &newProdApp, mock.Anything, "")
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
@@ -532,7 +532,7 @@ func TestTriggersCreateCommand_WorkflowNotFound(t *testing.T) {
 				workspaceInstallAppTeardown = func() {
 					workspaceInstallAppFunc = originalWorkspaceInstallAppFunc
 				}
-				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything).
+				appCommandMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything, "").
 					Return(ctx, types.InstallSuccess, installedProdApp.App, nil)
 				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(true, nil)
 				fakeTrigger := createFakeTrigger(fakeTriggerID, fakeTriggerName, fakeAppID, "shortcut")
@@ -594,7 +594,7 @@ func TestTriggersCreateCommand_promptShouldInstallAndRetry(t *testing.T) {
 		{
 			name: "Accept prompt to reinstall and create the trigger successfully",
 			prepareMocks: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, appCmdMock *app.AppMock) {
-				appCmdMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(ctx, types.InstallSuccess, types.App{}, nil)
+				appCmdMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, "", "").Return(ctx, types.InstallSuccess, types.App{}, nil)
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.DeployedTrigger{Name: "trigger name", ID: "Ft123", Type: "shortcut"}, nil)
 				clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Re-install app to apply local file changes and try again?", mock.Anything).Return(true, nil)
@@ -618,7 +618,7 @@ func TestTriggersCreateCommand_promptShouldInstallAndRetry(t *testing.T) {
 		{
 			name: "Accept prompt to reinstall but fail to create the trigger",
 			prepareMocks: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, appCmdMock *app.AppMock) {
-				appCmdMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(ctx, types.InstallSuccess, types.App{}, nil)
+				appCmdMock.On("RunAddCommand", mock.Anything, mock.Anything, mock.Anything, "", "").Return(ctx, types.InstallSuccess, types.App{}, nil)
 				clientsMock.API.On("WorkflowsTriggersCreate", mock.Anything, mock.Anything, mock.Anything).
 					Return(types.DeployedTrigger{}, errors.New("something_else_went_wrong"))
 				clientsMock.Os.On("UserHomeDir").Return("", nil) // Called by clients.IO.PrintError
