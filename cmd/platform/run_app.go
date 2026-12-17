@@ -108,18 +108,18 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	}
 
 	// Update local install
-	installedApp, localInstallResult, installState, err := installAppFunc(ctx, clients, runArgs.Auth, runArgs.App, runArgs.OrgGrantWorkspaceID, true)
+	result, err := installAppFunc(ctx, clients, runArgs.Auth, runArgs.App, runArgs.OrgGrantWorkspaceID, true)
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrLocalAppRun)
 	}
 
-	if installState == types.InstallRequestPending || installState == types.InstallRequestCancelled || installState == types.InstallRequestNotSent {
+	if result.State == types.InstallRequestPending || result.State == types.InstallRequestCancelled || result.State == types.InstallRequestNotSent {
 		return types.InstallSuccess, nil
 	}
 
 	if runArgs.ShowTriggers {
 		// Generate an optional trigger when none exist
-		_, err = triggers.TriggerGenerate(ctx, clients, installedApp)
+		_, err = triggers.TriggerGenerate(ctx, clients, result.App)
 		if err != nil {
 			if strings.Contains(err.Error(), "workflow_not_found") {
 				listErr := triggers.ListWorkflows(ctx, clients, runArgs.App, runArgs.Auth)
@@ -149,8 +149,8 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	}
 
 	var localHostedContext = LocalHostedContext{
-		BotAccessToken: localInstallResult.APIAccessTokens.Bot,
-		AppID:          installedApp.AppID,
+		BotAccessToken: result.Response.APIAccessTokens.Bot,
+		AppID:          result.App.AppID,
 		TeamID:         *authSession.TeamID,
 		Variables:      variables,
 	}
@@ -159,7 +159,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	if newServer == nil {
 		newServer = newLocalServer
 	}
-	var server = newServer(clients, localInstallResult.APIAccessTokens.AppLevel, localHostedContext, cliConfig, runArgs.AppFilePath)
+	var server = newServer(clients, result.Response.APIAccessTokens.AppLevel, localHostedContext, cliConfig, runArgs.AppFilePath)
 
 	// Once the "run" command completes, delete the app if the --cleanup flag is
 	// provided and gracefully shutdown websocket connections.
@@ -172,7 +172,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 		<-ctx.Done()
 		clients.IO.PrintDebug(ctx, "Interrupt signal received in Run command, cleaning up and shutting down")
 		if cleanup {
-			deleteAppOnTerminate(ctx, clients, runArgs.Auth, installedApp, teamName)
+			deleteAppOnTerminate(ctx, clients, runArgs.Auth, result.App, teamName)
 		}
 		feedback.ShowFeedbackMessageOnTerminate(ctx, clients)
 		// Notify Slack backend we are closing connection; this should trigger an echoing close message from Slack
@@ -206,7 +206,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	// Start watching for manifest changes
 	// TODO - reinstalled apps via FS watcher do nothing with new tokens returned - may lead to permission issues / missing events?
 	go func() {
-		errChan <- server.WatchManifest(ctx, runArgs.Auth, installedApp)
+		errChan <- server.WatchManifest(ctx, runArgs.Auth, result.App)
 	}()
 
 	// Check to see whether the SDK managed connection flag is enabled
