@@ -141,6 +141,13 @@ jobs:
               sleep 5
             done
       - run:
+          name: Verify Go modules
+          command: go mod verify
+      - save_cache:
+          key: go-mod-v4-{{ checksum "go.sum" }}
+          paths:
+            - /home/circleci/go/pkg/mod
+      - run:
           name: Run Build
           command: |
             make build-ci
