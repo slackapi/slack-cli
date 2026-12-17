@@ -205,7 +205,7 @@ func printAddSuccess(clients *shared.ClientFactory, cmd *cobra.Command, appInsta
 func appInstall(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string) (types.App, types.InstallState, error) {
 	if selection != nil && selection.App.IsDev {
 		// Install local dev app to a team
-		result, err := appInstallDevAppFunc(ctx, clients, selection.Auth, selection.App, "", true)
+		result, err := appInstallDevAppFunc(ctx, clients, selection.Auth, selection.App, "", apps.InstallLocal)
 		return result.App, result.State, err
 	} else {
 		installState, installedApp, err := appInstallProdAppFunc(ctx, clients, selection.Auth, selection.App, orgGrantWorkspaceID)

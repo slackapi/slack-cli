@@ -47,14 +47,26 @@ type InstallResult struct {
 	State    types.InstallState
 }
 
+// InstallMode is the copy of the app that Install creates or updates.
+type InstallMode int
+
+const (
+	// InstallDeployed is the app that "deploy" ships. It saves to the deployed
+	// apps file.
+	InstallDeployed InstallMode = iota
+	// InstallLocal is the app that "run" starts. Its names get a "(local)" tag,
+	// a Run on Slack app uses socket mode, and the app saves to the local apps
+	// file.
+	InstallLocal
+)
+
 // Install creates or updates the app from its manifest and installs it to the
-// team of auth. A dev install is the app that "run" starts: its names get a
-// "(local)" tag, a Run on Slack app uses socket mode, and the app saves to the
-// local apps file instead of the deployed one.
-func Install(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, app types.App, orgGrantWorkspaceID string, dev bool) (InstallResult, error) {
+// team of auth. The mode says whether this is the local app that "run" starts
+// or the deployed app.
+func Install(ctx context.Context, clients *shared.ClientFactory, auth types.SlackAuth, app types.App, orgGrantWorkspaceID string, mode InstallMode) (InstallResult, error) {
 	ctx, span := tracer.Start(ctx, "pkg.apps.install")
 	defer span.End()
-	span.SetAttributes(attribute.Bool("dev", dev))
+	span.SetAttributes(attribute.Bool("dev", mode == InstallLocal))
 
 	manifestUpdates, err := shouldUpdateManifest(ctx, clients, app, auth)
 	if err != nil {
@@ -107,11 +119,11 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 	}
 
 	manifest := slackManifest.AppManifest
-	if dev {
+	if mode == InstallLocal {
 		appendLocalToDisplayName(&manifest)
 	}
 	if manifest.IsFunctionRuntimeSlackHosted() {
-		if dev {
+		if mode == InstallLocal {
 			configureLocalManifest(ctx, clients, &manifest)
 		} else {
 			configureHostedManifest(ctx, clients, &manifest)
@@ -164,16 +176,16 @@ func Install(ctx context.Context, clients *shared.ClientFactory, auth types.Slac
 		app.AppID = result.AppID
 		app.TeamID = *authSession.TeamID
 		app.TeamDomain = auth.TeamDomain
-		if dev {
+		if mode == InstallLocal {
 			app.UserID = *authSession.UserID
 		}
 	}
 
-	if dev {
+	if mode == InstallLocal {
 		app.IsDev = true
 	}
 	if !clients.Config.SkipLocalFs() {
-		if dev {
+		if mode == InstallLocal {
 			err = clients.AppClient().SaveLocal(ctx, app)
 		} else {
 			err = clients.AppClient().SaveDeployed(ctx, app)

@@ -70,7 +70,7 @@ func addAppRemotely(ctx context.Context, clients *shared.ClientFactory, auth typ
 		app.TeamID = auth.TeamID
 	}
 
-	result, err := Install(ctx, clients, auth, app, orgGrantWorkspaceID, false)
+	result, err := Install(ctx, clients, auth, app, orgGrantWorkspaceID, InstallDeployed)
 	if err != nil {
 		return result.State, types.App{}, slackerror.Wrap(err, slackerror.ErrAppAdd)
 	}
