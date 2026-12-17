@@ -114,6 +114,71 @@ func TestUpgradeFromLocalFile_keepsBinaryWhenBackupFails(t *testing.T) {
 	require.NoFileExists(t, filepath.Join(dir, "bin", "backups", "v1.0.0", "slack"))
 }
 
+func TestUpgradeFromLocalFile_windowsKeepsBinaryWhenBackupFails(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	originalIsWindows := isWindows
+	originalRenameFile := renameFile
+	t.Cleanup(func() {
+		isWindows = originalIsWindows
+		renameFile = originalRenameFile
+	})
+	isWindows = true
+	renameFile = func(src string, dst string) error {
+		if src == oldBinary {
+			return &os.LinkError{Op: "rename", Old: src, New: dst, Err: fs.ErrInvalid}
+		}
+		return os.Rename(src, dst)
+	}
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.ErrorIs(t, err, fs.ErrInvalid)
+	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
+	require.NoFileExists(t, filepath.Join(dir, "bin", "backups", "v1.0.0", "slack"))
+}
+
+func TestUpgradeFromLocalFile_windowsRestoresAfterFailedPlacement(t *testing.T) {
+	dir := t.TempDir()
+	archive := filepath.Join(dir, "slack-v2.0.0.zip")
+	zipArchive([]testFile{{path: "slack", content: fmt.Sprintf(scriptTemplate, "v2.0.0")}}, archive, t)
+	oldBinary := filepath.Join(dir, "slack")
+	require.NoError(t, os.WriteFile(oldBinary, []byte("v1.0.0"), 0700))
+	updatedBinary := filepath.Join(dir, "bin", "v2.0.0", "slack")
+	originalIsWindows := isWindows
+	originalLinkFile := linkFile
+	t.Cleanup(func() {
+		isWindows = originalIsWindows
+		linkFile = originalLinkFile
+	})
+	isWindows = true
+	linkFile = func(src string, dst string) error {
+		if src == updatedBinary {
+			return &os.LinkError{Op: "link", Old: src, New: dst, Err: fs.ErrInvalid}
+		}
+		return os.Link(src, dst)
+	}
+	err := UpgradeFromLocalFile(cliUpgrade{
+		UpgradeArchivePath: archive,
+		ExistingBinaryPath: oldBinary,
+		ExecutablePath:     oldBinary,
+		CurrentVersion:     "v1.0.0",
+		NewVersion:         "v2.0.0",
+		PrintDebug:         func(string, ...any) {},
+	})
+	require.ErrorIs(t, err, fs.ErrInvalid)
+	verifyFileContainsVersion(oldBinary, "v1.0.0", t)
+	require.NoDirExists(t, filepath.Join(dir, "bin", "v2.0.0"))
+}
+
 func TestUpgradeFromLocalFile_movesUncopyableBinary(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("Windows moves the binary to back it up")
