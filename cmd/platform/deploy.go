@@ -74,7 +74,7 @@ func NewDeployCommand(clients *shared.ClientFactory) *cobra.Command {
 				return err
 			}
 
-			ctx, installState, app, err := runAddCommandFunc(ctx, clients, &selection, deployFlags.orgGrantWorkspaceID)
+			ctx, installState, app, err := runAddCommandFunc(ctx, clients, &selection, deployFlags.orgGrantWorkspaceID, "")
 			if err != nil {
 				return err
 			}
