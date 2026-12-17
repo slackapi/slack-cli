@@ -26,18 +26,18 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
 )
 
 // UpdateNotification checks for an update (non-blocking in the background or blocking).
 // It provides the release information for the latest update of each dependency.
 type UpdateNotification struct {
-	clients         *shared.ClientFactory
-	enabled         bool
-	envDisabled     string
-	hoursToWait     float64
-	checkUpdateChan chan []Dependency
-	dependencies    []Dependency
+	clients      *shared.ClientFactory
+	cliVersion   string
+	hoursToWait  float64
+	wg           sync.WaitGroup
+	dependencies []Dependency
 }
 
 type Dependency interface {
@@ -50,44 +50,23 @@ type Dependency interface {
 // defaultHoursWaitInterval is the default number of hours to wait between checking for updates.
 const defaultHoursToWait = 24
 
-// We use the singleton pattern with UpdateNotification
-var updateNotification *UpdateNotification
+// retryHoursToWait is the number of hours to wait before checking again after the Slack CLI check fails.
+const retryHoursToWait = 1
 
-// Object that performs an action once. Used as a thread-safe way to implement the singleton pattern.
-var once sync.Once
+// envSkipUpdate is the environment variable that skips checking for updates.
+const envSkipUpdate = "SLACK_SKIP_UPDATE"
 
 // New is the constructor for UpdateNotification that sets good defaults.
-func New(clients *shared.ClientFactory, cliVersion string, envDisabled string) *UpdateNotification {
-	var enabled = true
-	if clients.Config.SkipUpdateFlag || clients.Config.TokenFlag != "" {
-		enabled = false
+func New(clients *shared.ClientFactory, cliVersion string) *UpdateNotification {
+	return &UpdateNotification{
+		clients:     clients,
+		cliVersion:  cliVersion,
+		hoursToWait: defaultHoursToWait,
+		dependencies: []Dependency{
+			NewCLIDependency(clients, cliVersion),
+			NewSDKDependency(clients),
+		},
 	}
-	// The native sync library provides a thread safe way to implement the Singleton pattern. We use this to ensure that only one instance of the UpdateNotification is running at a time.
-	// https://progolang.com/how-to-implement-singleton-pattern-in-go/ and https://medium.com/golang-issue/how-singleton-pattern-works-with-golang-2fdd61cd5a7f
-	once.Do(func() {
-		updateNotification = &UpdateNotification{
-			clients:     clients,
-			enabled:     enabled,
-			envDisabled: envDisabled,
-			hoursToWait: defaultHoursToWait,
-			dependencies: []Dependency{
-				NewCLIDependency(clients, cliVersion),
-				NewSDKDependency(clients),
-			},
-		}
-	})
-
-	return updateNotification
-}
-
-// SetHours sets the number of hours to wait between checking for updates.
-func (u *UpdateNotification) SetHours(h float64) {
-	u.hoursToWait = h
-}
-
-// Hours returns the number of hours to wait between checking for updates.
-func (u *UpdateNotification) Hours() float64 {
-	return u.hoursToWait
 }
 
 // Dependencies returns the dependencies to check for updates.
@@ -95,27 +74,43 @@ func (u *UpdateNotification) Dependencies() []Dependency {
 	return u.dependencies
 }
 
-// PrintUpdates displays an update message after the command runs and prompts the user if they want to update, if applicable
-// Invoked from root command's post-run method. If an error occurs, we return it so it is raised to the user.
-func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command, cliVersion string) error {
+// PrintAndPromptUpdates displays an update message and prompts the user if they want to update, if applicable
+// Invoked from root command's post-run method and the upgrade command. If an error occurs, we return it so it is raised to the user.
+func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command) error {
+	return u.installUpdates(cmd, false)
+}
+
+// InstallUpdates is PrintAndPromptUpdates without the notice or prompt for a Slack CLI that
+// the installation scripts placed. Invoked from the upgrade command with the auto-update experiment.
+func (u *UpdateNotification) InstallUpdates(cmd *cobra.Command) error {
+	return u.installUpdates(cmd, true)
+}
+
+// installUpdates prints the update notice for each update and installs those that the user accepts.
+// With installCLIWithoutPrompt, a Slack CLI that the installation scripts placed installs without either.
+func (u *UpdateNotification) installUpdates(cmd *cobra.Command, installCLIWithoutPrompt bool) error {
 	ctx := cmd.Context()
 
-	if updateNotification.WaitForCheckForUpdateInBackground() {
-		for _, dependency := range updateNotification.Dependencies() {
-			hasUpdate, err := dependency.HasUpdate()
-			if err != nil {
-				return slackerror.Wrap(err, "An error occurred while fetching a dependency")
-			}
+	// Wait for the background check, if one was started
+	u.wg.Wait()
 
-			if hasUpdate {
-				shouldSelfUpdate, err := dependency.PrintUpdateNotification(cmd)
+	for _, dependency := range u.Dependencies() {
+		hasUpdate, err := dependency.HasUpdate()
+		if err != nil {
+			return slackerror.Wrap(err, "An error occurred while fetching a dependency")
+		}
+
+		if hasUpdate {
+			shouldSelfUpdate := installCLIWithoutPrompt && u.installsWithoutPrompt(ctx, dependency)
+			if !shouldSelfUpdate {
+				shouldSelfUpdate, err = dependency.PrintUpdateNotification(cmd)
 				if err != nil {
 					return err
 				}
-				if shouldSelfUpdate {
-					if err := dependency.InstallUpdate(ctx); err != nil {
-						return err
-					}
+			}
+			if shouldSelfUpdate {
+				if err := dependency.InstallUpdate(ctx); err != nil {
+					return err
 				}
 			}
 		}
@@ -123,27 +118,62 @@ func (u *UpdateNotification) PrintAndPromptUpdates(cmd *cobra.Command, cliVersio
 	return nil
 }
 
-// CheckForUpdateInBackground starts a Go routine that checks for an update every hoursSinceLastUpdateCheck (e.g. 24 hours).
-// The shouldForceUpdateCheck param can be used to force the update check, regardless of the time since the last check.
-func (u *UpdateNotification) CheckForUpdateInBackground(ctx context.Context, shouldForceUpdateCheck bool) {
-	// This function is run before every command as its used in the PersistentPreRun in root.go
-	// In that case, we must clear the existing updateNotification instance out of the channel
-	if u.checkUpdateChan != nil {
-		<-u.checkUpdateChan
-	}
-
-	u.checkUpdateChan = make(chan []Dependency)
-	go func() {
-		_ = u.CheckForUpdate(ctx, shouldForceUpdateCheck)
-		u.checkUpdateChan <- u.Dependencies()
-	}()
+// installsWithoutPrompt is true for a Slack CLI that the installation scripts placed.
+func (u *UpdateNotification) installsWithoutPrompt(ctx context.Context, dependency Dependency) bool {
+	_, ok := dependency.(*CLIDependency)
+	return ok && isInstallScript(ctx, u.clients)
 }
 
-// WaitForCheckForUpdateInBackground must be called after CheckForUpdateInBackground and will block until the go routine finishes.
-// Returns boolean that indicates if updates have been retrieved.
-func (u *UpdateNotification) WaitForCheckForUpdateInBackground() bool {
-	dependencies := <-u.checkUpdateChan
-	return len(dependencies) > 0
+// PrintAutoUpdateResult reports the result of the last background update once, then clears it.
+// An update that installed prints the new version on stderr, and one that failed prints the
+// update notice unless the running version is already up to date. The result is kept for the
+// next command without an interactive terminal, when update checks are skipped, which includes
+// the background update itself, or when the running version is older than the installed one,
+// such as a binary from Homebrew that shares the config folder.
+func (u *UpdateNotification) PrintAutoUpdateResult(cmd *cobra.Command) {
+	ctx := cmd.Context()
+	if !u.isEnabled() || !u.clients.IO.IsTTY() {
+		return
+	}
+	result, err := readAutoUpdateResult(ctx, u.clients)
+	if err != nil {
+		u.clients.IO.PrintDebug(ctx, "Failed to read the result of the background update: %s", err)
+		return
+	}
+	if result == nil {
+		return
+	}
+	newer, compareErr := SemVerGreaterThan(result.To, u.cliVersion)
+	if result.Error == "" && compareErr == nil && newer {
+		return
+	}
+	if err := clearAutoUpdateResult(ctx, u.clients); err != nil {
+		u.clients.IO.PrintDebug(ctx, "Failed to clear the result of the background update: %s", err)
+		return
+	}
+	if result.Error != "" {
+		if compareErr == nil && !newer {
+			return
+		}
+		cli := NewCLIDependency(u.clients, u.cliVersion)
+		cli.releaseInfo = &LatestCLIRelease{Version: result.To}
+		cli.printNotice(cmd)
+		return
+	}
+	cmd.PrintErrf(
+		"%sUpdated the Slack CLI from %s to %s · %s\n",
+		style.Emoji("sparkles"),
+		result.From,
+		result.To,
+		style.CommandText(changelogURL),
+	)
+}
+
+// CheckForUpdateInBackground starts a Go routine that checks for an update every hoursSinceLastUpdateCheck (e.g. 24 hours).
+func (u *UpdateNotification) CheckForUpdateInBackground(ctx context.Context) {
+	u.wg.Go(func() {
+		_ = u.CheckForUpdate(ctx, false)
+	})
 }
 
 // HasUpdate returns true if any dependency has an update available.
@@ -164,16 +194,41 @@ func (u *UpdateNotification) CheckForUpdate(ctx context.Context, shouldForceUpda
 	}
 
 	// Each dependency self-checks for an update
+	var checkErr error
+	var cliCheckFailed bool
 	for _, v := range u.Dependencies() {
 		err := v.CheckForUpdate(ctx)
 		if err != nil {
 			u.clients.IO.PrintDebug(ctx, "CheckForUpdate for %s failed: %v", reflect.TypeOf(v), err)
+			if checkErr == nil {
+				checkErr = err
+			}
+			if _, ok := v.(*CLIDependency); ok {
+				cliCheckFailed = true
+			}
 		}
 	}
 
-	_, _ = u.clients.Config.SystemConfig.SetLastUpdateCheckedAt(ctx, time.Now())
+	if cliCheckFailed {
+		_, _ = u.clients.Config.SystemConfig.SetLastUpdateCheckFailedAt(ctx, time.Now())
+	} else {
+		_, _ = u.clients.Config.SystemConfig.SetLastUpdateCheckedAt(ctx, time.Now())
+		u.clearLastUpdateCheckFailedAt(ctx)
+	}
 
+	if shouldForceUpdateCheck {
+		return checkErr
+	}
 	return nil
+}
+
+// clearLastUpdateCheckFailedAt removes a failed check, and only writes the config file when one is set.
+func (u *UpdateNotification) clearLastUpdateCheckFailedAt(ctx context.Context) {
+	lastUpdateCheckFailedAt, err := u.clients.Config.SystemConfig.GetLastUpdateCheckFailedAt(ctx)
+	if err != nil || lastUpdateCheckFailedAt.IsZero() {
+		return
+	}
+	_, _ = u.clients.Config.SystemConfig.SetLastUpdateCheckFailedAt(ctx, time.Time{})
 }
 
 // shouldCheckForUpdate ensures that update checks are only run on supported environments.
@@ -182,7 +237,11 @@ func (u *UpdateNotification) shouldCheckForUpdate(ctx context.Context, shouldFor
 		return true
 	}
 
-	if (u.envDisabled != "" && os.Getenv(u.envDisabled) != "") || !u.enabled || u.isCI() || u.isIgnoredCommand() {
+	if !u.isEnabled() {
+		return false
+	}
+
+	if u.isLastUpdateCheckFailedAtLessThan(ctx, retryHoursToWait) {
 		return false
 	}
 
@@ -193,9 +252,25 @@ func (u *UpdateNotification) shouldCheckForUpdate(ctx context.Context, shouldFor
 	return true
 }
 
+// isEnabled returns false when update checks are skipped by the environment, a flag, or the command.
+func (u *UpdateNotification) isEnabled() bool {
+	// The upgrade command runs its own check and the background update installs one. This
+	// matches the parsed command because os.Args can't tell "slack --verbose upgrade" apart
+	// from other commands.
+	switch u.clients.Config.Command {
+	case AutoUpdateCommandName, "upgrade":
+		return false
+	}
+	return os.Getenv(envSkipUpdate) == "" &&
+		!u.clients.Config.SkipUpdateFlag &&
+		u.clients.Config.TokenFlag == "" &&
+		!isCI() &&
+		!u.isIgnoredCommand()
+}
+
 // isCI returns true when running on a continuous integration service.
 // Borrowed from https://github.com/watson/ci-info/blob/HEAD/index.js
-func (u *UpdateNotification) isCI() bool {
+func isCI() bool {
 	return os.Getenv("CI") != "" || // GitHub Actions, Travis CI, CircleCI, Cirrus CI, GitLab CI, AppVeyor, CodeShip, dsari
 		os.Getenv("BUILD_NUMBER") != "" || // Jenkins, TeamCity
 		os.Getenv("RUN_ID") != "" // TaskCluster, dsari
@@ -236,6 +311,17 @@ func (u *UpdateNotification) isIgnoredCommand() bool {
 		}
 	}
 	return false
+}
+
+// isLastUpdateCheckFailedAtLessThan returns true when the Slack CLI check failed less than the hours parameter ago.
+func (u *UpdateNotification) isLastUpdateCheckFailedAtLessThan(ctx context.Context, hours float64) bool {
+	lastUpdateCheckFailedAt, err := u.clients.Config.SystemConfig.GetLastUpdateCheckFailedAt(ctx)
+	if err != nil || lastUpdateCheckFailedAt.IsZero() {
+		return false
+	}
+
+	sinceLastUpdateCheckFailedAt := time.Since(lastUpdateCheckFailedAt)
+	return sinceLastUpdateCheckFailedAt >= 0 && sinceLastUpdateCheckFailedAt.Hours() < hours
 }
 
 // isLastUpdateCheckedAtGreaterThan returns true when the time since the last update check is greater

@@ -91,7 +91,7 @@ func runDistributeCommand(cmd *cobra.Command, clients *shared.ClientFactory) err
 	ctx := cmd.Context()
 
 	// Get the app selection and accompanying auth from the prompt
-	selectedApp, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selectedApp, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}
@@ -210,10 +210,9 @@ func handleUpdate(
 					return err
 				}
 
-				users := strings.Split(distributeFlags.users, ",")
 				_, _ = clients.IO.WriteOut().Write([]byte(style.Sectionf(style.TextSection{
 					Emoji: "party_popper",
-					Text:  fmt.Sprintf("Function access granted to the provided %s", style.Pluralize("user", "users", len(users))),
+					Text:  fmt.Sprintf("Function access granted to the provided %s", style.Pluralize("user", "users", len(strings.Split(users, ",")))),
 				})))
 			case "remove":
 				err = clients.API().FunctionDistributionRemoveUsers(ctx, functionFlag, app.AppID, users)
@@ -222,7 +221,7 @@ func handleUpdate(
 				}
 				_, _ = clients.IO.WriteOut().Write([]byte(style.Sectionf(style.TextSection{
 					Emoji: "firecracker",
-					Text:  fmt.Sprintf("Function access revoked for the provided %s", style.Pluralize("user", "users", len(users))),
+					Text:  fmt.Sprintf("Function access revoked for the provided %s", style.Pluralize("user", "users", len(strings.Split(users, ",")))),
 				})))
 			}
 			return printDistribution(ctx, cmd, clients, app)

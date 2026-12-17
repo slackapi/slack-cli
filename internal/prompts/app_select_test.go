@@ -285,9 +285,9 @@ func TestPrompt_AppSelectPrompt_TokenAppFlag(t *testing.T) {
 		appFlag           string
 		appStatus         api.GetAppStatusResult
 		appStatusErr      error
-		selectEnvironment AppEnvironmentType
-		selectStatus      AppInstallStatus
-		expectedApp       SelectedApp
+		selectEnvironment types.AppEnvironmentType
+		selectStatus      types.AppInstallStatus
+		expectedApp       types.SelectedApp
 		expectedErr       error
 	}{
 		"error if an error occurred while collecting app info": {
@@ -296,8 +296,8 @@ func TestPrompt_AppSelectPrompt_TokenAppFlag(t *testing.T) {
 			appFlag:      localTeam1UninstalledApp.AppID,
 			appStatus:    api.GetAppStatusResult{},
 			appStatusErr: slackerror.New(slackerror.ErrAppNotFound),
-			selectStatus: ShowAllApps,
-			expectedApp:  SelectedApp{},
+			selectStatus: types.ShowAllApps,
+			expectedApp:  types.SelectedApp{},
 			expectedErr:  slackerror.New(slackerror.ErrAppNotFound),
 		},
 		"error if an uninstalled app is used for an installed only prompt": {
@@ -312,8 +312,8 @@ func TestPrompt_AppSelectPrompt_TokenAppFlag(t *testing.T) {
 				}},
 			},
 			appStatusErr: nil,
-			selectStatus: ShowInstalledAppsOnly,
-			expectedApp:  SelectedApp{},
+			selectStatus: types.ShowInstalledAppsOnly,
+			expectedApp:  types.SelectedApp{},
 			expectedErr:  slackerror.New(slackerror.ErrInstallationRequired),
 		},
 		"returns known information about the requested app": {
@@ -328,8 +328,8 @@ func TestPrompt_AppSelectPrompt_TokenAppFlag(t *testing.T) {
 				}},
 			},
 			appStatusErr: nil,
-			selectStatus: ShowInstalledAppsOnly,
-			expectedApp: SelectedApp{
+			selectStatus: types.ShowInstalledAppsOnly,
+			expectedApp: types.SelectedApp{
 				Auth: fakeAuthsByTeamDomain[team1TeamDomain],
 				App:  deployedTeam1InstalledApp,
 			},
@@ -347,9 +347,9 @@ func TestPrompt_AppSelectPrompt_TokenAppFlag(t *testing.T) {
 				}},
 			},
 			appStatusErr:      nil,
-			selectEnvironment: ShowLocalOnly,
-			selectStatus:      ShowInstalledAndUninstalledApps,
-			expectedApp: SelectedApp{
+			selectEnvironment: types.ShowLocalOnly,
+			selectStatus:      types.ShowInstalledAndUninstalledApps,
+			expectedApp: types.SelectedApp{
 				Auth: fakeAuthsByTeamDomain[team2TeamDomain],
 				App:  deployedTeam2UninstalledApp,
 			},
@@ -375,7 +375,7 @@ func TestPrompt_AppSelectPrompt_TokenAppFlag(t *testing.T) {
 			clients.Config.TokenFlag = tc.tokenFlag
 			clients.Config.AppFlag = tc.appFlag
 
-			selection, err := AppSelectPrompt(ctx, clients, ShowAllEnvironments, tc.selectStatus)
+			selection, err := AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, tc.selectStatus)
 
 			if tc.appStatusErr != nil && assert.Error(t, err) {
 				require.Equal(t, tc.appStatusErr, err)
@@ -421,7 +421,7 @@ func TestPrompt_AppSelectPrompt_GetApps(t *testing.T) {
 		mockTeam2Status               api.GetAppStatusResult
 		mockTeam2StatusAppIDs         []string
 		mockTeam2StatusError          error
-		expectedApps                  map[string]SelectedApp
+		expectedApps                  map[string]types.SelectedApp
 		expectedError                 error
 	}{
 		"returns deployed and local apps with matching auths": {
@@ -454,7 +454,7 @@ func TestPrompt_AppSelectPrompt_GetApps(t *testing.T) {
 					localTeam2InstalledAppStatus,
 				},
 			},
-			expectedApps: map[string]SelectedApp{
+			expectedApps: map[string]types.SelectedApp{
 				deployedTeam1InstalledAppID: {
 					App:  deployedTeam1InstalledApp,
 					Auth: fakeAuthsByTeamDomain[team1TeamDomain],
@@ -517,7 +517,7 @@ func TestPrompt_AppSelectPrompt_GetApps(t *testing.T) {
 			mockEnterprise1SavedAuth: types.SlackAuth{
 				Token: enterprise1Token,
 			},
-			expectedApps: map[string]SelectedApp{
+			expectedApps: map[string]types.SelectedApp{
 				deployedTeam1InstalledAppID: {
 					App: types.App{
 						AppID:         deployedTeam1InstalledAppID,
@@ -552,7 +552,7 @@ func TestPrompt_AppSelectPrompt_GetApps(t *testing.T) {
 				deployedTeam1InstalledAppID,
 			},
 			mockTeam1StatusError: fmt.Errorf("404"),
-			expectedApps: map[string]SelectedApp{
+			expectedApps: map[string]types.SelectedApp{
 				deployedTeam1InstalledAppID: {
 					App: types.App{
 						AppID:         deployedTeam1InstalledAppID,
@@ -656,9 +656,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 		mockFlagApp                string
 		mockFlagTeam               string
 		mockFlagToken              string
-		appPromptConfigEnvironment AppEnvironmentType
+		appPromptConfigEnvironment types.AppEnvironmentType
 		appPromptConfigOptions     []string
-		appPromptConfigStatus      AppInstallStatus
+		appPromptConfigStatus      types.AppInstallStatus
 		appPromptResponseFlag      bool
 		appPromptResponsePrompt    bool
 		appPromptResponseOption    string
@@ -668,7 +668,7 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 		teamPromptResponseOption   string
 		teamPromptResponseIndex    int
 		expectedError              error
-		expectedSelection          SelectedApp
+		expectedSelection          types.SelectedApp
 		expectedStdout             string
 		expectedStderr             string
 	}{
@@ -702,18 +702,18 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 					UserID:     team2UserID,
 				},
 			},
-			appPromptConfigEnvironment: ShowAllEnvironments,
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
 			appPromptConfigOptions: []string{
 				"A1 team1 T1",
 				"A3 team1 T1",
 				"A2 team2 T2",
 				"A4 team2 T2",
 			},
-			appPromptConfigStatus:   ShowInstalledAndUninstalledApps,
+			appPromptConfigStatus:   types.ShowInstalledAndUninstalledApps,
 			appPromptResponsePrompt: true,
 			appPromptResponseOption: "ExampleApplication123",
 			appPromptResponseIndex:  0,
-			expectedSelection: SelectedApp{
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         deployedTeam1InstalledAppID,
 					TeamDomain:    team1TeamDomain,
@@ -726,16 +726,16 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 		"returns new application if selected": {
 			mockAuths:                  fakeAuthsByTeamDomainSlice,
 			mockAppsDeployed:           []types.App{},
-			appPromptConfigEnvironment: ShowHostedOnly,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
 			appPromptConfigOptions: []string{
 				"Create a new app",
 			},
-			appPromptConfigStatus:    ShowInstalledAndNewApps,
+			appPromptConfigStatus:    types.ShowInstalledAndNewApps,
 			appPromptResponsePrompt:  true,
 			appPromptResponseOption:  "Create a new app",
 			teamPromptResponseFlag:   true,
 			teamPromptResponseOption: team1TeamID,
-			expectedSelection: SelectedApp{
+			expectedSelection: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: fakeAuthsByTeamDomain[team1TeamDomain],
 			},
@@ -744,10 +744,10 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 		"errors if installation required and no apps saved": {
 			mockAuths:                  fakeAuthsByTeamDomainSlice,
 			mockAppsDeployed:           []types.App{},
-			appPromptConfigEnvironment: ShowHostedOnly,
-			appPromptConfigStatus:      ShowInstalledAppsOnly,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			appPromptConfigStatus:      types.ShowInstalledAppsOnly,
 			expectedError:              slackerror.New(slackerror.ErrInstallationRequired),
-			expectedSelection:          SelectedApp{},
+			expectedSelection:          types.SelectedApp{},
 		},
 		"errors if creating app while app is saved using selections": {
 			mockAuths: fakeAuthsByTeamDomainSlice,
@@ -758,12 +758,12 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 					TeamID:     team1TeamID,
 				},
 			},
-			appPromptConfigEnvironment: ShowHostedOnly,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
 			appPromptConfigOptions: []string{
 				"A1 team1 T1",
 				"Create a new app",
 			},
-			appPromptConfigStatus:    ShowInstalledAndNewApps,
+			appPromptConfigStatus:    types.ShowInstalledAndNewApps,
 			appPromptResponsePrompt:  true,
 			appPromptResponseIndex:   1,
 			appPromptResponseOption:  "Create a new app",
@@ -779,9 +779,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			mockAuths:                  fakeAuthsByTeamDomainSlice,
 			mockFlagApp:                "deployed",
 			mockFlagTeam:               team1TeamID,
-			appPromptConfigEnvironment: ShowHostedOnly,
-			appPromptConfigStatus:      ShowInstalledAndNewApps,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			appPromptConfigStatus:      types.ShowInstalledAndNewApps,
+			expectedSelection: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: fakeAuthsByTeamDomain[team1TeamDomain],
 			},
@@ -797,9 +797,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                "deployed",
 			mockFlagTeam:               team2TeamID,
-			appPromptConfigEnvironment: ShowHostedOnly,
-			appPromptConfigStatus:      ShowAllApps,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			appPromptConfigStatus:      types.ShowAllApps,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         deployedTeam2UninstalledAppID,
 					TeamDomain:    team2TeamDomain,
@@ -816,9 +816,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                "local",
 			mockFlagTeam:               team2TeamID,
-			appPromptConfigEnvironment: ShowAllEnvironments,
-			appPromptConfigStatus:      ShowInstalledAppsOnly,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
+			appPromptConfigStatus:      types.ShowInstalledAppsOnly,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         localTeam2InstalledAppID,
 					TeamDomain:    team2TeamDomain,
@@ -861,15 +861,15 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 				},
 			},
 			mockFlagApp:                "deploy",
-			appPromptConfigEnvironment: ShowAllEnvironments,
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
 			appPromptConfigOptions: []string{
 				"A1 team1 T1",
 				"A2 team2 T2",
 			},
-			appPromptConfigStatus:   ShowInstalledAndUninstalledApps,
+			appPromptConfigStatus:   types.ShowInstalledAndUninstalledApps,
 			appPromptResponsePrompt: true,
 			appPromptResponseIndex:  1,
-			expectedSelection: SelectedApp{
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         deployedTeam2UninstalledAppID,
 					TeamDomain:    team2TeamDomain,
@@ -910,15 +910,15 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 				},
 			},
 			mockFlagApp:                "local",
-			appPromptConfigEnvironment: ShowAllEnvironments,
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
 			appPromptConfigOptions: []string{
 				"A3 team1 T1",
 				"A4 team2 T2",
 			},
-			appPromptConfigStatus:   ShowInstalledAndUninstalledApps,
+			appPromptConfigStatus:   types.ShowInstalledAndUninstalledApps,
 			appPromptResponsePrompt: true,
 			appPromptResponseIndex:  1,
-			expectedSelection: SelectedApp{
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         localTeam2InstalledAppID,
 					IsDev:         true,
@@ -942,8 +942,8 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 				},
 			},
 			mockFlagApp:                localTeam1UninstalledAppID,
-			appPromptConfigEnvironment: ShowAllEnvironments,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         localTeam1UninstalledAppID,
 					IsDev:         true,
@@ -966,9 +966,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                deployedTeam1InstalledAppID,
 			mockFlagTeam:               team1TeamID,
-			appPromptConfigEnvironment: ShowHostedOnly,
-			appPromptConfigStatus:      ShowAllApps,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			appPromptConfigStatus:      types.ShowAllApps,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         deployedTeam1InstalledAppID,
 					TeamDomain:    team1TeamDomain,
@@ -989,9 +989,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                deployedTeam1InstalledAppID,
 			mockFlagTeam:               team1TeamDomain,
-			appPromptConfigEnvironment: ShowAllEnvironments,
-			appPromptConfigStatus:      ShowAllApps,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
+			appPromptConfigStatus:      types.ShowAllApps,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         deployedTeam1InstalledAppID,
 					TeamDomain:    team1TeamDomain,
@@ -1016,7 +1016,7 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                deployedTeam1InstalledAppID,
 			mockFlagTeam:               team2TeamID,
-			appPromptConfigEnvironment: ShowHostedOnly,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
 			expectedError:              slackerror.New(slackerror.ErrAppNotFound),
 		},
 		"returns selection for app environment flag and team id flag": {
@@ -1039,9 +1039,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                "local",
 			mockFlagTeam:               team1TeamID,
-			appPromptConfigEnvironment: ShowAllEnvironments,
-			appPromptConfigStatus:      ShowAllApps,
-			expectedSelection: SelectedApp{
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
+			appPromptConfigStatus:      types.ShowAllApps,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         localTeam1UninstalledAppID,
 					IsDev:         true,
@@ -1066,49 +1066,49 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			},
 			mockFlagApp:                "local",
 			mockFlagTeam:               "TNOTFOUND",
-			appPromptConfigEnvironment: ShowAllEnvironments,
-			appPromptConfigStatus:      ShowAllApps,
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
+			appPromptConfigStatus:      types.ShowAllApps,
 			expectedError:              slackerror.New(slackerror.ErrTeamNotFound),
 		},
 		"errors if deployed app environment flag for local app prompt": {
 			mockFlagApp:                "deploy",
-			appPromptConfigEnvironment: ShowLocalOnly,
+			appPromptConfigEnvironment: types.ShowLocalOnly,
 			expectedError:              slackerror.New(slackerror.ErrDeployedAppNotSupported),
 		},
 		"errors if local app environment flag for deployed app prompt": {
 			mockFlagApp:                "local",
-			appPromptConfigEnvironment: ShowHostedOnly,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
 			expectedError:              slackerror.New(slackerror.ErrLocalAppNotSupported),
 		},
 		"errors if deployed app environment flag and team id flag for local app prompt": {
 			mockFlagApp:                "deployed",
 			mockFlagTeam:               team1TeamID,
-			appPromptConfigEnvironment: ShowLocalOnly,
-			appPromptConfigStatus:      ShowInstalledAndNewApps,
+			appPromptConfigEnvironment: types.ShowLocalOnly,
+			appPromptConfigStatus:      types.ShowInstalledAndNewApps,
 			expectedError:              slackerror.New(slackerror.ErrDeployedAppNotSupported),
 		},
 		"errors if local app environment flag and team id flag for hosted app prompt": {
 			mockFlagApp:                "local",
 			mockFlagTeam:               team1TeamID,
-			appPromptConfigEnvironment: ShowHostedOnly,
-			appPromptConfigStatus:      ShowInstalledAndNewApps,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			appPromptConfigStatus:      types.ShowInstalledAndNewApps,
 			expectedError:              slackerror.New(slackerror.ErrLocalAppNotSupported),
 		},
 		"errors if team id flag does not have authorization": {
 			mockAuths:                  []types.SlackAuth{fakeAuthsByTeamDomain[team2TeamDomain]},
 			mockFlagTeam:               team1TeamID,
-			appPromptConfigEnvironment: ShowHostedOnly,
-			appPromptConfigStatus:      ShowInstalledAndNewApps,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			appPromptConfigStatus:      types.ShowInstalledAndNewApps,
 			expectedError:              slackerror.New(slackerror.ErrTeamNotFound),
 		},
 		"returns selection for token flag and app id flag of an unsaved local app": {
 			mockAuthWithToken:     fakeAuthsByTeamDomain[team2TeamDomain],
 			mockFlagApp:           localTeam2InstalledAppID,
 			mockFlagToken:         fakeAuthsByTeamDomain[team2TeamDomain].Token,
-			appPromptConfigStatus: ShowInstalledAppsOnly,
-			// ShowLocalOnly checks that unsaved apps can be selected with flags
-			appPromptConfigEnvironment: ShowLocalOnly,
-			expectedSelection: SelectedApp{
+			appPromptConfigStatus: types.ShowInstalledAppsOnly,
+			// types.ShowLocalOnly checks that unsaved apps can be selected with flags
+			appPromptConfigEnvironment: types.ShowLocalOnly,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:      localTeam2InstalledAppID,
 					TeamDomain: team2TeamDomain,
@@ -1126,9 +1126,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			mockAuthWithToken:          fakeAuthsByTeamDomain[team1TeamDomain],
 			mockFlagApp:                deployedTeam1InstalledAppID,
 			mockFlagToken:              fakeAuthsByTeamDomain[team1TeamDomain].Token,
-			appPromptConfigStatus:      ShowAllApps,
-			appPromptConfigEnvironment: ShowAllEnvironments,
-			expectedSelection: SelectedApp{
+			appPromptConfigStatus:      types.ShowAllApps,
+			appPromptConfigEnvironment: types.ShowAllEnvironments,
+			expectedSelection: types.SelectedApp{
 				App: types.App{
 					AppID:         deployedTeam1InstalledAppID,
 					TeamDomain:    team1TeamDomain,
@@ -1145,9 +1145,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			mockAuthWithTeamIDTeamID:   team1TeamID,
 			mockFlagTeam:               team1TeamID,
 			mockFlagToken:              fakeAuthsByTeamDomain[team1TeamDomain].Token,
-			appPromptConfigStatus:      ShowInstalledAndNewApps,
-			appPromptConfigEnvironment: ShowHostedOnly,
-			expectedSelection: SelectedApp{
+			appPromptConfigStatus:      types.ShowInstalledAndNewApps,
+			appPromptConfigEnvironment: types.ShowHostedOnly,
+			expectedSelection: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: fakeAuthsByTeamDomain[team1TeamDomain],
 			},
@@ -1161,9 +1161,9 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			mockAuthWithTeamIDTeamID:   team1TeamID,
 			mockFlagTeam:               team1TeamID,
 			mockFlagToken:              fakeAuthsByTeamDomain[team1TeamDomain].Token,
-			appPromptConfigStatus:      ShowAllApps,
-			appPromptConfigEnvironment: ShowLocalOnly,
-			expectedSelection: SelectedApp{
+			appPromptConfigStatus:      types.ShowAllApps,
+			appPromptConfigEnvironment: types.ShowLocalOnly,
+			expectedSelection: types.SelectedApp{
 				App:  localTeam1UninstalledApp,
 				Auth: fakeAuthsByTeamDomain[team1TeamDomain],
 			},
@@ -1177,7 +1177,7 @@ func TestPrompt_AppSelectPrompt(t *testing.T) {
 			mockAuthWithTeamIDError:  slackerror.New(slackerror.ErrCredentialsNotFound),
 			mockAuthWithTeamIDTeamID: mock.Anything,
 			mockFlagToken:            fakeAuthsByTeamDomain[team2TeamDomain].Token,
-			expectedSelection: SelectedApp{
+			expectedSelection: types.SelectedApp{
 				App:  localTeam2InstalledApp,
 				Auth: fakeAuthsByTeamDomain[team2TeamDomain],
 			},
@@ -1457,7 +1457,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 	orgGrant := "T123"
 
 	tests := map[string]struct {
-		app                  *SelectedApp
+		app                  *types.SelectedApp
 		mockPrompt           func(clientsMock *shared.ClientsMock)
 		inputGrant           string
 		expectedGrant        string
@@ -1465,7 +1465,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 		firstPromptOptionAll bool
 	}{
 		"Workspace grant can be used for new org apps": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -1473,7 +1473,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant: orgGrant,
 		},
 		"Workspace grant can be used for uninstalled org apps": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.App{InstallStatus: types.AppStatusUninstalled, TeamID: "E123"},
 				Auth: types.SlackAuth{},
 			},
@@ -1481,7 +1481,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant: orgGrant,
 		},
 		"Workspace grant should not be used for non-org apps": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: false},
 			},
@@ -1489,7 +1489,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant: "",
 		},
 		"Workspace grant 'all' not overwritten": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -1497,7 +1497,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant: "all",
 		},
 		"Workspace grant can be used with an uninstalled org app if the grant is equal to the app's current grant": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App: types.App{
 					InstallStatus: types.AppStatusUninstalled,
 					TeamID:        "E123",
@@ -1509,7 +1509,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant: "T1",
 		},
 		"Workspace grant cannot be used with installed org app if different from app's current grants": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App: types.App{
 					AppID:         "A123",
 					InstallStatus: types.AppStatusInstalled,
@@ -1524,7 +1524,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 				WithMessage("A different org workspace grant already exists for installed app 'A123'\n   Workspace Grant: T1"),
 		},
 		"Prompt user; 'all workspaces' is last option": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -1549,7 +1549,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant:        "T2",
 		},
 		"Prompt user; 'all workspaces' is first option": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -1574,7 +1574,7 @@ func Test_ValidateGetOrgWorkspaceGrant(t *testing.T) {
 			expectedGrant:        "T2",
 		},
 		"Prompt user; select 'all workspaces'": {
-			app: &SelectedApp{
+			app: &types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -1902,6 +1902,94 @@ func Test_getAuths_NoWorkspacesConnected(t *testing.T) {
 				assert.Equal(t, team1TeamID, auths[0].TeamID)
 				// Verify the welcome message was printed
 				assert.Contains(t, clientsMock.GetStdoutOutput(), "No workspaces connected")
+			}
+		})
+	}
+}
+
+func Test_teamSelectPrompt(t *testing.T) {
+	teamA1 := types.SlackAuth{TeamDomain: "alpha", TeamID: "T001", Token: "xoxp-a1"}
+	teamA2 := types.SlackAuth{TeamDomain: "alpha", TeamID: "T002", Token: "xoxp-a2"}
+	teamB := types.SlackAuth{TeamDomain: "beta", TeamID: "T003", Token: "xoxp-b"}
+	tests := map[string]struct {
+		auths          []types.SlackAuth
+		authsErr       error
+		selection      iostreams.SelectPromptResponse
+		selectionErr   error
+		expectedLabels []string
+		expectedAuth   types.SlackAuth
+		expectedErr    string
+	}{
+		"sorts teams by domain then ID and returns the prompted team": {
+			auths:     []types.SlackAuth{teamB, teamA2, teamA1},
+			selection: iostreams.SelectPromptResponse{Prompt: true, Index: 1},
+			expectedLabels: []string{
+				"alpha " + style.Secondary("T001"),
+				"alpha " + style.Secondary("T002"),
+				"beta " + style.Secondary("T003"),
+			},
+			expectedAuth: teamA2,
+		},
+		"returns the team whose domain matches the team flag": {
+			auths:        []types.SlackAuth{teamA1, teamB},
+			selection:    iostreams.SelectPromptResponse{Flag: true, Option: "beta"},
+			expectedAuth: teamB,
+		},
+		"returns the team whose ID matches the team flag": {
+			auths:        []types.SlackAuth{teamA1, teamA2},
+			selection:    iostreams.SelectPromptResponse{Flag: true, Option: "T002"},
+			expectedAuth: teamA2,
+		},
+		"errors when no team matches the team flag": {
+			auths:       []types.SlackAuth{teamA1, teamB},
+			selection:   iostreams.SelectPromptResponse{Flag: true, Option: "gamma"},
+			expectedErr: slackerror.ErrCredentialsNotFound,
+		},
+		"errors when neither a flag nor a prompt chose a team": {
+			auths:       []types.SlackAuth{teamA1},
+			selection:   iostreams.SelectPromptResponse{},
+			expectedErr: slackerror.ErrTeamNotFound,
+		},
+		"returns the error from the select prompt": {
+			auths:        []types.SlackAuth{teamA1},
+			selectionErr: slackerror.New(slackerror.ErrProcessInterrupted),
+			expectedErr:  slackerror.ErrProcessInterrupted,
+		},
+		"returns the error from listing saved teams": {
+			authsErr:    slackerror.New(slackerror.ErrCredentialsNotFound),
+			expectedErr: slackerror.ErrCredentialsNotFound,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Auth.On(Auths, mock.Anything).Return(tc.auths, tc.authsErr)
+			clientsMock.IO.On(
+				SelectPrompt,
+				mock.Anything,
+				"Choose a team",
+				mock.Anything,
+				mock.Anything,
+			).Return(tc.selection, tc.selectionErr)
+			clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{}, nil)
+			clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			auth, err := teamSelectPrompt(ctx, clients)
+
+			if tc.expectedErr != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedErr, slackerror.ToSlackError(err).Code)
+				clientsMock.Auth.AssertNotCalled(t, "SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedAuth, auth)
+			clientsMock.Auth.AssertCalled(t, "SetSelectedAuth", mock.Anything, tc.expectedAuth, mock.Anything, mock.Anything)
+			if tc.expectedLabels != nil {
+				clientsMock.IO.AssertCalled(t, SelectPrompt, mock.Anything, "Choose a team", tc.expectedLabels, mock.Anything)
 			}
 		})
 	}

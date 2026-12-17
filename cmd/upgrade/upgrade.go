@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/slackapi/slack-cli/internal/update"
@@ -45,6 +46,9 @@ func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 			"To suppress update checks entirely on other commands, use",
 			"--skip-update or set SLACK_SKIP_UPDATE.",
 			"",
+			"With the auto-update experiment, a Slack CLI from the installation",
+			"scripts updates without a prompt, in non-interactive environments too.",
+			"",
 			fmt.Sprintf(`The changelog can be found at {{LinkText "%s"}}`, changelogURL),
 		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
@@ -56,24 +60,27 @@ func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 	}
 }
 
-// checkForUpdates will check for CLI/SDK updates and print a message when no updates are available.
-// When there are updates, the function will *not* print a message because the root command handles printing update notifications.
+// checkForUpdates will check for CLI/SDK updates and print a notice for each update, which can prompt to install it.
+// When no updates are available, it prints a message that everything is up-to-date.
 func checkForUpdates(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	ctx := cmd.Context()
-	updateNotification := update.New(clients, version.Raw(), "SLACK_SKIP_UPDATE")
+	updateNotification := update.New(clients, version.Raw())
 
-	// TODO(@mbrooks) This update check is happening at the same time as the root command's `CheckForUpdateInBackground`.
-	//                The difference between the two is that this update check is forced while the root command runs every 24 hours.
-	//                If both find an update, only 1 notification is displayed.
-	//                How can we improve this to avoid doing 2 update network requests/checks?
-	//
 	// Force an update check that is blocking and synchronous
-	if err := updateNotification.CheckForUpdate(ctx, true); err != nil {
+	checkErr := updateNotification.CheckForUpdate(ctx, true)
+
+	var err error
+	if clients.Config.WithExperimentOn(experiment.AutoUpdate) {
+		err = updateNotification.InstallUpdates(cmd)
+	} else {
+		err = updateNotification.PrintAndPromptUpdates(cmd)
+	}
+	if err != nil {
 		return err
 	}
-
-	// Update notification messages are printed by the root command's persistent post-run (cmd/root.go).
-	// So this command only needs to print a message when everything is up-to-date.
+	if checkErr != nil {
+		return checkErr
+	}
 	if updateNotification.HasUpdate() {
 		return nil
 	}

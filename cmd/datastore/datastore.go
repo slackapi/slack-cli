@@ -20,16 +20,12 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/goutils"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
 )
-
-// appSelectPromptFunc is a handle to the AppSelectPrompt that can be mocked in tests
-var appSelectPromptFunc = prompts.AppSelectPrompt
 
 var datastoreFlag string
 var datastoreUsage = "the datastore used to store items"
@@ -156,7 +152,7 @@ func datastoreExpressionRemediation(command string, isEmpty bool) string {
 }
 
 // printDatastoreExpressionMarshal displays a message with the query encoded as JSON
-func printDatastoreExpressionMarshal(ctx context.Context, clients *shared.ClientFactory, query interface{}) error {
+func printDatastoreExpressionMarshal(ctx context.Context, clients *shared.ClientFactory, query any) error {
 	expression, err := goutils.JSONMarshalUnescaped(query)
 	if err != nil {
 		return err

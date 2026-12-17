@@ -61,6 +61,12 @@ type ClientFactory struct {
 	// Os are a group of operating system functions following the `os` interface that are shared by all packages and enables testing & mocking
 	Os types.Os
 
+	// Prompts ask for input with interactive prompts. The root command sets it, because the prompts package imports this one
+	Prompts Prompts
+
+	// RootCleanupMutex keeps two root command cleanups from running at the same time, since both a process interrupt and the command finishing can start one
+	RootCleanupMutex sync.Mutex
+
 	// CleanupWaitGroup is a group of wait groups shared by all packages and allow functions to cleanup before the process terminates
 	CleanupWaitGroup sync.WaitGroup
 }
@@ -309,11 +315,6 @@ func (c *ClientFactory) InitSDKConfigFromJSON(ctx context.Context, configFileByt
 	c.IO.PrintDebug(ctx, "initialized SDK CLI config: %+v", c.SDKConfig)
 
 	return nil
-}
-
-// DebugMode is an example of defining a functional options helper
-func DebugMode(c *ClientFactory) {
-	c.Config.DebugEnabled = true
 }
 
 // getDevHostname returns the hostname of the given URL if it is dev or a numbered dev instance

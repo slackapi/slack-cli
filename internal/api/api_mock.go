@@ -191,6 +191,13 @@ func (m *APIMock) AppsAuthExternalSelectAuth(ctx context.Context, token, appID, 
 	return args.Error(0)
 }
 
+// FeedbackClient
+
+func (m *APIMock) SendFeedback(ctx context.Context, token string, req FeedbackRequest) error {
+	args := m.Called(ctx, token, req)
+	return args.Error(0)
+}
+
 // FunctionDistributionClient
 
 func (m *APIMock) FunctionDistributionList(ctx context.Context, callbackID, appID string) (types.Permission, []types.FunctionDistributionUser, error) {
@@ -228,6 +235,22 @@ func (m *APIMock) DeleteSandbox(ctx context.Context, token, sandboxID string) er
 func (m *APIMock) ListSandboxes(ctx context.Context, token string, status string) ([]types.Sandbox, error) {
 	args := m.Called(ctx, token, status)
 	return args.Get(0).([]types.Sandbox), args.Error(1)
+}
+
+func (m *APIMock) SandboxLogin(ctx context.Context, token, sandboxTeamID string) (*SandboxLoginResult, error) {
+	args := m.Called(ctx, token, sandboxTeamID)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*SandboxLoginResult), args.Error(1)
+}
+
+func (m *APIMock) Signup(ctx context.Context, token string, req SignupRequest) (*SignupResponse, error) {
+	args := m.Called(ctx, token, req)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*SignupResponse), args.Error(1)
 }
 
 // DatastoresClient
@@ -389,8 +412,14 @@ func (m *APIMock) DeveloperAppInstall(ctx context.Context, IO iostreams.IOStream
 
 // DocsClient
 
-func (m *APIMock) DocsSearch(ctx context.Context, query string, limit int, category string) (*DocsSearchResponse, error) {
-	args := m.Called(ctx, query, limit, category)
+// DocsGetPage mocks fetching the markdown of a docs page
+func (m *APIMock) DocsGetPage(ctx context.Context, path string) (string, error) {
+	args := m.Called(ctx, path)
+	return args.String(0), args.Error(1)
+}
+
+func (m *APIMock) DocsSearch(ctx context.Context, query string, limit int, category string, hidePinned bool) (*DocsSearchResponse, error) {
+	args := m.Called(ctx, query, limit, category, hidePinned)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

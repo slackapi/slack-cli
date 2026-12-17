@@ -20,16 +20,13 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
-	"github.com/slackapi/slack-cli/internal/prompts"
+	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
 )
-
-// Handle to function used for testing
-var unlinkAppSelectPromptFunc = prompts.AppSelectPrompt
 
 // NewUnlinkCommand returns a new Cobra command for unlinking apps
 func NewUnlinkCommand(clients *shared.ClientFactory) *cobra.Command {
@@ -84,7 +81,7 @@ func UnlinkCommandRunE(ctx context.Context, clients *shared.ClientFactory, cmd *
 	clients.IO.PrintTrace(ctx, slacktrace.AppUnlinkStart)
 
 	// Get the app selection from the flag or prompt
-	selection, err := unlinkAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return types.App{}, err
 	}
@@ -101,7 +98,10 @@ func UnlinkCommandRunE(ctx context.Context, clients *shared.ClientFactory, cmd *
 
 	// Confirm with user unless --force flag is used
 	if !clients.Config.ForceFlag {
-		proceed, err := clients.IO.ConfirmPrompt(ctx, "Are you sure you want to unlink this app?", false)
+		proceed, err := clients.IO.ConfirmPrompt(ctx, "Are you sure you want to unlink this app?", iostreams.ConfirmPromptConfig{
+			Default: false,
+			Flag:    clients.Config.Flags.Lookup("force"),
+		})
 		if err != nil {
 			return types.App{}, err
 		}

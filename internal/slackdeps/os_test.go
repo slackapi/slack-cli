@@ -16,10 +16,34 @@ package slackdeps
 
 import (
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/stretchr/testify/require"
 )
+
+func Test_Os_Chdir(t *testing.T) {
+	startingDir, err := os.Getwd()
+	require.NoError(t, err)
+	dir := t.TempDir()
+	t.Cleanup(func() { _ = os.Chdir(startingDir) })
+	o := NewOs()
+	require.NoError(t, o.Chdir(dir))
+	workingDir, err := os.Getwd()
+	require.NoError(t, err)
+	expectedDir, err := filepath.EvalSymlinks(dir)
+	require.NoError(t, err)
+	actualDir, err := filepath.EvalSymlinks(workingDir)
+	require.NoError(t, err)
+	require.Equal(t, expectedDir, actualDir)
+}
+
+func Test_Os_Executable(t *testing.T) {
+	o := NewOs()
+	path, err := o.Executable()
+	require.NoError(t, err)
+	require.NotEmpty(t, path)
+}
 
 func Test_Os_GetExecutionDir(t *testing.T) {
 	tests := map[string]struct {

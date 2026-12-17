@@ -18,10 +18,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
 	"strings"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/cmd/app"
 	"github.com/slackapi/slack-cli/internal/api"
 	internalapp "github.com/slackapi/slack-cli/internal/app"
@@ -30,12 +30,12 @@ import (
 	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/spf13/afero"
 	"github.com/spf13/cobra"
 )
@@ -52,7 +52,6 @@ type createCmdFlags struct {
 
 var createFlags createCmdFlags
 
-var createAppSelectPromptFunc = prompts.AppSelectPrompt
 var workspaceInstallAppFunc = app.RunAddCommand
 var createPromptShouldRetryWithInteractivityFunc = promptShouldRetryCreateWithInteractivity
 
@@ -68,9 +67,13 @@ func NewCreateCommand(clients *shared.ClientFactory) *cobra.Command {
 			{Command: "trigger create", Meaning: "Create a trigger by selecting an app and trigger definition"},
 			{Command: "trigger create --trigger-def \"triggers/shortcut_trigger.ts\"", Meaning: "Create a trigger from a definition file"},
 			{Command: "trigger create --workflow \"#/workflows/my_workflow\"", Meaning: "Create a trigger for a workflow"},
+			{Command: "trigger create --manifest-source=local", Meaning: "Create a trigger and use the project manifest if an install is needed"},
 		}),
 		PreRunE: func(cmd *cobra.Command, args []string) error {
 			clients.Config.SetFlags(cmd)
+			if err := cmdutil.ValidateManifestSourceFlag(clients); err != nil {
+				return err
+			}
 			return cmdutil.IsValidProjectDirectory(clients)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -85,16 +88,17 @@ func NewCreateCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd.Flags().BoolVar(&createFlags.interactivity, "interactivity", false, "when used with --workflow, adds a\n  \"slack#/types/interactivity\" parameter\n  to the trigger with the name specified\n  by --interactivity-name")
 	cmd.Flags().StringVar(&createFlags.interactivityName, "interactivity-name", "interactivity", "when used with --interactivity, specifies\n  the name of the interactivity parameter\n  to use")
 	cmd.Flags().StringVar(&createFlags.orgGrantWorkspaceID, cmdutil.OrgGrantWorkspaceFlag, "", cmdutil.OrgGrantWorkspaceDescription())
+	cmd.Flags().StringVar(&clients.Config.ManifestSourceFlag, "manifest-source", "", "resolve manifest differences using this source (local or remote)")
 	return &cmd
 }
 
 func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	var ctx = cmd.Context()
-	var span, _ = opentracing.StartSpanFromContext(ctx, "cmd.triggers.create")
-	defer span.Finish()
+	_, span := tracer.Start(ctx, "cmd.triggers.create")
+	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
-	selection, err := createAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAndNewApps)
 	if err != nil {
 		return err
 	}
@@ -200,8 +204,10 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 }
 
 // promptShouldInstallAndRetry will prompt to re-install the app to apply any local code changes before attempting to create the trigger
-func promptShouldInstallAndRetry(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, selectedApp prompts.SelectedApp, token string, triggerArg api.TriggerRequest) (types.DeployedTrigger, bool, error) {
-	shouldRetry, err := clients.IO.ConfirmPrompt(ctx, "Re-install app to apply local file changes and try again?", true)
+func promptShouldInstallAndRetry(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, selectedApp types.SelectedApp, token string, triggerArg api.TriggerRequest) (types.DeployedTrigger, bool, error) {
+	shouldRetry, err := clients.IO.ConfirmPrompt(ctx, "Re-install app to apply local file changes and try again?", iostreams.ConfirmPromptConfig{
+		Default: true,
+	})
 	if err != nil {
 		return types.DeployedTrigger{}, false, err
 	}
@@ -284,7 +290,9 @@ func promptShouldRetryWithInteractivity(promptMsg string, cmd *cobra.Command, IO
 		},
 	}))
 
-	return IO.ConfirmPrompt(ctx, promptMsg, true)
+	return IO.ConfirmPrompt(ctx, promptMsg, iostreams.ConfirmPromptConfig{
+		Default: true,
+	})
 }
 
 func triggerRequestFromFlags(flags createCmdFlags, isDev bool) api.TriggerRequest {
@@ -317,9 +325,7 @@ func triggerRequestViaHook(ctx context.Context, clients *shared.ClientFactory, p
 		Args: map[string]string{"source": path},
 		Env:  map[string]string{},
 	}
-	for name, val := range clients.Config.ManifestEnv {
-		hookExecOpts.Env[name] = val
-	}
+	maps.Copy(hookExecOpts.Env, clients.Config.ManifestEnv)
 	triggerDefAsStr, err := clients.HookExecutor.Execute(
 		ctx,
 		hookExecOpts,

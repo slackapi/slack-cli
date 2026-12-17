@@ -88,13 +88,6 @@ type TriggerAccess struct {
 	UserIDs []string `json:"user_ids,omitempty" yaml:"user_ids,omitempty"`
 }
 
-type TriggerSyncOptions struct {
-	App        App
-	DeleteAll  bool
-	Manifest   AppManifest
-	AuthTokens string
-}
-
 type TriggerWorkflow struct {
 	ID          string `json:"id"`
 	CallbackID  string `json:"callback_id"`

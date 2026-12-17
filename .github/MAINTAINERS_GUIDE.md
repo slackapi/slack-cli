@@ -219,7 +219,6 @@ Certain things are common during development and require a few commands.
 - [Running](#running)
   - [Setting a global alias](#setting-a-global-alias)
 - [Generating documentation](#generating-documentation)
-  - [Synchronizing changes upstream](#synchronizing-changes-upstream)
 - [Versioning](#versioning)
 - [Updating](#updating)
   - [Bumping the Golang version](#bumping-the-golang-version)
@@ -447,31 +446,12 @@ slack-cli-local --version
 
 ### Generating documentation
 
-You can generate documentation for all commands in the `docs/` directory with:
+You can generate the reference docs for all commands and errors in the
+`docs/reference/` directory with:
 
 ```zsh
-slack docgen
+make docs
 ```
-
-#### Synchronizing changes upstream
-
-Automated workflows run on documentation changes to [sync][sync] files between
-this project and the documentation build.
-
-A GitHub application called [`@slackapi[bot]`][github-app-docs] mirrors changes
-to these files and requires certain permissions:
-
-- **Actions**: Read and write
-- **Contents**: Read and write
-- **Metadata**: Read
-- **Pull requests**: Read and write
-
-Access to both this project repo and documentation repo must also be granted.
-
-Credentials and secrets for the app can be stored as the following variables:
-
-- `GH_APP_ID_DOCS`
-- `GH_APP_PRIVATE_KEY_DOCS`
 
 ### Versioning
 
@@ -500,6 +480,35 @@ for download with the installation scripts. Check out
 [Development Build](#development-build).
 
 Internal runbooks detail the process for official releases of stable versions.
+
+### Updating changesets
+
+This project uses [Changesets](https://github.com/changesets/changesets) to track changes and automate the release pull request.
+
+Each changeset describes a change to the CLI and its [semver][semver] impact, and a new changeset should be added when updating the CLI with some change that affects developers:
+
+```zsh
+npm ci
+npx changeset add
+```
+
+Alternatively, hand-write a file named `.changeset/<anything>.md`, with this format:
+
+```md
+---
+"slack-cli": minor
+---
+
+The `slack example` command now does something new
+```
+
+The frontmatter key is always `"slack-cli"`; the value is the [semver][semver] bump level, like `patch`, `minor`, or `major`, following the [versioning](#versioning) rules. The body becomes the changelog entry, so write it for a reader of the release notes.
+
+Updates to documentation, tests, or CI might not require new entries.
+
+Changes behind an experiment flag don't include a changeset or the `changelog` label, since experiments aren't documented. The pull request that removes the experiment adds the changeset.
+
+When a PR containing changesets is merged to `main`, a draft release PR is opened or updated using [changesets/action](https://github.com/changesets/action) which consumes the pending changesets, bumps the version in `package.json`, updates the `CHANGELOG.md`, and regenerates the docs with `make rc` in preparation to release. Merging the release PR tags the version and publishes its GitHub release with the new `CHANGELOG.md` section, which starts the production build.
 
 ### Updating
 
@@ -562,6 +571,17 @@ go mod graph | grep <module name>
 
 Conventions for how commands handle inputs and format outputs are documented in
 the [style guide][style-guide].
+
+#### Doc comments
+
+Each function and method declaration, exported or unexported, gets a doc comment that starts with its name and says what it does or why, beyond what the name and signature already show:
+
+```go
+// parseParams converts key=value arguments into url.Values
+func parseParams(params []string) (url.Values, error) {
+```
+
+A comment that only repeats the name, like `// getAppName gets the app name`, adds nothing: describe the inputs, outputs, edge cases or reason instead. Test functions, `Test_*` and older `TestXxx` alike, skip the doc comment, since their names follow the [test naming conventions](#test-naming-conventions). Comments inside function bodies stay rare: prefer a clearer variable or function name, unless a new function would be harder to follow than the inline code.
 
 ### Deprecating features and flags
 
@@ -800,7 +820,7 @@ Steps to triage a pull request:
         API Docs release notes
       - Learn about labels in the [Issue management section](#issue-management)
    2. A semver label
-      - Semver labels are used to determine the next release's version
+      - Semver labels match the bump level of the pull request's changesets, which decide the next release's version
       - Example: `semver:major`, `semver:minor`, or `semver:patch`
       - Learn more about semver in the [Versioning section](#versioning)
 4. **Milestone**:
@@ -847,7 +867,6 @@ When in doubt, find the other maintainers and ask.
 [contributing]: ./CONTRIBUTING.md
 [dev-release]: https://github.com/slackapi/slack-cli/releases/tag/dev-build
 [effective-go]: https://golang.org/doc/effective_go
-[github-app-docs]: https://github.com/apps/slackapi
 [github-app-releaser]: https://github.com/apps/slack-cli-releaser
 [goinstaller]: https://go.dev/doc/install
 [golang]: https://golang.org/
@@ -865,7 +884,6 @@ When in doubt, find the other maintainers and ask.
 [scripts]: ../scripts
 [semver]: https://semver.org/
 [style-guide]: ./STYLE_GUIDE.md
-[sync]: https://github.com/slackapi/slack-cli/blob/main/.github/workflows/sync-docs-from-cli-repo.yml
 [vscode]: https://github.com/slackapi/slack-cli/blob/main/.vscode/settings.json
 [wf-dependencies]: ./workflows/dependencies.yml
 [wf-milestone]: ./workflows/milestone.yml

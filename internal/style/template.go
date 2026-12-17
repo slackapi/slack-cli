@@ -25,7 +25,7 @@ import (
 // TemplateData contains any optional values to include in the formatted message
 //
 // Note: A custom template function should also be added for custom values
-type TemplateData map[string]interface{}
+type TemplateData map[string]any
 
 // getTemplateFuncs returns custom functions that format data within templates
 //
@@ -145,6 +145,7 @@ func getTemplateFuncs() template.FuncMap {
 			}
 			return Darken(text)
 		},
+		"FlagUsages": FlagUsages,
 		"ToFlags": func(text string) string {
 			if !isLipglossEnabled {
 				return text

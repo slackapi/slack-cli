@@ -25,7 +25,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/pkg/datastore"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -75,7 +74,7 @@ func NewUpdateCommand(clients *shared.ClientFactory) *cobra.Command {
 			}
 
 			// Get the selection and auth selection from the flag or prompt
-			selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+			selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 			if err != nil {
 				return err
 			}
@@ -196,7 +195,7 @@ func promptDatastoreUpdateRequest(
 	// Gather necessary information for the expression
 	fields := yaml.Datastores[query.Datastore].Attributes
 	if len(fields) > 0 {
-		query.Item = make(map[string]interface{})
+		query.Item = make(map[string]any)
 	}
 
 	// Prompt for the primary key first

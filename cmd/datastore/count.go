@@ -22,7 +22,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -113,7 +112,7 @@ func runCountCommandFunc(
 	}
 
 	// Get the app from the flag or prompt
-	selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}
@@ -230,7 +229,7 @@ func promptDatastoreCountRequest(
 	}
 
 	if len(attributes) > 0 {
-		count.ExpressionAttributes = make(map[string]interface{})
+		count.ExpressionAttributes = make(map[string]any)
 	}
 
 	// Prompt for individual attribute selections or gather from the flag
@@ -260,7 +259,7 @@ func promptDatastoreCountRequest(
 	}
 
 	if len(values) > 0 {
-		count.ExpressionValues = make(map[string]interface{})
+		count.ExpressionValues = make(map[string]any)
 	}
 	for _, value := range values {
 		field := strings.TrimPrefix(value, ":")

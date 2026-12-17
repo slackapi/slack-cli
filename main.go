@@ -18,10 +18,8 @@ import (
 	"context"
 	"os"
 	"runtime/debug"
-	"strings"
 
 	"github.com/google/uuid"
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/cmd"
 	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/iostreams"
@@ -31,7 +29,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/slackapi/slack-cli/internal/useragent"
 	"github.com/slackapi/slack-cli/internal/version"
-	"github.com/uber/jaeger-client-go"
+	"go.opentelemetry.io/otel/attribute"
 )
 
 func main() {
@@ -44,9 +42,8 @@ func main() {
 	//      - This would allow us to choose the correct API host based on flags
 	//      - Uncomment `isDevTarget` if we refactor to cmd/root.go and update to call `ResolveAPIHost`
 	// var isDevTarget = shared.NewClientFactory().AuthClient().UserDefaultAuthIsProd(ctx) // TODO - hack, remove shared.clients
-	var jaegerCloser, tracer = tracer.SetupTracer(false) // Always setup open tracing on prod
-	defer jaegerCloser.Close()
-	ctx = slackcontext.SetOpenTracingTracer(ctx, tracer)
+	isDevTarget := false
+	traceCloser := tracer.SetupTracer(isDevTarget)
 
 	// Set context values
 	sessionID := uuid.New().String()
@@ -55,26 +52,31 @@ func main() {
 	ctx = slackcontext.SetVersion(ctx, cliVersion)
 
 	osStr := os.Args[0:]
-	processName := goutils.RedactPII(strings.Join(osStr, " "))
+	processName := goutils.RedactCommand(osStr)
 
-	var span = tracer.StartSpan("main", opentracing.Tag{Key: "version", Value: cliVersion})
-	span.SetTag("slack_cli_sessionID", sessionID)
-	span.SetTag("hashed_hostname", ioutils.GetHostname())
-	span.SetTag("slack_cli_process", processName)
+	ctx, span := tracer.Start(ctx, "main")
+	span.SetAttributes(
+		attribute.String("version", cliVersion),
+		attribute.String("slack_cli_sessionID", sessionID),
+		attribute.String("hashed_hostname", ioutils.GetHostname()),
+		attribute.String("slack_cli_process", processName),
+	)
 	if aiAgentName := useragent.GetAIAgentName(); aiAgentName != "" {
-		span.SetTag("ai_agent", aiAgentName)
+		span.SetAttributes(attribute.String("ai_agent", aiAgentName))
 	}
 	// system_id is set in root.go initConfig()
 	// project_id is set in root.go initConfig()
 
-	if jaegerSpanContext, ok := span.Context().(jaeger.SpanContext); ok {
-		ctx = slackcontext.SetOpenTracingTraceID(ctx, jaegerSpanContext.TraceID().String())
+	if spanContext := span.SpanContext(); spanContext.IsValid() {
+		ctx = slackcontext.SetTraceID(ctx, spanContext.TraceID().String())
 	}
 
-	defer span.Finish()
-
-	// add root span to context
-	ctx = slackcontext.SetOpenTracingSpan(ctx, span)
+	// Flush on return here, and before each exit in cmd/root.go, which skips these defers
+	tracer.SetFlush(func() {
+		span.End()
+		_ = traceCloser.Close()
+	})
+	defer tracer.Flush()
 
 	rootCmd, clients := cmd.Init(ctx)
 	cmd.ExecuteContext(ctx, rootCmd, clients)

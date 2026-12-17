@@ -23,6 +23,8 @@ import (
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/spf13/pflag"
 )
 
 const LocalRunNameTag = "(local)"
@@ -103,7 +105,7 @@ func SectionHeaderf(emoji, text string) string {
 }
 
 // SectionSecondaryf returns a standard formatted section secondary text
-func SectionSecondaryf(format string, a ...interface{}) string {
+func SectionSecondaryf(format string, a ...any) string {
 	if format == "" {
 		return ""
 	}
@@ -116,7 +118,7 @@ func SectionSecondaryf(format string, a ...interface{}) string {
 
 	// Indent new lines of secondary output
 	lines := []string{}
-	for _, line := range strings.Split(text, "\n") {
+	for line := range strings.SplitSeq(text, "\n") {
 		if line != "" {
 			lines = append(lines, Indent(Secondary(line))+"\n")
 		} else {
@@ -268,6 +270,29 @@ func styleExampleCommand(cmd string) string {
 		return Yellow("$ ") + CommandText(cmd[2:])
 	}
 	return CommandText(cmd)
+}
+
+// hiddenBoolValue wraps a bool flag value without the IsBoolFlag method, so
+// pflag 1.1.0 and later print "--flag" in help instead of "--flag[=true|false]"
+//
+// TODO: Remove this wrapper if pflag adds an option to disable the suffix
+// https://github.com/spf13/pflag/issues/454
+type hiddenBoolValue struct {
+	pflag.Value
+}
+
+// FlagUsages returns the help text for flags with bool flags shown as "--flag"
+func FlagUsages(flags *pflag.FlagSet) string {
+	usages := pflag.NewFlagSet("", pflag.ContinueOnError)
+	usages.SortFlags = flags.SortFlags
+	flags.VisitAll(func(flag *pflag.Flag) {
+		clone := *flag
+		if flag.Value.Type() == "bool" {
+			clone.Value = hiddenBoolValue{flag.Value}
+		}
+		usages.AddFlag(&clone)
+	})
+	return usages.FlagUsages()
 }
 
 // StyleFlags post-processes Cobra's FlagUsages() output to colorize flag names and descriptions.

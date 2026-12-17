@@ -25,12 +25,21 @@ commands:
         type: string
         description: "Provided as a parameter from the CirlceCI workflow, this determines the _kind_ of build: production, feature, or dev/branch build. It is a git ref (tag or branch) to base the exported build version off of."
         default: "dev-build"
+      version_file:
+        type: string
+        description: "A file holding the git tag-based version that the build job saved, so every job in a workflow uses the same version even when a tag lands on the commit mid-build. When empty, the version comes from the most recent git tag."
+        default: ""
     steps:
       - run:
           name: Output BUILD_VERSION env var based on recent git tag and type of build
           command: |
-            BUILD_VERSION=$(git describe --tags --match 'v*.*.*');
-            echo "git tag-based BUILD_VERSION: $BUILD_VERSION"
+            if [ -n "<< parameters.version_file >>" ]; then
+              BUILD_VERSION=$(cat "<< parameters.version_file >>");
+              echo "saved git tag-based BUILD_VERSION: $BUILD_VERSION"
+            else
+              BUILD_VERSION=$(git describe --tags --match 'v*.*.*');
+              echo "git tag-based BUILD_VERSION: $BUILD_VERSION"
+            fi
             if [[ "<< parameters.release_ref >>" =~ ^v[0-9]+\.[0-9]+\.[0-9]+ ]]; then
               # if release tag starts with semver, then this is either a prod or feature build. use the release tag, then, as build version too.
               BUILD_VERSION="<< parameters.release_ref >>"
@@ -52,10 +61,15 @@ commands:
         type: string
         description: "git ref (tag or branch). Provided as a parameter from the CirlceCI workflow, this determines the _kind_ of build: production, feature, or dev/branch build."
         default: "dev-build"
+      version_file:
+        type: string
+        description: "A file holding the version that the build job saved"
+        default: ""
     steps:
       - export-build-version:
           release_ref: << parameters.release_ref >>
           sanitized: true
+          version_file: << parameters.version_file >>
       - run:
           name: Generate dev and prod archives
           command: |
@@ -109,7 +123,7 @@ jobs:
         default: "dev-build"
     docker: # run the steps with Docker
       # CircleCI Go images available at: https://hub.docker.com/r/circleci/golang/
-      - image: cimg/go:1.27.3
+      - image: cimg/go:1.27.5
     steps: # steps that comprise the `build` job
       - checkout # check out source code to working directory
       - restore_cache: # restores saved cache if no changes are detected since last run
@@ -120,9 +134,15 @@ jobs:
           name: Run Build
           command: |
             make build-ci
+      - run:
+          name: Save the git tag-based build version for later jobs
+          command: |
+            mkdir -p ./tmp/circleci-workspace/build-version
+            git describe --tags --match 'v*.*.*' > ./tmp/circleci-workspace/build-version/build_version
       - export-build-version:
           release_ref: << parameters.release_ref >>
           sanitized: true
+          version_file: ./tmp/circleci-workspace/build-version/build_version
       - run:
           name: Run GoReleaser. Without actually publishing.
           command: |
@@ -142,6 +162,10 @@ jobs:
           paths:
             - "*.tar.gz"
             - "*.zip"
+      - persist_to_workspace:
+          root: ./tmp/circleci-workspace/build-version
+          paths:
+            - build_version
       - store_artifacts:
           path: ./tmp/circleci-workspace/artifacts
       - notify-slack-on-fail
@@ -170,6 +194,10 @@ jobs:
             rm -rf << parameters.artifact_dir >>
       - attach_workspace:
           at: << parameters.artifact_dir >>
+      - run:
+          name: "Remove the saved build version from the artifacts folder"
+          command: |
+            rm -f << parameters.artifact_dir >>/build_version
       - run:
           name: "Code-sign and export to artifacts folder"
           command: |
@@ -214,6 +242,11 @@ jobs:
       - attach_workspace:
           at: << parameters.artifact_dir >>
       - run:
+          name: "Move the saved build version out of the artifacts folder"
+          command: |
+            mkdir -p /tmp/circleci-workspace/build-version
+            mv << parameters.artifact_dir >>/build_version /tmp/circleci-workspace/build-version/build_version
+      - run:
           name: "Check file sync"
           command: |
             ls -R << parameters.artifact_dir >>
@@ -226,6 +259,7 @@ jobs:
           path: << parameters.artifact_dir >>
       - export-build-version:
           release_ref: << parameters.release_ref >>
+          version_file: /tmp/circleci-workspace/build-version/build_version
       - run:
           name: Massage RELEASE_REF
           command: |
@@ -259,6 +293,7 @@ jobs:
             rm << parameters.artifact_dir >>/slack_*_macOS_*.tar.gz
       - generate-archives:
           artifact_dir: << parameters.artifact_dir >>
+          version_file: /tmp/circleci-workspace/build-version/build_version
       - run:
           name: "Delete old release assets"
           command: |
@@ -277,21 +312,23 @@ jobs:
             RELEASE_ID=$(curl -H "Accept: application/vnd.github+json" -H "Authorization: token $GITHUB_RELEASE_TOKEN" "https://api.github.com/repos/slackapi/slack-cli/releases/tags/$RELEASE_REF" | jq -r .id);
 
             if [ "$RELEASE_ID" = "null" ]; then
-              PRERELEASE="true"
-              TARGET="${CIRCLE_SHA1}"
               if [ "<< parameters.production >>" != "false" ]; then
-                PRERELEASE="false"
-                TARGET="main"
+                echo "Error: The $RELEASE_REF release is published by changesets but wasn't found"
+                exit 1
               fi
               echo "Creating GitHub release for $RELEASE_REF..."
-              RELEASE_ID=$(curl -X POST -H "Accept: application/vnd.github+json" -H "Authorization: token $GITHUB_RELEASE_TOKEN" https://api.github.com/repos/slackapi/slack-cli/releases -d "{\"tag_name\":\"${RELEASE_REF}\",\"name\":\"${RELEASE_REF}\",\"target_commitish\":\"${TARGET}\",\"draft\":false,\"prerelease\":${PRERELEASE},\"generate_release_notes\":true}" | jq -r .id)
+              RELEASE_ID=$(curl -X POST -H "Accept: application/vnd.github+json" -H "Authorization: token $GITHUB_RELEASE_TOKEN" https://api.github.com/repos/slackapi/slack-cli/releases -d "{\"tag_name\":\"${RELEASE_REF}\",\"name\":\"${RELEASE_REF}\",\"target_commitish\":\"${CIRCLE_SHA1}\",\"draft\":false,\"prerelease\":true,\"generate_release_notes\":true}" | jq -r .id)
             elif [ "<< parameters.production >>" = "false" ]; then
-              LAST_SEMVER_TAG=$(git describe --tags --match 'v*.*.*' --abbrev=0 | cut -d"-" -f1)
+              LAST_SEMVER_TAG=$(cut -d"-" -f1 < /tmp/circleci-workspace/build-version/build_version)
               CHANGELOG=$(curl -L -X POST -H "Accept: application/vnd.github+json" -H "Authorization: Bearer $GITHUB_RELEASE_TOKEN" -H "X-GitHub-Api-Version: 2022-11-28" https://api.github.com/repos/slackapi/slack-cli/releases/generate-notes -d "{\"tag_name\":\"${CIRCLE_SHA1}\",\"target_commitish\":\"${CIRCLE_SHA1}\",\"previous_tag_name\":\"${LAST_SEMVER_TAG}\"}" | jq .body)
               curl -X PATCH -H "Accept: application/vnd.github+json" -H "Authorization: token $GITHUB_RELEASE_TOKEN" https://api.github.com/repos/slackapi/slack-cli/releases/$RELEASE_ID -d "{\"tag_name\":\"${RELEASE_REF}\",\"name\":\"${RELEASE_REF}\",\"target_commitish\":\"${CIRCLE_SHA1}\",\"draft\":false,\"prerelease\":true,\"body\":$CHANGELOG}"
             fi
 
             binaries=$(find << parameters.artifact_dir >>/slack_* -maxdepth 1 -not -type d)
+            if [ "<< parameters.production >>" != "false" ]; then
+              # Production releases attach versioned archives only. The dev and latest archives still upload to S3 from the workspace.
+              binaries=$(find << parameters.artifact_dir >>/slack_* -maxdepth 1 -not -type d -not -name "slack_cli_dev_*" -not -name "slack_cli_latest_*")
+            fi
             for binary in $binaries; do
               curl -X POST \
                 -H "Authorization: token $GITHUB_RELEASE_TOKEN" \
@@ -317,8 +354,9 @@ jobs:
     parameters:
       s3-target-path:
         type: string
-      file-name:
+      file-names:
         type: string
+        description: "Space-separated file names in the artifact directory to upload. Each one can be a glob pattern."
       artifact_dir:
         type: string
         default: "/tmp/circleci-workspace/artifacts"
@@ -331,21 +369,28 @@ jobs:
       - attach_workspace:
           at: << parameters.artifact_dir >>
       - run:
+          name: "Remove the saved build version from the artifacts folder"
+          command: |
+            rm -f << parameters.artifact_dir >>/build_version
+      - run:
           name: "Upload binaries to S3 bucket"
           command: |
-            export JOB_PARAMS=$(
-                jq -n \
-                    --arg j S3_UPLOAD \
-                    --arg ad << parameters.artifact_dir >> \
-                    --arg p << parameters.s3-target-path >> \
-                    --arg fn << parameters.file-name >> \
-                    '{JOB_NAME: $j, ARTIFACTS_DIR: $ad, S3_TARGET_PATH: $p, FILE_NAME: $fn}'
-            )
             if [ -n "${CIRCLE_TAG}" ]; then export GIT_REF=$CIRCLE_TAG; else export GIT_REF=$CIRCLE_BRANCH; fi
-            sudo /Library/circleci/runner-entrypoint.sh $GIT_REF "$JOB_PARAMS"
+            set -f
+            status=0
+            for file_name in << parameters.file-names >>; do
+              export JOB_PARAMS=$(
+                  jq -n \
+                      --arg j S3_UPLOAD \
+                      --arg ad << parameters.artifact_dir >> \
+                      --arg p << parameters.s3-target-path >> \
+                      --arg fn "$file_name" \
+                      '{JOB_NAME: $j, ARTIFACTS_DIR: $ad, S3_TARGET_PATH: $p, FILE_NAME: $fn}'
+              )
+              sudo /Library/circleci/runner-entrypoint.sh $GIT_REF "$JOB_PARAMS" || status=1
+            done
+            exit $status
           no_output_timeout: 45m
-      - store_artifacts:
-          path: << parameters.artifact_dir >>
       - notify-slack-on-fail
       - notify-slack-on-pass
 
@@ -379,30 +424,13 @@ workflows:
           context: slack-cli-release
           release_ref: dev-build
       - s3-upload:
-          name: dev-upload-to-s3-install-dev-sh
+          name: dev-upload-to-s3
           s3-target-path: slack-cli
-          file-name: "install-dev.sh"
-          requires:
-            - create-github-release-and-artifacts
-          context: slack-cli-release
-      - s3-upload:
-          name: dev-upload-to-s3-install-windows-dev-ps1
-          s3-target-path: slack-cli
-          file-name: "install-windows-dev.ps1"
-          requires:
-            - create-github-release-and-artifacts
-          context: slack-cli-release
-      - s3-upload:
-          name: dev-upload-to-s3-dev-macos-linux
-          s3-target-path: slack-cli
-          file-name: "slack_cli_dev_*.tar.gz"
-          requires:
-            - create-github-release-and-artifacts
-          context: slack-cli-release
-      - s3-upload:
-          name: dev-upload-to-s3-dev-windows
-          s3-target-path: slack-cli
-          file-name: "slack_cli_dev_windows_64-bit.zip"
+          file-names: >-
+            install-dev.sh
+            install-windows-dev.ps1
+            slack_cli_dev_*.tar.gz
+            slack_cli_dev_windows_64-bit.zip
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -433,7 +461,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-linux-feature-build
           s3-target-path: slack-cli
-          file-name: "slack_cli_*feature_linux_*.tar.gz"
+          file-names: "slack_cli_*feature_linux_*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -441,7 +469,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-macOS-feature-build
           s3-target-path: slack-cli
-          file-name: "slack_cli_*feature_macOS_*.tar.gz"
+          file-names: "slack_cli_*feature_macOS_*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -449,7 +477,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-windows-feature-build
           s3-target-path: slack-cli
-          file-name: "slack_cli_*feature_windows_64-bit.zip"
+          file-names: "slack_cli_*feature_windows_64-bit.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -481,7 +509,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-macos&linux
           s3-target-path: slack-cli
-          file-name: "slack_cli_*.tar.gz"
+          file-names: "slack_cli_*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -489,7 +517,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-autoupdate-macos
           s3-target-path: slack-cli
-          file-name: "slack_cli_*_macOS_*.zip"
+          file-names: "slack_cli_*_macOS_*.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -497,7 +525,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-install-windows
           s3-target-path: slack-cli
-          file-name: "slack_cli_*_windows_64-bit.zip"
+          file-names: "slack_cli_*_windows_64-bit.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -505,7 +533,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-autoupdate-zip
           s3-target-path: cli
-          file-name: "slack_cli_*.zip"
+          file-names: "slack_cli_*.zip"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -513,7 +541,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-for-autoupdate-targz
           s3-target-path: cli
-          file-name: "slack_cli_[0-9]*.tar.gz"
+          file-names: "slack_cli_[0-9]*.tar.gz"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -521,7 +549,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-install-sh
           s3-target-path: slack-cli
-          file-name: "install.sh"
+          file-names: "install.sh"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release
@@ -529,7 +557,7 @@ workflows:
           <<: *filters-tag-triggered-workflow-job
           name: upload-to-s3-install-windows-ps1
           s3-target-path: slack-cli
-          file-name: "install-windows.ps1"
+          file-names: "install-windows.ps1"
           requires:
             - create-github-release-and-artifacts
           context: slack-cli-release

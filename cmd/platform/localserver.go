@@ -32,7 +32,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/pkg/apps"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -83,8 +82,9 @@ type LocalServer struct {
 	cliConfig          hooks.SDKCLIConfig
 	appFilePath        string
 	Connection         WebSocketConnection
-	delegateCmd        hooks.ShellCommand // track running delegated process
-	delegateCmdMutex   sync.Mutex         // protect concurrent access
+	delegateCmd        hooks.ShellCommand  // track running delegated process
+	delegateCmdMutex   sync.Mutex          // protect concurrent access
+	shellExec          hooks.ExecInterface // runs the start hook, defaults to hooks.ShellExec
 }
 
 // Start establishes a socket connection to Slack, which will receive app-relevant events. It does so in a loop to support for re-establishing the socket connection.
@@ -243,6 +243,11 @@ func (r *LocalServer) Listen(ctx context.Context, errChan chan<- error, done cha
 	}
 }
 
+// closeConnection notifies Slack that the socket connection is closing. A no-op for SDK-managed runs, which have no connection
+func (r *LocalServer) closeConnection(ctx context.Context) {
+	sendWebSocketCloseControlMessage(ctx, r.clients, r.Connection)
+}
+
 // stopDelegateProcess terminates the currently running delegated process if one exists
 func (r *LocalServer) stopDelegateProcess(ctx context.Context) {
 	r.delegateCmdMutex.Lock()
@@ -265,7 +270,10 @@ func (r *LocalServer) stopDelegateProcess(ctx context.Context) {
 				done <- r.delegateCmd.Wait()
 			}()
 			select {
-			case <-done:
+			case err := <-done:
+				if err != nil {
+					r.clients.IO.PrintDebug(ctx, "Previous process exited with: %s", err)
+				}
 				r.clients.IO.PrintDebug(ctx, "Previous process stopped successfully")
 			case <-time.After(5 * time.Second):
 				r.clients.IO.PrintDebug(ctx, "Process did not exit in time, force killing")
@@ -288,9 +296,13 @@ func (r *LocalServer) StartDelegate(ctx context.Context) error {
 		env["SLACK_APP_PATH"] = r.appFilePath
 		env["SLACK_CLI_CUSTOM_FILE_PATH"] = r.appFilePath
 	}
+	var shellExec = r.shellExec
+	if shellExec == nil {
+		shellExec = hooks.ShellExec{}
+	}
 	var sdkManagedConnectionStartHookOpts = hooks.HookExecOpts{
 		Env:  env,
-		Exec: hooks.ShellExec{},
+		Exec: shellExec,
 		Hook: r.clients.SDKConfig.Hooks.Start,
 	}
 
@@ -397,34 +409,61 @@ func (r *LocalServer) WatchManifest(ctx context.Context, auth types.SlackAuth, a
 	}
 
 	// Begin watching for manifest file changes
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				r.clients.IO.PrintDebug(ctx, "Manifest file watcher context canceled, returning.")
-				return
-			case event := <-w.Event:
-				if isRemoteManifest {
-					r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("Manifest change detected: %s, skipped reinstalling app because manifest.source=remote", event.Path)))
-				} else {
-					r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("Manifest change detected: %s, reinstalling app...", event.Path)))
+	go r.watchManifestEvents(ctx, w, isRemoteManifest, auth, app)
 
-					// Reinstall the app when manifest changes
-					if _, _, _, err := apps.InstallLocalApp(ctx, r.clients, "", auth, app); err != nil {
-						r.clients.IO.PrintError(ctx, "Error: %s", err)
-					} else {
-						r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary("App successfully reinstalled"))
-					}
-				}
-			case err := <-w.Error:
-				r.clients.IO.PrintError(ctx, "Error: %s", err)
-			case <-w.Closed:
-				return
-			}
-		}
-	}()
+	go closeWatcherOnDone(ctx, w)
 
 	return w.Start(time.Millisecond * 100)
+}
+
+func closeWatcherOnDone(ctx context.Context, w *watcher.Watcher) {
+	<-ctx.Done()
+	w.Wait()
+	go w.Close()
+	for {
+		select {
+		case <-w.Event:
+		case <-w.Error: //nolint:errcheck // errors are drained while the watcher closes
+		case <-w.Closed:
+			return
+		}
+	}
+}
+
+// watchManifestEvents reinstalls the app on each manifest change until the context is canceled or the watcher closes
+func (r *LocalServer) watchManifestEvents(ctx context.Context, w *watcher.Watcher, isRemoteManifest bool, auth types.SlackAuth, app types.App) {
+	for {
+		select {
+		case <-ctx.Done():
+			r.clients.IO.PrintDebug(ctx, "Manifest file watcher context canceled, returning.")
+			return
+		case event := <-w.Event:
+			// A select picks at random when a change and the canceled context are both ready
+			if ctx.Err() != nil {
+				r.clients.IO.PrintDebug(ctx, "Manifest file watcher context canceled, returning.")
+				return
+			}
+			if isRemoteManifest {
+				r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("Manifest change detected: %s, skipped reinstalling app because manifest.source=remote", event.Path)))
+			} else {
+				r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("Manifest change detected: %s, reinstalling app...", event.Path)))
+
+				// Reinstall the app when manifest changes
+				if auth.ShouldRotateToken() || auth.TokenIsExpired() {
+					auth = refreshedAuth(ctx, r.clients, auth)
+				}
+				if _, _, _, err := installAppFunc(ctx, r.clients, auth, app, "", true); err != nil {
+					r.clients.IO.PrintError(ctx, "Error: %s", err)
+				} else {
+					r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary("App successfully reinstalled"))
+				}
+			}
+		case err := <-w.Error:
+			r.clients.IO.PrintError(ctx, "Error: %s", err)
+		case <-w.Closed:
+			return
+		}
+	}
 }
 
 // WatchApp starts the delegated server and watches for app/code file changes to trigger restarts (SDK-managed connections only)
@@ -475,33 +514,7 @@ func (r *LocalServer) WatchApp(ctx context.Context) error {
 	}
 
 	// Begin watching for app file changes
-	go func() {
-		for {
-			select {
-			case <-ctx.Done():
-				r.clients.IO.PrintDebug(ctx, "App file watcher context canceled, returning.")
-				return
-			case event := <-w.Event:
-				r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("App change detected: %s, restarting server...", event.Path)))
-
-				// Stop the previous process before starting a new one
-				r.stopDelegateProcess(ctx)
-
-				// Start new delegated server process
-				go func() {
-					err := r.StartDelegate(ctx)
-					if err != nil {
-						r.clients.IO.PrintDebug(ctx, "Delegated start hook failed on restart: %v", err)
-						return
-					}
-				}()
-			case err := <-w.Error:
-				r.clients.IO.PrintError(ctx, "Error: %s", err)
-			case <-w.Closed:
-				return
-			}
-		}
-	}()
+	go r.watchAppEvents(ctx, w)
 
 	// Start the watcher and wait for either the watcher or server to error
 	if err := w.Start(time.Millisecond * 100); err != nil {
@@ -510,6 +523,40 @@ func (r *LocalServer) WatchApp(ctx context.Context) error {
 
 	// Wait for the initial server to exit (if it does)
 	return <-serverErrChan
+}
+
+// watchAppEvents restarts the delegated server on each app change until the context is canceled or the watcher closes
+func (r *LocalServer) watchAppEvents(ctx context.Context, w *watcher.Watcher) {
+	for {
+		select {
+		case <-ctx.Done():
+			r.clients.IO.PrintDebug(ctx, "App file watcher context canceled, returning.")
+			return
+		case event := <-w.Event:
+			// A select picks at random when a change and the canceled context are both ready
+			if ctx.Err() != nil {
+				r.clients.IO.PrintDebug(ctx, "App file watcher context canceled, returning.")
+				return
+			}
+			r.clients.IO.PrintInfo(ctx, false, "%s", style.Secondary(fmt.Sprintf("App change detected: %s, restarting server...", event.Path)))
+
+			// Stop the previous process before starting a new one
+			r.stopDelegateProcess(ctx)
+
+			// Start new delegated server process
+			go func() {
+				err := r.StartDelegate(ctx)
+				if err != nil {
+					r.clients.IO.PrintDebug(ctx, "Delegated start hook failed on restart: %v", err)
+					return
+				}
+			}()
+		case err := <-w.Error:
+			r.clients.IO.PrintError(ctx, "Error: %s", err)
+		case <-w.Closed:
+			return
+		}
+	}
 }
 
 func (r *LocalServer) WatchActivityLogs(ctx context.Context, minLevel string) error {

@@ -32,52 +32,11 @@ import (
 	"github.com/slackapi/slack-cli/internal/style"
 )
 
-type AppInstallStatus int
-
-const (
-	// ShowAllApps shows all existing and potential apps; one can choose from installed apps, uninstalled apps, or create a new app
-	ShowAllApps AppInstallStatus = iota
-	// ShowInstalledAppsOnly filters to show installed apps only
-	ShowInstalledAppsOnly
-	// ShowInstalledAndUninstalledApps filters to show both installed and uninstalled apps
-	ShowInstalledAndUninstalledApps
-	// ShowInstalledAndNewApps shows installed apps and allows the user to create a new app
-	ShowInstalledAndNewApps
-)
-
-type AppEnvironmentType int
-
-const (
-	// ShowAllEnvironments does not filter apps by environment
-	ShowAllEnvironments AppEnvironmentType = iota
-	// ShowHostedOnly filters to show deployed apps only
-	ShowHostedOnly
-	// ShowLocalOnly filters to show locally run apps only
-	//
-	// Note: This check might not be correct when using the "app" and "token" flag
-	// but without a saved apps.dev.json file. The ErrDeployedAppNotSupported error
-	// will be returned with the selection in these cases.
-	ShowLocalOnly
-)
-
-// Equals returns true if the app environment type is equal
-func (environment AppEnvironmentType) Equals(is AppEnvironmentType) bool {
-	return environment == is
-}
-
-// SelectedApp contains information for the user chosen app
-type SelectedApp struct {
-	// The workspace auth corresponding to the selected app
-	Auth types.SlackAuth
-	// The app that was chosen
-	App types.App
-}
-
 // TeamApps contains the apps (local and hosted), auth and information for a team
 type TeamApps struct {
 	Auth   types.SlackAuth
-	Hosted SelectedApp
-	Local  SelectedApp
+	Hosted types.SelectedApp
+	Local  types.SelectedApp
 }
 
 // appTransferDisclaimer contains a notice of lost app management permissions
@@ -91,17 +50,10 @@ var appTransferDisclaimer = style.TextSection{
 	},
 }
 
-// AppSelectOption configures optional behavior of AppSelectPrompt
-type AppSelectOption func(*appSelectConfig)
-
-type appSelectConfig struct {
-	includeNoApp bool
-}
-
 // WithNoAppOption adds a "No app" choice to the selection prompt
-func WithNoAppOption() AppSelectOption {
-	return func(c *appSelectConfig) {
-		c.includeNoApp = true
+func WithNoAppOption() types.AppSelectOption {
+	return func(c *types.AppSelectConfig) {
+		c.IncludeNoApp = true
 	}
 }
 
@@ -113,8 +65,8 @@ var SelectTeamPrompt = "Select a team"
 // saved apps without credentials are gathered. Sometimes these have enterprise
 // authentications that can be resolved. Installation status is determined near
 // the end of processing.
-func getApps(ctx context.Context, clients *shared.ClientFactory) (map[string]SelectedApp, error) {
-	appIDs := map[string]SelectedApp{}
+func getApps(ctx context.Context, clients *shared.ClientFactory) (map[string]types.SelectedApp, error) {
+	appIDs := map[string]types.SelectedApp{}
 	allAuths, err := getAuths(ctx, clients)
 	if err != nil {
 		return nil, err
@@ -132,7 +84,7 @@ func getApps(ctx context.Context, clients *shared.ClientFactory) (map[string]Sel
 		if err != nil {
 			return nil, err
 		}
-		selection := SelectedApp{
+		selection := types.SelectedApp{
 			Auth: auth,
 			App:  app,
 		}
@@ -143,7 +95,7 @@ func getApps(ctx context.Context, clients *shared.ClientFactory) (map[string]Sel
 		if err != nil {
 			return nil, err
 		}
-		selection = SelectedApp{
+		selection = types.SelectedApp{
 			Auth: auth,
 			App:  app,
 		}
@@ -158,17 +110,17 @@ func getApps(ctx context.Context, clients *shared.ClientFactory) (map[string]Sel
 		resolvedAuth, err := clients.Auth().AuthWithTeamID(ctx, saved.TeamID)
 		if err != nil {
 			if slackerror.ToSlackError(err).Code != slackerror.ErrCredentialsNotFound {
-				return map[string]SelectedApp{}, err
+				return map[string]types.SelectedApp{}, err
 			}
 			if saved.IsEnterpriseWorkspaceApp() {
 				resolvedAuth, err = clients.Auth().AuthWithTeamID(ctx, saved.EnterpriseID)
 				if err != nil && slackerror.ToSlackError(err).Code != slackerror.ErrCredentialsNotFound {
-					return map[string]SelectedApp{}, err
+					return map[string]types.SelectedApp{}, err
 				}
 				logResolvedEnterpriseAuth(ctx, clients, saved, resolvedAuth)
 			}
 		}
-		selection := SelectedApp{
+		selection := types.SelectedApp{
 			Auth: resolvedAuth,
 			App:  saved,
 		}
@@ -181,28 +133,28 @@ func getApps(ctx context.Context, clients *shared.ClientFactory) (map[string]Sel
 		resolvedAuth, err := clients.Auth().AuthWithTeamID(ctx, saved.TeamID)
 		if err != nil {
 			if slackerror.ToSlackError(err).Code != slackerror.ErrCredentialsNotFound {
-				return map[string]SelectedApp{}, err
+				return map[string]types.SelectedApp{}, err
 			}
 			if saved.IsEnterpriseWorkspaceApp() {
 				resolvedAuth, err = clients.Auth().AuthWithTeamID(ctx, saved.EnterpriseID)
 				if err != nil && slackerror.ToSlackError(err).Code != slackerror.ErrCredentialsNotFound {
-					return map[string]SelectedApp{}, err
+					return map[string]types.SelectedApp{}, err
 				}
 				logResolvedEnterpriseAuth(ctx, clients, saved, resolvedAuth)
 			}
 		}
-		selection := SelectedApp{
+		selection := types.SelectedApp{
 			Auth: resolvedAuth,
 			App:  saved,
 		}
 		appIDs[selection.App.AppID] = selection
 	}
-	teamIDToAppIDs := map[string][]SelectedApp{}
+	teamIDToAppIDs := map[string][]types.SelectedApp{}
 	for _, app := range appIDs {
 		if len(teamIDToAppIDs[app.App.TeamID]) > 0 {
 			teamIDToAppIDs[app.App.TeamID] = append(teamIDToAppIDs[app.App.TeamID], app)
 		} else {
-			teamIDToAppIDs[app.App.TeamID] = []SelectedApp{app}
+			teamIDToAppIDs[app.App.TeamID] = []types.SelectedApp{app}
 		}
 	}
 	for _, apps := range teamIDToAppIDs {
@@ -280,16 +232,16 @@ func getAuths(ctx context.Context, clients *shared.ClientFactory) ([]types.Slack
 }
 
 // getTokenApp gathers app and auth info from the API using the token and app ID
-func getTokenApp(ctx context.Context, clients *shared.ClientFactory, token string, appID string) (SelectedApp, error) {
+func getTokenApp(ctx context.Context, clients *shared.ClientFactory, token string, appID string) (types.SelectedApp, error) {
 	auth, err := clients.Auth().AuthWithToken(ctx, token)
 	if err != nil {
-		return SelectedApp{}, err
+		return types.SelectedApp{}, err
 	}
 	var appStatus api.AppStatusResultAppInfo
 	if appStatusResult, err := clients.API().GetAppStatus(ctx, token, []string{appID}, auth.TeamID); err != nil {
-		return SelectedApp{}, err
+		return types.SelectedApp{}, err
 	} else if len(appStatusResult.Apps) != 1 || appStatusResult.Apps[0].AppID != appID {
-		return SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
 	} else {
 		appStatus = appStatusResult.Apps[0]
 	}
@@ -309,13 +261,13 @@ func getTokenApp(ctx context.Context, clients *shared.ClientFactory, token strin
 	case "", auth.TeamDomain, auth.TeamID:
 		break
 	default:
-		return SelectedApp{}, slackerror.New(slackerror.ErrTeamNotFound)
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrTeamNotFound)
 	}
 	saved, err := clients.AppClient().GetLocal(ctx, app.TeamID)
 	if err == nil && saved.AppID == app.AppID {
 		app.IsDev = true
 	}
-	return SelectedApp{Auth: auth, App: app}, nil
+	return types.SelectedApp{Auth: auth, App: app}, nil
 }
 
 // logResolvedEnterpriseAuth logs out which org auth was resolved for which enterprise workspace app
@@ -365,7 +317,7 @@ func getInstallationStatuses(ctx context.Context, clients *shared.ClientFactory,
 }
 
 // includeInAppSelect is a helper function for app selection that determines whether an existing app should be displayed given the install status
-func includeInAppSelect(app types.App, status AppInstallStatus) bool {
+func includeInAppSelect(app types.App, status types.AppInstallStatus) bool {
 
 	// Require that the app exists
 	if !appExists(app) {
@@ -378,13 +330,13 @@ func includeInAppSelect(app types.App, status AppInstallStatus) bool {
 	}
 
 	switch status {
-	case ShowAllApps: // Status allows both installed and uninstalled apps; return true
+	case types.ShowAllApps: // Status allows both installed and uninstalled apps; return true
 		return true
-	case ShowInstalledAndUninstalledApps: // Status allows both installed and uninstalled apps; return true
+	case types.ShowInstalledAndUninstalledApps: // Status allows both installed and uninstalled apps; return true
 		return true
-	case ShowInstalledAndNewApps: // Status indicates that uninstalled apps should be excluded
+	case types.ShowInstalledAndNewApps: // Status indicates that uninstalled apps should be excluded
 		return app.InstallStatus != types.AppStatusUninstalled
-	case ShowInstalledAppsOnly: // Status indicates that only installed apps should be included
+	case types.ShowInstalledAppsOnly: // Status indicates that only installed apps should be included
 		return app.InstallStatus == types.AppStatusInstalled
 	}
 
@@ -392,39 +344,39 @@ func includeInAppSelect(app types.App, status AppInstallStatus) bool {
 }
 
 // showOptionsForNewAppCreation determines if an app should be shown in creation
-func showOptionsForNewAppCreation(app types.App, status AppInstallStatus) bool {
-	return !appExists(app) && (status == ShowAllApps || status == ShowInstalledAndNewApps)
+func showOptionsForNewAppCreation(app types.App, status types.AppInstallStatus) bool {
+	return !appExists(app) && (status == types.ShowAllApps || status == types.ShowInstalledAndNewApps)
 }
 
 // AppSelectPrompt reveals options for apps that match the install status
 func AppSelectPrompt(
 	ctx context.Context,
 	clients *shared.ClientFactory,
-	environment AppEnvironmentType,
-	status AppInstallStatus,
-	opts ...AppSelectOption,
+	environment types.AppEnvironmentType,
+	status types.AppInstallStatus,
+	opts ...types.AppSelectOption,
 ) (
-	selected SelectedApp,
+	selected types.SelectedApp,
 	err error,
 ) {
-	var cfg appSelectConfig
+	var cfg types.AppSelectConfig
 	for _, opt := range opts {
 		opt(&cfg)
 	}
 	switch {
-	case environment.Equals(ShowAllEnvironments) && types.IsAppFlagEnvironment(clients.Config.AppFlag):
+	case environment.Equals(types.ShowAllEnvironments) && types.IsAppFlagEnvironment(clients.Config.AppFlag):
 		switch {
 		case types.IsAppFlagDeploy(clients.Config.AppFlag):
-			return AppSelectPrompt(ctx, clients, ShowHostedOnly, status, opts...)
+			return AppSelectPrompt(ctx, clients, types.ShowHostedOnly, status, opts...)
 		case types.IsAppFlagLocal(clients.Config.AppFlag):
-			return AppSelectPrompt(ctx, clients, ShowLocalOnly, status, opts...)
+			return AppSelectPrompt(ctx, clients, types.ShowLocalOnly, status, opts...)
 		}
-	case environment.Equals(ShowLocalOnly) && types.IsAppFlagDeploy(clients.Config.AppFlag):
-		return SelectedApp{}, slackerror.New(slackerror.ErrDeployedAppNotSupported)
-	case environment.Equals(ShowHostedOnly) && types.IsAppFlagLocal(clients.Config.AppFlag):
-		return SelectedApp{}, slackerror.New(slackerror.ErrLocalAppNotSupported)
+	case environment.Equals(types.ShowLocalOnly) && types.IsAppFlagDeploy(clients.Config.AppFlag):
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrDeployedAppNotSupported)
+	case environment.Equals(types.ShowHostedOnly) && types.IsAppFlagLocal(clients.Config.AppFlag):
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrLocalAppNotSupported)
 	case clients.Config.AppFlag != "" && !types.IsAppFlagValid(clients.Config.AppFlag):
-		return SelectedApp{}, slackerror.New(slackerror.ErrInvalidAppFlag)
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrInvalidAppFlag)
 	}
 	defer func() {
 		if err != nil {
@@ -442,10 +394,10 @@ func AppSelectPrompt(
 	if clients.Config.SkipLocalFs() {
 		selection, err := getTokenApp(ctx, clients, clients.Config.TokenFlag, clients.Config.AppFlag)
 		if err != nil {
-			return SelectedApp{}, err
+			return types.SelectedApp{}, err
 		}
-		if status == ShowInstalledAppsOnly && selection.App.InstallStatus != types.AppStatusInstalled {
-			return SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired)
+		if status == types.ShowInstalledAppsOnly && selection.App.InstallStatus != types.AppStatusInstalled {
+			return types.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired)
 		}
 		clients.Auth().SetSelectedAuth(ctx, selection.Auth, clients.Config, clients.Os)
 		// The development status of an app cannot be determined when local app files
@@ -453,42 +405,42 @@ func AppSelectPrompt(
 		//
 		// Commands such as "platform run" might allow unknown development statuses so
 		// we return both the selection and an error here.
-		if selection.App.IsDev && environment == ShowHostedOnly {
+		if selection.App.IsDev && environment == types.ShowHostedOnly {
 			return selection, slackerror.New(slackerror.ErrLocalAppNotSupported)
-		} else if !selection.App.IsDev && environment == ShowLocalOnly {
+		} else if !selection.App.IsDev && environment == types.ShowLocalOnly {
 			return selection, slackerror.New(slackerror.ErrDeployedAppNotSupported)
 		}
 		return selection, nil
 	}
 	appIDs, err := getApps(ctx, clients)
 	if err != nil {
-		return SelectedApp{}, err
+		return types.SelectedApp{}, err
 	}
 	// teamFlag is set to a team ID if either the --team or --token flag is set
 	teamFlag := ""
 	if clients.Config.TokenFlag != "" {
 		token, err := clients.Auth().AuthWithToken(ctx, clients.Config.TokenFlag)
 		if err != nil {
-			return SelectedApp{}, err
+			return types.SelectedApp{}, err
 		}
 		switch clients.Config.TeamFlag {
 		case "", token.TeamID, token.TeamDomain:
 			teamFlag = token.TeamID
 		default:
-			return SelectedApp{}, slackerror.New(slackerror.ErrTeamNotFound)
+			return types.SelectedApp{}, slackerror.New(slackerror.ErrTeamNotFound)
 		}
 	} else if clients.Config.TeamFlag != "" {
 		teamFlag = clients.Config.TeamFlag
 	}
-	filtered := map[string]SelectedApp{}
+	filtered := map[string]types.SelectedApp{}
 	for id, app := range appIDs {
 		switch environment {
-		case ShowAllEnvironments:
-		case ShowHostedOnly:
+		case types.ShowAllEnvironments:
+		case types.ShowHostedOnly:
 			if app.App.IsDev {
 				continue
 			}
-		case ShowLocalOnly:
+		case types.ShowLocalOnly:
 			if !app.App.IsDev {
 				continue
 			}
@@ -504,7 +456,7 @@ func AppSelectPrompt(
 		}
 	}
 	type Selection struct {
-		app   SelectedApp
+		app   types.SelectedApp
 		label string
 	}
 	options := []Selection{}
@@ -542,11 +494,11 @@ func AppSelectPrompt(
 		return 0
 	})
 	switch status {
-	case ShowInstalledAppsOnly, ShowInstalledAndUninstalledApps:
+	case types.ShowInstalledAppsOnly, types.ShowInstalledAndUninstalledApps:
 		if len(filtered) <= 0 {
-			return SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired)
+			return types.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired)
 		}
-	case ShowAllApps, ShowInstalledAndNewApps:
+	case types.ShowAllApps, types.ShowInstalledAndNewApps:
 		option := Selection{
 			label: style.Secondary("Create a new app"),
 		}
@@ -556,16 +508,16 @@ func AppSelectPrompt(
 			// Skip to match the app ID later
 		case teamFlag != "":
 			// Check for an existing app ID
-			selections := []SelectedApp{}
+			selections := []types.SelectedApp{}
 			for _, app := range filtered {
 				switch teamFlag {
 				case app.App.TeamID, app.App.TeamDomain:
 					switch {
-					case environment.Equals(ShowAllEnvironments):
+					case environment.Equals(types.ShowAllEnvironments):
 						selections = append(selections, app)
-					case environment.Equals(ShowHostedOnly) && !app.App.IsDev:
+					case environment.Equals(types.ShowHostedOnly) && !app.App.IsDev:
 						selections = append(selections, app)
-					case environment.Equals(ShowLocalOnly) && app.App.IsDev:
+					case environment.Equals(types.ShowLocalOnly) && app.App.IsDev:
 						selections = append(selections, app)
 					}
 				}
@@ -576,29 +528,29 @@ func AppSelectPrompt(
 			case 1:
 				return selections[0], nil
 			default:
-				return SelectedApp{}, slackerror.New(slackerror.ErrAppFound).
+				return types.SelectedApp{}, slackerror.New(slackerror.ErrAppFound).
 					WithMessage("Multiple apps exist for the provided team")
 			}
 			// Create a new app if none exists
 			auths, err := getAuths(ctx, clients)
 			if err != nil {
-				return SelectedApp{}, err
+				return types.SelectedApp{}, err
 			}
 			for _, auth := range auths {
 				switch teamFlag {
 				case auth.TeamID, auth.TeamDomain:
-					app := SelectedApp{
+					app := types.SelectedApp{
 						App:  types.NewApp(),
 						Auth: auth,
 					}
 					return app, nil
 				}
 			}
-			return SelectedApp{}, slackerror.New(slackerror.ErrTeamNotFound)
+			return types.SelectedApp{}, slackerror.New(slackerror.ErrTeamNotFound)
 		}
 	}
 	noApp := style.Secondary("No app")
-	if cfg.includeNoApp {
+	if cfg.IncludeNoApp {
 		options = append(options, Selection{label: noApp})
 	}
 	appFlag := clients.Config.Flags.Lookup("app")
@@ -627,7 +579,7 @@ func AppSelectPrompt(
 				}
 			}
 		}
-		return SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
 	case types.IsAppFlagEnvironment(clients.Config.AppFlag) && teamFlag != "":
 		for _, app := range filtered {
 			switch teamFlag {
@@ -635,7 +587,7 @@ func AppSelectPrompt(
 				return app, nil
 			}
 		}
-		return SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
 	}
 	selection, err := clients.IO.SelectPrompt(
 		ctx,
@@ -652,25 +604,25 @@ func AppSelectPrompt(
 			// flag-substitute hints for the non-TTY error path.
 		})
 	if err != nil {
-		return SelectedApp{}, err
+		return types.SelectedApp{}, err
 	}
 	creation := style.Secondary("Create a new app")
 	switch {
 	case selection.Prompt && options[selection.Index].label == noApp:
-		return SelectedApp{}, slackerror.New(slackerror.ErrNoAppSelected)
+		return types.SelectedApp{}, slackerror.New(slackerror.ErrNoAppSelected)
 	case selection.Prompt && options[selection.Index].label != creation:
 		return options[selection.Index].app, nil
 	case selection.Prompt && options[selection.Index].label == creation:
 		team, err := teamSelectPrompt(ctx, clients)
 		if err != nil {
-			return SelectedApp{}, err
+			return types.SelectedApp{}, err
 		}
 
 		// Guard against overwriting saved apps
 		for _, app := range filtered {
 			switch team.TeamID {
 			case app.App.TeamID:
-				return SelectedApp{}, slackerror.New(slackerror.ErrAppExists).
+				return types.SelectedApp{}, slackerror.New(slackerror.ErrAppExists).
 					WithDetails(slackerror.ErrorDetails{{
 						Message: fmt.Sprintf(
 							`The app "%s" already exists for team "%s" (%s)`,
@@ -682,9 +634,9 @@ func AppSelectPrompt(
 					WithRemediation("To learn more run: %s", style.Commandf("app list", false))
 			}
 		}
-		return SelectedApp{App: types.NewApp(), Auth: team}, nil
+		return types.SelectedApp{App: types.NewApp(), Auth: team}, nil
 	}
-	return SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
+	return types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound)
 }
 
 // teamSelectPrompt shows choices for authenticated teams
@@ -822,7 +774,7 @@ func OrgSelectWorkspacePrompt(ctx context.Context, clients *shared.ClientFactory
 
 // ValidateGetOrgWorkspaceGrant checks that the org-workspace-grant flag is being used appropriately.
 // If org-workspace-grant should not be used, it will be reset to an empty string.
-func ValidateGetOrgWorkspaceGrant(ctx context.Context, clients *shared.ClientFactory, selection *SelectedApp, orgGrantWorkspaceID string, promptOption bool) (string, error) {
+func ValidateGetOrgWorkspaceGrant(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string, promptOption bool) (string, error) {
 	newAppOrgAuth := selection.App.IsNew() && selection.Auth.IsEnterpriseInstall
 	uninstalledOrgApp := selection.App.IsUninstalled() && types.IsEnterpriseTeamID(selection.App.TeamID)
 

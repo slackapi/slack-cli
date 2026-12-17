@@ -16,8 +16,10 @@ package update
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"os"
 	"os/exec"
@@ -26,7 +28,7 @@ import (
 	"runtime"
 	"strings"
 
-	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 )
@@ -39,8 +41,9 @@ type cliUpgrade struct {
 	// The resolved path to the existing binary we're going to upgrade. This file will be replaced
 	// with a hard link to the new binary, after its been copied to the backup directory.
 	ExistingBinaryPath string
-	// The name of the current executable. After upgrade, we'll run the `version` command
-	// against this executable and verify the reported version matches `NewVersion`.
+	// The path to the current executable, which is the same resolved binary as ExistingBinaryPath.
+	// After upgrade, we'll run the `version` command against this executable and verify the
+	// reported version matches `NewVersion`.
 	ExecutablePath string
 	// The version of the current binary being upgraded.
 	CurrentVersion string
@@ -48,11 +51,41 @@ type cliUpgrade struct {
 	NewVersion string
 
 	// A debug logging function, to cut down on dependencies being passed around
-	PrintDebug func(format string, a ...interface{})
+	PrintDebug func(format string, a ...any)
 }
 
-// InstallUpdate grabs the latest version of the CLI binary and installs it onto the system
+// InstallUpdate waits for another update to finish, then installs the latest version of the CLI
+// unless the binary already reports it. A lock that can't be taken doesn't block the install.
 func (c *CLIDependency) InstallUpdate(ctx context.Context) error {
+	lock, binaryPath, err := newUpdateLock(ctx, c.clients)
+	if err != nil {
+		return slackerror.Wrap(err, slackerror.ErrCLIAutoUpdate)
+	}
+	locked, err := lock.TryLock()
+	if err != nil {
+		c.clients.IO.PrintDebug(ctx, "Installing without the update lock: %s", err)
+		return installUpdateFunc(ctx, c, binaryPath)
+	}
+	if !locked {
+		c.clients.IO.PrintInfo(ctx, false, "%s", style.Indent(style.Secondary("Waiting for another update to finish...")))
+		if _, err := lock.TryLockContext(ctx, lockRetryDelay); err != nil {
+			return slackerror.Wrap(err, slackerror.ErrCLIAutoUpdate)
+		}
+	}
+	defer func() {
+		if err := lock.Unlock(); err != nil {
+			c.clients.IO.PrintDebug(ctx, "Failed to release the update lock: %s", err)
+		}
+	}()
+	if isInstalled(ctx, binaryPath, c.releaseInfo.Version) {
+		c.clients.IO.PrintInfo(ctx, false, "%s You are using the latest Slack CLI version", style.Green("✔"))
+		return nil
+	}
+	return installUpdateFunc(ctx, c, binaryPath)
+}
+
+// installUpdate grabs the latest version of the CLI binary and installs it over the binaryPath
+func (c *CLIDependency) installUpdate(ctx context.Context, binaryPath string) error {
 	fmt.Print(style.SectionSecondaryf("Starting the auto-update..."))
 
 	fmt.Print(style.SectionSecondaryf("Downloading version %s...", c.releaseInfo.Version))
@@ -77,31 +110,22 @@ func (c *CLIDependency) InstallUpdate(ctx context.Context) error {
 
 	c.clients.IO.PrintDebug(ctx, "Downloading cli from %s", link)
 	dstFilePath := path.Join(configDir, fileName)
-	err = download(link, dstFilePath)
+	err = download(ctx, link, dstFilePath)
 	if err != nil {
 		err = slackerror.Wrapf(err, "failed to download the binary")
 		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 	c.clients.IO.PrintDebug(ctx, "Downloaded to: %s", dstFilePath)
 
-	executablePath, err := os.Executable()
-	if err != nil {
-		err = slackerror.Wrapf(err, "failed to get current process name")
-		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
-	}
-
-	currentBinaryPath, err := getCurrentResolvedBinaryPath(ctx, c.clients, executablePath)
-	if err != nil {
-		return err
-	}
+	fmt.Print(style.SectionSecondaryf("Found current install path: %s", binaryPath))
 
 	cliUpgradeData := cliUpgrade{
 		UpgradeArchivePath: dstFilePath,
 		CurrentVersion:     c.version,
 		NewVersion:         c.releaseInfo.Version,
-		ExecutablePath:     executablePath,
-		ExistingBinaryPath: currentBinaryPath,
-		PrintDebug: func(format string, a ...interface{}) {
+		ExecutablePath:     binaryPath,
+		ExistingBinaryPath: binaryPath,
+		PrintDebug: func(format string, a ...any) {
 			c.clients.IO.PrintDebug(ctx, format, a...)
 		},
 	}
@@ -142,9 +166,19 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 
 	cliUpgradeData.PrintDebug("Creating hardlink for updated %s binary to %s and placing it in %s",
 		cliUpgradeData.NewVersion, updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
-	err = os.Link(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	if runtime.GOOS == "windows" {
+		err = os.Link(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	} else {
+		err = replaceFile(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	}
 	if err != nil {
-		err = slackerror.Wrapf(err, "failed to create hardlink")
+		err = slackerror.Wrapf(err, "failed to place the updated binary")
+		if _, statErr := os.Lstat(cliUpgradeData.ExistingBinaryPath); errors.Is(statErr, fs.ErrNotExist) {
+			restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
+			if restoreErr != nil {
+				return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
+			}
+		}
 		return slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 
@@ -157,8 +191,7 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 		err = slackerror.Wrapf(err, "failed to verify new install")
 		restoreErr := restoreBinary(updatedBinaryFolderPath, backupPathToOldBinary, cliUpgradeData.ExistingBinaryPath)
 		if restoreErr != nil {
-			restoreErr = slackerror.Wrapf(err, "failed to restore backup")
-			return slackerror.Wrapf(restoreErr, slackerror.ErrCLIAutoUpdate)
+			return slackerror.Wrapf(errors.Join(err, restoreErr), slackerror.ErrCLIAutoUpdate)
 		}
 		return err
 	}
@@ -167,8 +200,12 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 }
 
 // download does an HTTP GET to the given url and places its response payload in dstFilePath
-func download(url string, dstFilePath string) error {
-	resp, err := http.Get(url)
+func download(ctx context.Context, url string, dstFilePath string) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return err
 	}
@@ -195,7 +232,10 @@ func download(url string, dstFilePath string) error {
 	return err
 }
 
-// backupBinary copies the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary
+// backupBinary links the existing binary into a backups folder in binaryFolderPath, returning a path to the backed up binary.
+// A binary that can't be linked, like one owned by another user on Linux with protected hard links, is copied instead,
+// and moved when it can't be copied either. Windows moves the binary, since a running binary there can't be replaced
+// until it's moved.
 func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, error) {
 	// Create folder for the current binary to be moved to
 	backupFolderForOldBinaries := filepath.Join(binaryFolderPath, "backups")
@@ -211,37 +251,79 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	binaryName := filepath.Base(cliUpgradeData.ExistingBinaryPath)
 	cliUpgradeData.PrintDebug("Binary Name: %s", binaryName)
 
-	// move existing binary to a backup location
 	newPathToOldBinary := filepath.Join(backupFolderForOldBinaries, cliUpgradeData.CurrentVersion, binaryName)
-	err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	if runtime.GOOS == "windows" {
+		err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	} else {
+		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		if errors.Is(err, fs.ErrPermission) {
+			err = replaceFileWithCopy(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		}
+		if errors.Is(err, fs.ErrPermission) {
+			err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+		}
+	}
 	if err != nil {
-		err = slackerror.Wrapf(err, "failed to move current binary to backup directory")
+		err = slackerror.Wrapf(err, "failed to back up current binary")
 		return "", slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
-	cliUpgradeData.PrintDebug("Moved old %s binary from %s to: %s", cliUpgradeData.CurrentVersion, cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	cliUpgradeData.PrintDebug("Backed up old %s binary from %s to: %s", cliUpgradeData.CurrentVersion, cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 	return newPathToOldBinary, nil
 }
 
-// restoreBinary undoes a partial upgrade and replaces the old binary in its original location
+// replaceFileWithCopy copies src with its mode to a temporary name next to dst and then renames it over dst, so
+// dst always holds either its old file or a full copy of src.
+func replaceFileWithCopy(src string, dst string) error {
+	info, err := os.Stat(src)
+	if err != nil {
+		return err
+	}
+	tempPath := filepath.Join(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp")
+	defer func() {
+		_ = os.Remove(tempPath)
+	}()
+	if err := goutils.Copy(src, tempPath); err != nil {
+		return err
+	}
+	if err := os.Chmod(tempPath, info.Mode()); err != nil {
+		return err
+	}
+	return os.Rename(tempPath, dst)
+}
+
+// linkFile creates hard links for replaceFile, and tests can replace it
+var linkFile = os.Link
+
+// replaceFile hard links src to a temporary name next to dst and then renames it over dst, so dst
+// always holds either its old file or src. A temporary file left from an interrupted swap is replaced.
+func replaceFile(src string, dst string) error {
+	tempPath := filepath.Join(filepath.Dir(dst), "."+filepath.Base(dst)+".tmp")
+	if err := os.Remove(tempPath); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if err := linkFile(src, tempPath); err != nil {
+		return err
+	}
+	defer func() {
+		_ = os.Remove(tempPath)
+	}()
+	return os.Rename(tempPath, dst)
+}
+
+// restoreBinary undoes a partial upgrade and replaces the old binary in its original location before it
+// removes the extracted update, so a failed cleanup still leaves the previous version in place. A backup
+// that can't be linked, like one owned by another user on Linux with protected hard links, is moved back.
 func restoreBinary(updatedBinaryFolderPath string, newPathToOldBinary string, originalOldBinaryLocation string) error {
-	// Delete the folder create for the new binary
-	err := os.RemoveAll(updatedBinaryFolderPath)
-	if err != nil {
-		return err
+	err := replaceFile(newPathToOldBinary, originalOldBinaryLocation)
+	if errors.Is(err, fs.ErrPermission) {
+		err = os.Rename(newPathToOldBinary, originalOldBinaryLocation)
 	}
-
-	// Delete the current hardlink that points to the updated binary
-	err = os.Remove(originalOldBinaryLocation)
 	if err != nil {
-		return err
+		return fmt.Errorf("failed to restore the previous version: %w", err)
 	}
-
-	// Create a hardlink from the old binary's location to the original old binary location
-	err = os.Link(newPathToOldBinary, originalOldBinaryLocation)
-	if err != nil {
-		return err
+	if err := os.RemoveAll(updatedBinaryFolderPath); err != nil {
+		return fmt.Errorf("restored the previous version, but failed to remove the extracted update: %w", err)
 	}
-
 	return nil
 }
 
@@ -278,35 +360,6 @@ func getUpdateFileName(version, operatingSys, architecture string) (filename str
 		err = slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
 	}
 	return
-}
-
-// getCurrentResolvedBinaryPath returns the resolved path to the current executable which should be overwritten by the upgrade,
-// following symlinks
-func getCurrentResolvedBinaryPath(ctx context.Context, clients *shared.ClientFactory, executablePath string) (string, error) {
-	// the executablePath may either be the symlink path or the actual path to the binary
-	// Gets the path to the current binary
-	clients.IO.PrintDebug(ctx, "Path to current binary: %s", executablePath)
-
-	// Get the name of the current binary
-	binaryName := filepath.Base(executablePath)
-	clients.IO.PrintDebug(ctx, "Binary Name: %s", binaryName)
-
-	// Gets the path to the actual binary if the executablePath is a symlink, otherwise it just returns the executablePath
-	// We always want the actual binary path, not the symlink. By replacing the actual binary with the updated binary, the symlink will be updated as well
-	pathToOldBinary, err := filepath.EvalSymlinks(executablePath)
-	if err != nil {
-		err = slackerror.Wrapf(err, "failed to get path to actual binary")
-		return "", slackerror.Wrapf(err, slackerror.ErrCLIAutoUpdate)
-	}
-	clients.IO.PrintDebug(ctx, "isSymLink: %s", pathToOldBinary)
-	if pathToOldBinary == executablePath {
-		clients.IO.PrintDebug(ctx, "Binary is not a symlink")
-	} else {
-		clients.IO.PrintDebug(ctx, "Binary is a symlink")
-	}
-
-	fmt.Print(style.SectionSecondaryf("Found current install path: %s", pathToOldBinary))
-	return pathToOldBinary, nil
 }
 
 // verifyUpgrade runs the `version` command on the newly upgraded binary and ensures that it returns the expected version number

@@ -18,10 +18,10 @@ import (
 	"context"
 	"net/url"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
+	"github.com/slackapi/slack-cli/internal/tracer"
 )
 
 const (
@@ -39,9 +39,8 @@ type ChannelInfoResponse struct {
 
 // ChannelInfo returns information about the channel such as channel name
 func (c *Client) ChannelsInfo(ctx context.Context, token, channelID string) (*types.ChannelInfo, error) {
-	var span opentracing.Span
-	span, ctx = opentracing.StartSpanFromContext(ctx, "apiclient.channelsInfo")
-	defer span.Finish()
+	ctx, span := tracer.Start(ctx, "apiclient.channelsInfo")
+	defer span.End()
 
 	var values = url.Values{}
 	values.Add("token", token)
@@ -60,11 +59,11 @@ func (c *Client) ChannelsInfo(ctx context.Context, token, channelID string) (*ty
 	err = goutils.JSONUnmarshal(b, &resp)
 
 	if err != nil {
-		return nil, errHTTPResponseInvalid.WithRootCause(err).AddAPIMethod(workflowsTriggersPermissionsListMethod)
+		return nil, errHTTPResponseInvalid.WithRootCause(err).AddAPIMethod(channelsInfoMethod)
 	}
 
 	if !resp.Ok {
-		return nil, slackerror.NewAPIError(resp.Error, resp.Description, resp.Errors, workflowsTriggersPermissionsListMethod)
+		return nil, slackerror.NewAPIError(resp.Error, resp.Description, resp.Errors, channelsInfoMethod)
 	}
 
 	return &resp.Channel, nil

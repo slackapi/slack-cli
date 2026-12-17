@@ -16,6 +16,7 @@ package platform
 
 import (
 	"context"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -212,17 +213,19 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 				PollingIntervalMS: 20, // poll activity every 20 ms
 			},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
-				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).Return(api.ActivityResult{}, nil)
+				var calls atomic.Int32
 				ctx, cancel := context.WithCancel(ctx)
-				go func() {
-					time.Sleep(time.Millisecond * 50) // cancel activity in 50 ms
-					cancel()
-				}()
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Run(func(args mock.Arguments) {
+						if calls.Add(1) >= 2 {
+							cancel()
+						}
+					}).
+					Return(api.ActivityResult{}, nil)
 				return ctx
 			},
 			ExpectedError: nil,
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				// with the above polling/canceling setup, expectation is activity called two times.
 				cm.API.AssertNumberOfCalls(t, "Activity", 2)
 			},
 		},
@@ -232,18 +235,41 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 				PollingIntervalMS: 20, // poll activity every 20 ms
 			},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
-				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).Return(api.ActivityResult{}, nil)
 				ctx, cancel := context.WithCancel(ctx)
-				go func() {
-					time.Sleep(time.Millisecond * 10) // cancel activity in 10 ms
-					cancel()
-				}()
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Run(func(args mock.Arguments) {
+						cancel()
+					}).
+					Return(api.ActivityResult{}, nil)
 				return ctx
 			},
 			ExpectedError: nil,
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				// with the above polling/canceling setup, expectation is activity called only once.
 				cm.API.AssertNumberOfCalls(t, "Activity", 1)
+			},
+		},
+		"should return nil without polling again if TailArg is set and context is canceled while a tick is waiting": {
+			Args: types.ActivityArgs{
+				TailArg:           true,
+				IdleTimeoutM:      1,
+				PollingIntervalMS: 20, // poll activity every 20 ms
+			},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
+				var calls atomic.Int32
+				ctx, cancel := context.WithCancel(ctx)
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Run(func(args mock.Arguments) {
+						if calls.Add(1) >= 2 {
+							cancel()
+							time.Sleep(time.Millisecond * 50) // let the next tick wait alongside the canceled context
+						}
+					}).
+					Return(api.ActivityResult{}, nil)
+				return ctx
+			},
+			ExpectedError: nil,
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNumberOfCalls(t, "Activity", 2)
 			},
 		},
 		"should return error if TailArg is set and activity request fails with an auth error while polling": {
@@ -253,18 +279,112 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 				PollingIntervalMS: 20, // poll activity every 20 ms
 			},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
-				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenRevoked))
+				var calls atomic.Int32
 				ctx, cancel := context.WithCancel(ctx)
-				go func() {
-					time.Sleep(time.Millisecond * 50) // cancel activity in 50 ms
-					cancel()
-				}()
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Run(func(args mock.Arguments) {
+						if calls.Add(1) >= 3 {
+							cancel()
+						}
+					}).
+					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenRevoked))
 				return ctx
 			},
 			ExpectedError: slackerror.New(slackerror.ErrTokenRevoked),
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				// the initial request and the first polling request, then polling stops
 				cm.API.AssertNumberOfCalls(t, "Activity", 2)
+			},
+		},
+		"should return error if TailArg is set and activity request fails with an expired token that cannot be refreshed": {
+			Args: types.ActivityArgs{
+				TailArg:           true,
+				IdleTimeoutM:      1,
+				PollingIntervalMS: 20, // poll activity every 20 ms
+			},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
+				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
+					TeamID: new("T0123456789"),
+					UserID: new("U0123456789"),
+				}, nil)
+				cm.Auth.On("RefreshAuth", mock.Anything, "T0123456789", "U0123456789").
+					Return(types.SlackAuth{Token: "sometoken", TeamID: "T0123456789", UserID: "U0123456789"}, nil)
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
+				return ctx
+			},
+			ExpectedError: slackerror.New(slackerror.ErrTokenExpired),
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNumberOfCalls(t, "Activity", 2)
+			},
+		},
+		"should return error if TailArg is set and activity request fails with an expired token for a session without a user": {
+			Args: types.ActivityArgs{
+				TailArg:           true,
+				IdleTimeoutM:      1,
+				PollingIntervalMS: 20, // poll activity every 20 ms
+			},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
+				return ctx
+			},
+			ExpectedError: slackerror.New(slackerror.ErrTokenExpired),
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNumberOfCalls(t, "Activity", 2)
+				cm.Auth.AssertNotCalled(t, "RefreshAuth", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"should return error if TailArg is set and activity request fails with an expired token when saved credentials cannot be read": {
+			Args: types.ActivityArgs{
+				TailArg:           true,
+				IdleTimeoutM:      1,
+				PollingIntervalMS: 20, // poll activity every 20 ms
+			},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
+				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
+					TeamID: new("T0123456789"),
+					UserID: new("U0123456789"),
+				}, nil)
+				cm.Auth.On("RefreshAuth", mock.Anything, "T0123456789", "U0123456789").
+					Return(types.SlackAuth{}, slackerror.New("mock_broken_credentials"))
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
+				return ctx
+			},
+			ExpectedError: slackerror.New(slackerror.ErrTokenExpired),
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNumberOfCalls(t, "Activity", 2)
+				cm.Auth.AssertCalled(t, "RefreshAuth", mock.Anything, "T0123456789", "U0123456789")
+			},
+		},
+		"should return nil and keep polling with a refreshed token if TailArg is set and the token expires while polling": {
+			Args: types.ActivityArgs{
+				TailArg:           true,
+				IdleTimeoutM:      1,
+				PollingIntervalMS: 20, // poll activity every 20 ms
+			},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
+				ctx, cancel := context.WithCancel(ctx)
+				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
+					TeamID: new("T0123456789"),
+					UserID: new("U0123456789"),
+				}, nil)
+				cm.Auth.On("RefreshAuth", mock.Anything, "T0123456789", "U0123456789").
+					Return(types.SlackAuth{Token: "refreshedtoken", TeamID: "T0123456789", UserID: "U0123456789"}, nil)
+				cm.API.On("Activity", mock.Anything, "sometoken", mock.Anything).
+					Return(api.ActivityResult{}, slackerror.New(slackerror.ErrTokenExpired))
+				cm.API.On("Activity", mock.Anything, "refreshedtoken", mock.Anything).
+					Run(func(args mock.Arguments) {
+						cancel()
+					}).
+					Return(api.ActivityResult{}, nil)
+				return ctx
+			},
+			ExpectedError: nil,
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNumberOfCalls(t, "Activity", 3)
+				cm.API.AssertCalled(t, "Activity", mock.Anything, "refreshedtoken", mock.Anything)
 			},
 		},
 		"should return nil if TailArg is set and activity request fails while polling": {
@@ -274,17 +394,19 @@ func TestPlatformActivity_StreamingLogs(t *testing.T) {
 				PollingIntervalMS: 20, // poll activity every 20 ms
 			},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) context.Context {
-				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).Return(api.ActivityResult{}, slackerror.New("mock_broken_logs"))
+				var calls atomic.Int32
 				ctx, cancel := context.WithCancel(ctx)
-				go func() {
-					time.Sleep(time.Millisecond * 50) // cancel activity in 50 ms
-					cancel()
-				}()
+				cm.API.On("Activity", mock.Anything, mock.Anything, mock.Anything).
+					Run(func(args mock.Arguments) {
+						if calls.Add(1) >= 3 {
+							cancel()
+						}
+					}).
+					Return(api.ActivityResult{}, slackerror.New("mock_broken_logs"))
 				return ctx
 			},
 			ExpectedError: nil,
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				// with the above polling/canceling setup, expectation is activity called three times.
 				cm.API.AssertNumberOfCalls(t, "Activity", 3)
 			},
 		},

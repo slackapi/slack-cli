@@ -18,16 +18,16 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/internal/api"
 	internalapp "github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/spf13/cobra"
 )
 
@@ -39,7 +39,6 @@ type updateCmdFlags struct {
 var updateFlags updateCmdFlags
 
 // TODO(mcodik) figure out a way to mock this more nicely
-var updateAppSelectPromptFunc = prompts.AppSelectPrompt
 var updatePromptShouldRetryWithInteractivityFunc = promptShouldRetryUpdateWithInteractivity
 
 // NewUpdateCommand creates a new Cobra command instance
@@ -74,11 +73,11 @@ func NewUpdateCommand(clients *shared.ClientFactory) *cobra.Command {
 
 func runUpdateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	ctx := cmd.Context()
-	var span, _ = opentracing.StartSpanFromContext(ctx, "cmd.triggers.update")
-	defer span.Finish()
+	_, span := tracer.Start(ctx, "cmd.triggers.update")
+	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
-	selection, err := updateAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

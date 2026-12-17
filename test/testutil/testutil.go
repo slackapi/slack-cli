@@ -17,13 +17,14 @@ package testutil
 import (
 	"regexp"
 
+	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/spf13/cobra"
 	"golang.org/x/mod/semver"
 )
 
-// package + .test for root command
-var rootName string = "cmd.test"
+// rootName is the root command name in tests, from the test binary's name like cmd.test or cmd.test.exe
+var rootName string = cmdutil.GetProcessName()
 
 // ContainsSemVer checks if a string contains valid semver
 func ContainsSemVer(s string) bool {

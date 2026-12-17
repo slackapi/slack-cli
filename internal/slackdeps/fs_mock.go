@@ -99,11 +99,6 @@ func (m *FsMock) Stat(path string) (_info fs.FileInfo, _err error) {
 	return fileInfo, args.Error(1)
 }
 
-// NewFileMock creates a mock for a file
-func NewFileMock() *FileMock {
-	return &FileMock{}
-}
-
 // FileMock contains mockable information about a file
 type FileMock struct {
 	FileInfo os.FileInfo

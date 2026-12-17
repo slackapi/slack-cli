@@ -41,11 +41,17 @@ type Os interface {
 	// Unsetenv defaults to `os.Unsetenv` and can be mocked to test
 	Unsetenv(key string) error
 
+	// Chdir defaults to `os.Chdir` and can be mocked to test
+	Chdir(dir string) error
+
 	// Getwd defaults to `os.Getwd` and can be mocked to test
 	Getwd() (dir string, err error)
 
 	// UserHomeDir returns the current user's home directory and can be mocked to test
 	UserHomeDir() (dir string, err error)
+
+	// Executable defaults to `os.Executable` and can be mocked to test
+	Executable() (path string, err error)
 
 	// GetExecutionDir returns the absolute path where the process started execution
 	GetExecutionDir() string

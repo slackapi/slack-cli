@@ -19,7 +19,8 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/slackapi/slack-cli/internal/prompts"
+	"github.com/slackapi/slack-cli/internal/api"
+	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/test/testutil"
@@ -29,18 +30,14 @@ import (
 
 var appID = "appID"
 var token = "token"
-var installedProdApp = prompts.SelectedApp{Auth: types.SlackAuth{Token: token}, App: types.App{AppID: appID}}
+var installedProdApp = types.SelectedApp{Auth: types.SlackAuth{Token: token}, App: types.App{AppID: appID}}
 
 func TestExportCommand(t *testing.T) {
-	var appSelectTeardown func()
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"missing --workflow": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
-			},
-			Teardown: func() {
-				appSelectTeardown()
+				setupMockCreateAppSelection(cm, installedProdApp)
 			},
 			ExpectedErrorStrings: []string{"--workflow", "required"},
 		},
@@ -48,11 +45,8 @@ func TestExportCommand(t *testing.T) {
 			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow", "--step-id", "stepID"},
 			ExpectedOutputs: []string{"Slackbot will DM you with a CSV file once it's ready"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(cm, installedProdApp)
 				cm.API.On("StepsResponsesExport", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertCalled(t, "StepsResponsesExport", mock.Anything, token, "#/workflows/my_workflow", appID, "stepID")
@@ -62,14 +56,50 @@ func TestExportCommand(t *testing.T) {
 			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow", "--step-id", "stepID"},
 			ExpectedErrorStrings: []string{"failed"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				appSelectTeardown = setupMockCreateAppSelection(installedProdApp)
+				setupMockCreateAppSelection(cm, installedProdApp)
 				cm.API.On("StepsResponsesExport", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(errors.New("failed"))
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				cm.API.AssertCalled(t, "StepsResponsesExport", mock.Anything, token, "#/workflows/my_workflow", appID, "stepID")
+			},
+		},
+		"without --step-id, prompts for a step and exports it": {
+			CmdArgs:         []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedOutputs: []string{"Slackbot will DM you with a CSV file once it's ready"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupMockCreateAppSelection(cm, installedProdApp)
+				cm.API.On("StepsList", mock.Anything, token, "#/workflows/my_workflow", appID).Return([]api.StepVersion{
+					{StepID: "0", Title: "First form"},
+					{StepID: "1", Title: "Old form", IsDeleted: true},
+				}, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose an OpenForm step from this workflow:", []string{"0 - First form", "1 - Old form (deleted)"}, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Prompt: true, Index: 1}, nil)
+				cm.API.On("StepsResponsesExport", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertCalled(t, "StepsResponsesExport", mock.Anything, token, "#/workflows/my_workflow", appID, "1")
+			},
+		},
+		"without --step-id, errors when the workflow has no steps": {
+			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedErrorStrings: []string{"No OpenForm steps found in this workflow"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupMockCreateAppSelection(cm, installedProdApp)
+				cm.API.On("StepsList", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return([]api.StepVersion{}, nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNotCalled(t, "StepsResponsesExport", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"without --step-id, returns the error when listing steps fails": {
+			CmdArgs:              []string{"--workflow", "#/workflows/my_workflow"},
+			ExpectedErrorStrings: []string{"failed"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupMockCreateAppSelection(cm, installedProdApp)
+				cm.API.On("StepsList", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return([]api.StepVersion{}, errors.New("failed"))
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNotCalled(t, "StepsResponsesExport", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 	}, func(clients *shared.ClientFactory) *cobra.Command {
@@ -79,12 +109,6 @@ func TestExportCommand(t *testing.T) {
 	})
 }
 
-func setupMockCreateAppSelection(selectedApp prompts.SelectedApp) func() {
-	appSelectMock := prompts.NewAppSelectMock()
-	var originalPromptFunc = exportAppSelectPromptFunc
-	exportAppSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
-	return func() {
-		exportAppSelectPromptFunc = originalPromptFunc
-	}
+func setupMockCreateAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }

@@ -24,10 +24,18 @@ import (
 	"os"
 
 	lipgloss "charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/term"
 )
 
 // hasDarkBG caches the terminal background detection at package init.
-var hasDarkBG = lipgloss.HasDarkBackground(os.Stdin, os.Stdout)
+var hasDarkBG = detectDarkBackground(os.Stdin, os.Stdout, term.IsTerminal, lipgloss.HasDarkBackground)
+
+func detectDarkBackground(in, out term.File, isTerminal func(uintptr) bool, query func(term.File, term.File) bool) bool {
+	if !isTerminal(in.Fd()) || !isTerminal(out.Fd()) {
+		return true
+	}
+	return query(in, out)
+}
 
 // lightDark selects a color based on the terminal background.
 var lightDark = lipgloss.LightDark(hasDarkBG)

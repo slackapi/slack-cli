@@ -49,10 +49,12 @@ import (
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
+	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/slackapi/slack-cli/internal/update"
 	"github.com/slackapi/slack-cli/internal/useragent"
 	"github.com/slackapi/slack-cli/internal/version"
@@ -88,7 +90,10 @@ var AliasMap = map[string]*AliasInfo{
 }
 var processName = cmdutil.GetProcessName()
 
-func NewRootCommand(clients *shared.ClientFactory, updateNotification *update.UpdateNotification) *cobra.Command {
+func NewRootCommand(clients *shared.ClientFactory) *cobra.Command {
+	// updateNotification will check for an update in the background and print a message after the command runs
+	var updateNotification *update.UpdateNotification
+
 	// rootCmd is the base Cobra command and all subcommands, that are part of the cmd package,
 	// will be are added to the root command.
 	return &cobra.Command{
@@ -102,7 +107,7 @@ func NewRootCommand(clients *shared.ClientFactory, updateNotification *update.Up
 			{Command: "init", Meaning: "Initialize an existing Slack app"},
 			{Command: "run", Meaning: "Start a local development server"},
 			{Command: "deploy", Meaning: "Deploy to the Slack Platform"},
-			{Command: "docs", Meaning: "Open Slack developer docs"},
+			{Command: "docs search \"Block Kit\"", Meaning: "Search Slack developer docs"},
 		}),
 		Long: strings.Join([]string{
 			`{{Emoji "sparkles"}}CLI to create, run, and deploy Slack apps`,
@@ -129,9 +134,9 @@ func NewRootCommand(clients *shared.ClientFactory, updateNotification *update.Up
 				}
 			})
 
-			// Check for an CLI update in the background while the command runs
-			updateNotification = update.New(clients, version.Raw(), "SLACK_SKIP_UPDATE")
-			updateNotification.CheckForUpdateInBackground(ctx, false)
+			updateNotification = update.New(clients, version.Raw())
+			updateNotification.PrintAutoUpdateResult(cmd)
+			updateNotification.CheckForUpdateInBackground(ctx)
 
 			// Recommend the official Slack plugin when running inside Claude Code
 			useragent.EmitClaudeCodePluginHint(clients.IO.WriteErr())
@@ -139,8 +144,7 @@ func NewRootCommand(clients *shared.ClientFactory, updateNotification *update.Up
 		},
 		PersistentPostRunE: func(cmd *cobra.Command, args []string) error {
 			// TODO: since commands are moving to `*E` cobra lifecycle methods, this method may not be invoked if those earlier lifecycle methods return an error. Maybe move this to the cleanup() method below? but maybe this is OK, no need to prompt users to update if they encounter an error?
-			// when the command is `slack update`
-			return updateNotification.PrintAndPromptUpdates(cmd, version.Raw())
+			return updateNotification.PrintAndPromptUpdates(cmd)
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if skill, _ := cmd.Flags().GetBool("skill"); skill {
@@ -155,12 +159,9 @@ func NewRootCommand(clients *shared.ClientFactory, updateNotification *update.Up
 // Init bootstraps the CLI process. Put things that do not rely on specific arguments or flags passed to the CLI in here. If you need flag/argument values, InitConfig below.
 func Init(ctx context.Context) (*cobra.Command, *shared.ClientFactory) {
 	// clients stores shared clients and configurations used across the commands and handlers
-	var clients *shared.ClientFactory
-	// updateNotification will check for an update in the background and print a message after the command runs
-	var updateNotification *update.UpdateNotification
-
-	clients = shared.NewClientFactory()
-	rootCmd := NewRootCommand(clients, updateNotification)
+	clients := shared.NewClientFactory()
+	clients.Prompts = prompts.NewClient()
+	rootCmd := NewRootCommand(clients)
 
 	// Support `--version` by setting root command's `Version` and custom template.
 	// Add a newline to `SetVersionTemplate` to display correctly on terminals.
@@ -190,6 +191,7 @@ func Init(ctx context.Context) (*cobra.Command, *shared.ClientFactory) {
 		project.NewCommand(clients),
 		sandbox.NewCommand(clients),
 		triggers.NewCommand(clients),
+		upgrade.NewAutoUpdateCommand(clients),
 		upgrade.NewCommand(clients),
 		versioncmd.NewCommand(clients),
 	}
@@ -231,6 +233,7 @@ func Init(ctx context.Context) (*cobra.Command, *shared.ClientFactory) {
 		err := InitConfig(ctx, clients, rootCmd)
 		if err != nil {
 			clients.IO.PrintError(ctx, "%s", err.Error())
+			tracer.Flush()
 			clients.Os.Exit(int(iostreams.ExitError))
 		}
 	})
@@ -278,6 +281,15 @@ func InitConfig(ctx context.Context, clients *shared.ClientFactory, rootCmd *cob
 		return err
 	}
 
+	if clients.Config.TokenFlag == "-" {
+		token, err := auth.ResolveTokenInput(clients, clients.Config.TokenFlag)
+		if err != nil {
+			return err
+		}
+		clients.Config.TokenFlag = token
+		clients.Config.TokenFromStdin = true
+	}
+
 	// Set the preference
 	trustSources, err := clients.Config.SystemConfig.GetTrustUnknownSources(ctx)
 	if err != nil {
@@ -296,7 +308,6 @@ func InitConfig(ctx context.Context, clients *shared.ClientFactory, rootCmd *cob
 		// Used by Logstash
 		// TODO(slackcontext) Consolidate storing SystemID to slackcontext
 		clients.Config.SystemID = systemID
-		// Used by OpenTracing
 		ctx = slackcontext.SetSystemID(ctx, systemID)
 		rootCmd.SetContext(ctx)
 		// Debug logging
@@ -309,7 +320,6 @@ func InitConfig(ctx context.Context, clients *shared.ClientFactory, rootCmd *cob
 		// Used by Logstash
 		// TODO(slackcontext) Consolidate storing ProjectID to slackcontext
 		clients.Config.ProjectID = projectID
-		// Used by OpenTracing
 		ctx = slackcontext.SetProjectID(ctx, projectID)
 		rootCmd.SetContext(ctx)
 		// Debug logging
@@ -376,17 +386,7 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 			clients.IO.PrintInfo(ctx, false, "\n") // flush the CTRL + C character
 			clients.IO.PrintDebug(ctx, "Got process interrupt signal, cancelling context")
 			cancel()
-			go func() {
-				// Explicitly call cleanup as process interrupt handling below will break normal command execution/error handling
-				clients.IO.SetExitCode(iostreams.ExitCancel)
-				_ = clients.EventTracker.FlushToLogstash(ctx, clients.Config, clients.IO, iostreams.ExitCancel)
-				clients.IO.PrintDebug(ctx, "Root waiting for cleanup waitgroup...")
-				clients.CleanupWaitGroup.Wait()
-				clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
-				cleanup(ctx, clients)
-				clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
-				clients.Os.Exit(int(iostreams.ExitCancel))
-			}()
+			go cleanupAndExit(ctx, clients)
 		// Received completed execution, so exit the process successfully
 		case <-completedChan:
 			exitChan <- true
@@ -418,7 +418,11 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 		if slackErr, ok := err.(*slackerror.Error); ok {
 			clients.EventTracker.SetErrorCode(slackErr.Code)
 		}
-		defer clients.Os.Exit(int(clients.IO.GetExitCode()))
+		exitCode := int(clients.IO.GetExitCode())
+		defer func() {
+			tracer.Flush()
+			clients.Os.Exit(exitCode)
+		}()
 		completedChan <- true
 	} else {
 		completedChan <- true
@@ -430,10 +434,28 @@ func ExecuteContext(ctx context.Context, rootCmd *cobra.Command, clients *shared
 
 // cleanup is attached to the root command via cobra's OnFinalize event subscriber.
 // It is invoked by cobra via `defer` when the Execute method above finishes - regardless of an error occurring or not.
+// A process interrupt also invokes it, so a second call waits until the first one is done.
 func cleanup(ctx context.Context, clients *shared.ClientFactory) {
+	clients.RootCleanupMutex.Lock()
+	defer clients.RootCleanupMutex.Unlock()
 	clients.IO.PrintDebug(ctx, "Starting root command cleanup routine")
 	// clean up any json in project .slack folder if needed
 	if sdkConfigExists, _ := clients.SDKConfig.Exists(); sdkConfigExists {
 		clients.AppClient().CleanUp()
 	}
+}
+
+// cleanupAndExit explicitly calls cleanup after a process interrupt, since the interrupt handling breaks normal command execution and error handling.
+// It holds the cleanup lock until the process exits, so no other cleanup can start and be cut off by the exit.
+func cleanupAndExit(ctx context.Context, clients *shared.ClientFactory) {
+	clients.IO.SetExitCode(iostreams.ExitCancel)
+	_ = clients.EventTracker.FlushToLogstash(ctx, clients.Config, clients.IO, iostreams.ExitCancel)
+	clients.IO.PrintDebug(ctx, "Root waiting for cleanup waitgroup...")
+	clients.CleanupWaitGroup.Wait()
+	clients.IO.PrintDebug(ctx, "... root cleanup waitgroup done.")
+	cleanup(ctx, clients)
+	clients.RootCleanupMutex.Lock()
+	clients.IO.PrintDebug(ctx, "Exiting with cancel exit code.")
+	tracer.Flush()
+	clients.Os.Exit(int(iostreams.ExitCancel))
 }

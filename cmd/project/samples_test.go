@@ -16,6 +16,7 @@ package project
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/iostreams"
@@ -77,7 +78,7 @@ func TestSamplesCommand(t *testing.T) {
 				}
 			},
 			ExpectedOutputs: []string{
-				"cd my-sample-app/",
+				"cd my-sample-app" + string(filepath.Separator),
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
 				assert.Equal(t, "my-sample-app", capturedArgs.AppPath)

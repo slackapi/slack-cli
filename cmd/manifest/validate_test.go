@@ -56,9 +56,7 @@ func TestManifestValidateCommand(t *testing.T) {
 	cmd := NewValidateCommand(clients)
 	testutil.MockCmdIO(clients.IO, cmd)
 
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, nil)
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, nil)
 
 	manifestValidatePkgMock := new(ManifestValidatePkgMock)
 	manifestValidateFunc = manifestValidatePkgMock.ManifestValidate
@@ -87,9 +85,7 @@ func TestManifestValidateCommand_HandleMissingAppInstallError_ZeroUserAuth(t *te
 	testutil.MockCmdIO(clients.IO, cmd)
 
 	// Mock a failed AppSelectPrompt
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired))
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired))
 
 	// Mock zero user auths
 	mockAuths := []types.SlackAuth{}
@@ -131,9 +127,7 @@ func TestManifestValidateCommand_HandleMissingAppInstallError_OneUserAuth(t *tes
 	testutil.MockCmdIO(clients.IO, cmd)
 
 	// Mock a failed AppSelectPrompt
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired))
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired))
 
 	// Mock the manifest validate package
 	manifestValidatePkgMock := new(ManifestValidatePkgMock)
@@ -161,9 +155,7 @@ func TestManifestValidateCommand_HandleMissingAppInstallError_MoreThanOneUserAut
 	testutil.MockCmdIO(clients.IO, cmd)
 
 	// Mock a failed AppSelectPrompt
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired))
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, slackerror.New(slackerror.ErrInstallationRequired))
 	clientsMock.IO.On("SelectPrompt", mock.Anything, prompts.SelectTeamPrompt, mock.Anything, iostreams.MatchPromptConfig(iostreams.SelectPromptConfig{
 		Flag: clients.Config.Flags.Lookup("team"),
 	})).Return(iostreams.SelectPromptResponse{
@@ -220,9 +212,7 @@ func TestManifestValidateCommand_InvalidManifest(t *testing.T) {
 	cmd := NewValidateCommand(clients)
 	testutil.MockCmdIO(clients.IO, cmd)
 
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, nil)
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, nil)
 
 	manifestValidatePkgMock := new(ManifestValidatePkgMock)
 	manifestValidateFunc = manifestValidatePkgMock.ManifestValidate
@@ -248,10 +238,8 @@ func TestManifestValidateCommand_HandleOtherErrors(t *testing.T) {
 	testutil.MockCmdIO(clients.IO, cmd)
 
 	// Mock a failed AppSelectPrompt with a different error
-	appSelectMock := prompts.NewAppSelectMock()
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
 	errMsg := "Unrelated error"
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(prompts.SelectedApp{}, slackerror.New(errMsg))
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{}, slackerror.New(errMsg))
 
 	err := cmd.ExecuteContext(ctx)
 	require.ErrorContains(t, err, errMsg)

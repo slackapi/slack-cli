@@ -41,6 +41,7 @@ type ClientsMock struct {
 	Fs           *slackdeps.FsMock
 	IO           *iostreams.IOStreamsMock
 	Os           *slackdeps.OsMock
+	Prompts      *PromptsMock
 	Stdout       *bytes.Buffer
 	HookExecutor hooks.MockHookExecutor
 }
@@ -57,6 +58,7 @@ func NewClientsMock() *ClientsMock {
 	clientsMock.EventTracker = &tracking.EventTrackerMock{}
 	clientsMock.Fs = slackdeps.NewFsMock()
 	clientsMock.Os = slackdeps.NewOsMock()
+	clientsMock.Prompts = &PromptsMock{}
 	clientsMock.HookExecutor = hooks.MockHookExecutor{}
 
 	clientsMock.Config = config.NewConfig(clientsMock.Fs, clientsMock.Os)
@@ -87,6 +89,7 @@ func (m *ClientsMock) MockClientFactory() func(c *ClientFactory) {
 		clients.Os = m.Os
 		clients.IO = m.IO
 		clients.Fs = m.Fs
+		clients.Prompts = m.Prompts
 		clients.API = func() api.APIInterface { return m.API }
 		clients.Auth = func() auth.AuthInterface { return m.Auth }
 		clients.AppClient = func() *app.Client { return m.AppClient }

@@ -15,7 +15,6 @@
 package experiment
 
 import (
-	"regexp"
 	"slices"
 )
 
@@ -30,6 +29,12 @@ type Experiment string
 // e.g. --experiment=first-toggle,second-toggle
 
 const (
+	// AutoUpdate experiment installs Slack CLI updates without a prompt.
+	AutoUpdate Experiment = "auto-update"
+
+	// FeedbackMessage experiment enables sending feedback messages from the feedback command.
+	FeedbackMessage Experiment = "feedback-message"
+
 	// Lipgloss experiment shows pretty styles.
 	Lipgloss Experiment = "lipgloss"
 
@@ -40,6 +45,8 @@ const (
 // AllExperiments is a list of all available experiments that can be enabled
 // Please also add here 👇
 var AllExperiments = []Experiment{
+	AutoUpdate,
+	FeedbackMessage,
 	Lipgloss,
 	Placeholder,
 }
@@ -51,11 +58,4 @@ var EnabledExperiments = []Experiment{}
 // Includes checks that a supplied experiment is included within AllExperiments
 func Includes(expToCheck Experiment) bool {
 	return slices.Contains(AllExperiments, expToCheck)
-}
-
-// isValid returns true if experiment follows standard
-func isValid(experimentToCheck string) bool {
-	experimentPattern := regexp.MustCompile(`^[a-z0-9]+(?:-[a-z0-9]+)*$`)
-	match := experimentPattern.Match([]byte(experimentToCheck))
-	return match
 }

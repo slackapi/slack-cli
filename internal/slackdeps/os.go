@@ -58,6 +58,11 @@ func (c *Os) Unsetenv(key string) error {
 	return os.Unsetenv(key)
 }
 
+// Chdir defaults to `os.Chdir` and can be mocked to test
+func (c *Os) Chdir(dir string) error {
+	return os.Chdir(dir)
+}
+
 // Getwd defaults to `os.Getwd` and can be mocked to test
 func (c *Os) Getwd() (dir string, err error) {
 	return os.Getwd()
@@ -66,6 +71,11 @@ func (c *Os) Getwd() (dir string, err error) {
 // UserHomeDir returns the current user's home directory and can be mocked to test
 func (c *Os) UserHomeDir() (string, error) {
 	return os.UserHomeDir()
+}
+
+// Executable defaults to `os.Executable` and can be mocked to test
+func (c *Os) Executable() (string, error) {
+	return os.Executable()
 }
 
 // GetExecutionDir returns the absolute path where the process started execution

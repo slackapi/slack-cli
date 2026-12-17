@@ -25,6 +25,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/useragent"
 	"github.com/spf13/cobra"
 )
 
@@ -38,9 +39,10 @@ func buildDocsSearchURL(query, category string) string {
 }
 
 type searchConfig struct {
-	output   string
-	limit    int
-	category string
+	output     string
+	limit      int
+	category   string
+	hidePinned bool
 }
 
 func makeAbsoluteURL(relativeURL string) string {
@@ -48,6 +50,24 @@ func makeAbsoluteURL(relativeURL string) string {
 		return relativeURL
 	}
 	return docsURL + relativeURL
+}
+
+// makeMarkdownURL returns the markdown version of a docs page URL, which a
+// coding agent can read without parsing HTML. Pages are served as markdown at
+// their path plus ".md", and the homepage at "/index.md". Pages keep their
+// heading anchors, so any "#section" is kept. Generated reference pages ending
+// in ".html" have no markdown version, so those URLs are returned unchanged.
+func makeMarkdownURL(absoluteURL string) string {
+	u, err := url.Parse(absoluteURL)
+	if err != nil || strings.HasSuffix(u.Path, ".html") || strings.HasSuffix(u.Path, ".md") {
+		return absoluteURL
+	}
+	path := strings.TrimSuffix(u.Path, "/")
+	if path == "" {
+		path = "/index"
+	}
+	u.Path = path + ".md"
+	return u.String()
 }
 
 func NewSearchCommand(clients *shared.ClientFactory) *cobra.Command {
@@ -62,6 +82,9 @@ func NewSearchCommand(clients *shared.ClientFactory) *cobra.Command {
 			"",
 			"Results can be filtered to a single category with the --category flag. Available",
 			"categories: " + strings.Join(api.DocsSearchCategories, ", ") + ".",
+			"",
+			"When a coding agent runs this command, text results link to the markdown",
+			"version of each page. Print a result's page with the get subcommand.",
 		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
 			{
@@ -80,6 +103,10 @@ func NewSearchCommand(clients *shared.ClientFactory) *cobra.Command {
 				Meaning: "Search only the API reference docs",
 				Command: "docs search \"chat.postMessage\" --category=reference",
 			},
+			{
+				Meaning: "Search docs without the pages pinned to the top",
+				Command: "docs search \"mcp\" --hide-pinned",
+			},
 		}),
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -90,6 +117,7 @@ func NewSearchCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd.Flags().StringVar(&cfg.output, "output", "text", "output format: text, json, browser")
 	cmd.Flags().IntVar(&cfg.limit, "limit", 20, "maximum number of text or json search results to return")
 	cmd.Flags().StringVar(&cfg.category, "category", "", fmt.Sprintf("filter results by category: %s", strings.Join(api.DocsSearchCategories, ", ")))
+	cmd.Flags().BoolVar(&cfg.hidePinned, "hide-pinned", false, "leave out pages pinned to the top of text or json results")
 
 	return cmd
 }
@@ -101,7 +129,7 @@ func runDocsSearchCommand(clients *shared.ClientFactory, cmd *cobra.Command, arg
 
 	switch cfg.output {
 	case "json":
-		searchResponse, err := clients.API().DocsSearch(ctx, query, cfg.limit, cfg.category)
+		searchResponse, err := clients.API().DocsSearch(ctx, query, cfg.limit, cfg.category, cfg.hidePinned)
 		if err != nil {
 			return err
 		}
@@ -120,7 +148,7 @@ func runDocsSearchCommand(clients *shared.ClientFactory, cmd *cobra.Command, arg
 
 		return nil
 	case "text":
-		searchResponse, err := clients.API().DocsSearch(ctx, query, cfg.limit, cfg.category)
+		searchResponse, err := clients.API().DocsSearch(ctx, query, cfg.limit, cfg.category, cfg.hidePinned)
 		if err != nil {
 			return err
 		}
@@ -150,8 +178,13 @@ func runDocsSearchCommand(clients *shared.ClientFactory, cmd *cobra.Command, arg
 			},
 		}))
 
+		// Coding agents read pages as markdown, so link them to the markdown version
+		isAgent := useragent.GetAIAgent() != nil
 		for _, result := range searchResponse.Results {
 			absoluteURL := makeAbsoluteURL(result.URL)
+			if isAgent {
+				absoluteURL = makeMarkdownURL(absoluteURL)
+			}
 			clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
 				Emoji:     "book",
 				Text:      result.Title,

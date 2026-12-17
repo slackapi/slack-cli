@@ -1,10 +1,10 @@
 # `slack docs`
 
-Open Slack developer docs
+Search and open Slack developer docs
 
 ## Description
 
-Open the Slack developer docs in your browser or search them using the search subcommand
+Search the Slack developer docs and print their pages from the terminal with the search and get subcommands, or open them in your browser
 
 ```
 slack docs [flags]
@@ -28,6 +28,7 @@ slack docs [flags]
   -s, --skip-update          skip checking for latest version of CLI
   -w, --team string          select workspace or organization by team name or ID
       --token string         set the access token associated with a team
+                               (use - to read from standard input)
   -v, --verbose              print debug logging and additional info
 ```
 
@@ -47,5 +48,6 @@ $ slack docs search "Block Kit" --output=browser
 ## See also
 
 * [slack](/tools/slack-cli/reference/commands/slack/)	 - Slack command-line tool
+* [slack docs get](/tools/slack-cli/reference/commands/slack_docs_get/)	 - Print a Slack developer docs page
 * [slack docs search](/tools/slack-cli/reference/commands/slack_docs_search/)	 - Search Slack developer docs
 

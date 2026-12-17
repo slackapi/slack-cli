@@ -16,6 +16,7 @@ package iostreams
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -24,6 +25,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/slackdeps"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/stretchr/testify/assert"
 )
@@ -32,6 +34,21 @@ import (
 func key(r rune) tea.KeyPressMsg {
 	return tea.KeyPressMsg{Code: r, Text: string(r)}
 }
+
+// mockRunForm replaces runForm to send msgs to the form and then return err.
+func mockRunForm(t *testing.T, msgs []tea.Msg, err error) {
+	original := runForm
+	runForm = func(f *huh.Form) error {
+		f.Update(f.Init())
+		for _, msg := range msgs {
+			f.Update(msg)
+		}
+		return err
+	}
+	t.Cleanup(func() { runForm = original })
+}
+
+var enter = tea.KeyPressMsg{Code: tea.KeyEnter}
 
 func TestInputForm(t *testing.T) {
 	t.Run("renders the title", func(t *testing.T) {
@@ -585,4 +602,184 @@ func TestFormsUseSurveyTheme(t *testing.T) {
 			assert.NotEmpty(t, f.View())
 		}
 	})
+}
+
+func Test_confirmForm(t *testing.T) {
+	tests := map[string]struct {
+		defaultValue  bool
+		msgs          []tea.Msg
+		runErr        error
+		expected      bool
+		expectedError string
+	}{
+		"returns the default choice when submitted": {
+			defaultValue: true,
+			msgs:         []tea.Msg{enter},
+			expected:     true,
+		},
+		"returns the other choice when it is selected": {
+			defaultValue: true,
+			msgs:         []tea.Msg{tea.KeyPressMsg{Code: tea.KeyDown}, enter},
+			expected:     false,
+		},
+		"returns a process interrupted error when the user aborts": {
+			runErr:        huh.ErrUserAborted,
+			expectedError: slackerror.ErrProcessInterrupted,
+		},
+		"returns the error when the form fails": {
+			runErr:        errors.New("no terminal"),
+			expectedError: "no terminal",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			mockRunForm(t, tc.msgs, tc.runErr)
+			choice, err := confirmForm(nil, t.Context(), "Continue?", tc.defaultValue)
+			if tc.expectedError != "" {
+				assert.ErrorContains(t, err, tc.expectedError)
+				assert.False(t, choice)
+			} else {
+				assert.NoError(t, err)
+				assert.Equal(t, tc.expected, choice)
+			}
+		})
+	}
+}
+
+func Test_inputForm(t *testing.T) {
+	tests := map[string]struct {
+		msgs          []tea.Msg
+		runErr        error
+		expected      string
+		expectedError string
+	}{
+		"returns the typed input": {
+			msgs:     []tea.Msg{key('a'), key('p'), key('p'), enter},
+			expected: "app",
+		},
+		"returns a process interrupted error when the user aborts": {
+			runErr:        huh.ErrUserAborted,
+			expectedError: slackerror.ErrProcessInterrupted,
+		},
+		"returns the error when the form fails": {
+			runErr:        errors.New("no terminal"),
+			expectedError: "no terminal",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			mockRunForm(t, tc.msgs, tc.runErr)
+			input, err := inputForm(nil, t.Context(), "Name", InputPromptConfig{})
+			if tc.expectedError != "" {
+				assert.ErrorContains(t, err, tc.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.expected, input)
+		})
+	}
+}
+
+func Test_multiSelectForm(t *testing.T) {
+	tests := map[string]struct {
+		msgs          []tea.Msg
+		runErr        error
+		expected      []string
+		expectedError string
+	}{
+		"returns the toggled options": {
+			msgs:     []tea.Msg{key('x'), tea.KeyPressMsg{Code: tea.KeyDown}, key('x'), enter},
+			expected: []string{"Foo", "Bar"},
+		},
+		"returns a process interrupted error when the user aborts": {
+			runErr:        huh.ErrUserAborted,
+			expected:      []string{},
+			expectedError: slackerror.ErrProcessInterrupted,
+		},
+		"returns the error when the form fails": {
+			runErr:        errors.New("no terminal"),
+			expected:      []string{},
+			expectedError: "no terminal",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			mockRunForm(t, tc.msgs, tc.runErr)
+			selected, err := multiSelectForm(nil, t.Context(), "Pick", []string{"Foo", "Bar", "Baz"})
+			if tc.expectedError != "" {
+				assert.ErrorContains(t, err, tc.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.ElementsMatch(t, tc.expected, selected)
+		})
+	}
+}
+
+func Test_passwordForm(t *testing.T) {
+	tests := map[string]struct {
+		msgs          []tea.Msg
+		runErr        error
+		expected      PasswordPromptResponse
+		expectedError string
+	}{
+		"returns the typed password": {
+			msgs:     []tea.Msg{key('a'), key('b'), key('c'), enter},
+			expected: PasswordPromptResponse{Prompt: true, Value: "abc"},
+		},
+		"returns a process interrupted error when the user aborts": {
+			runErr:        huh.ErrUserAborted,
+			expectedError: slackerror.ErrProcessInterrupted,
+		},
+		"returns the error when the form fails": {
+			runErr:        errors.New("no terminal"),
+			expectedError: "no terminal",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			mockRunForm(t, tc.msgs, tc.runErr)
+			response, err := passwordForm(nil, t.Context(), "Password", PasswordPromptConfig{})
+			if tc.expectedError != "" {
+				assert.ErrorContains(t, err, tc.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.expected, response)
+		})
+	}
+}
+
+func Test_selectForm(t *testing.T) {
+	tests := map[string]struct {
+		msgs          []tea.Msg
+		runErr        error
+		expected      SelectPromptResponse
+		expectedError string
+	}{
+		"returns the selected option and its index": {
+			msgs:     []tea.Msg{tea.KeyPressMsg{Code: tea.KeyDown}, enter},
+			expected: SelectPromptResponse{Prompt: true, Index: 1, Option: "Bar"},
+		},
+		"returns a process interrupted error when the user aborts": {
+			runErr:        huh.ErrUserAborted,
+			expectedError: slackerror.ErrProcessInterrupted,
+		},
+		"returns the error when the form fails": {
+			runErr:        errors.New("no terminal"),
+			expectedError: "no terminal",
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			mockRunForm(t, tc.msgs, tc.runErr)
+			response, err := selectForm(nil, t.Context(), "Pick one", []string{"Foo", "Bar"}, SelectPromptConfig{})
+			if tc.expectedError != "" {
+				assert.ErrorContains(t, err, tc.expectedError)
+			} else {
+				assert.NoError(t, err)
+			}
+			assert.Equal(t, tc.expected, response)
+		})
+	}
 }

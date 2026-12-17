@@ -18,7 +18,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
@@ -27,9 +26,6 @@ import (
 // Flags
 var variableNameFlag string
 var variableValueFlag string
-
-// appSelectPromptFunc is a handle to the AppSelectPrompt that can be mocked in tests
-var appSelectPromptFunc = prompts.AppSelectPrompt
 
 func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{

@@ -152,7 +152,7 @@ func Test_Config_SlackConfigDir(t *testing.T) {
 		config := NewConfig(fs, os)
 		dir, err := config.SystemConfig.SlackConfigDir(ctx)
 
-		require.Contains(t, dir, slackdeps.MockHomeDirectory)
+		require.Contains(t, dir, filepath.FromSlash(slackdeps.MockHomeDirectory))
 		require.NoError(t, err)
 	})
 
@@ -238,7 +238,7 @@ func Test_Config_SlackConfigDir(t *testing.T) {
 		config := NewConfig(fs, os)
 		dir, err := config.SystemConfig.SlackConfigDir(ctx)
 
-		require.Contains(t, dir, slackdeps.MockHomeDirectory)
+		require.Contains(t, dir, filepath.FromSlash(slackdeps.MockHomeDirectory))
 		require.Nil(t, err)
 	})
 }
@@ -259,6 +259,65 @@ func Test_SystemConfig_LogsDir(t *testing.T) {
 		require.Contains(t, logsDir, dotSlackFolder)
 		require.NoError(t, err)
 	})
+}
+
+func Test_Config_GetLastUpdateCheckFailedAt(t *testing.T) {
+	tests := map[string]struct {
+		lastUpdateCheckFailedAt time.Time
+	}{
+		"returns zero without a failed check": {
+			lastUpdateCheckFailedAt: time.Time{},
+		},
+		"returns the time of the last failed check": {
+			lastUpdateCheckFailedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fs := slackdeps.NewFsMock()
+			os := slackdeps.NewOsMock()
+			os.AddDefaultMocks()
+			config := NewConfig(fs, os)
+			_, err := config.SystemConfig.SetLastUpdateCheckFailedAt(ctx, tc.lastUpdateCheckFailedAt)
+			require.NoError(t, err)
+			actual, err := config.SystemConfig.GetLastUpdateCheckFailedAt(ctx)
+			require.NoError(t, err)
+			assert.True(t, tc.lastUpdateCheckFailedAt.Equal(actual))
+		})
+	}
+}
+
+func Test_Config_SetLastUpdateCheckFailedAt(t *testing.T) {
+	tests := map[string]struct {
+		lastUpdateCheckFailedAt time.Time
+		expectedKey             bool
+	}{
+		"writes the time of a failed check": {
+			lastUpdateCheckFailedAt: time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC),
+			expectedKey:             true,
+		},
+		"removes the key when cleared": {
+			lastUpdateCheckFailedAt: time.Time{},
+			expectedKey:             false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fs := slackdeps.NewFsMock()
+			os := slackdeps.NewOsMock()
+			os.AddDefaultMocks()
+			config := NewConfig(fs, os)
+			_, err := config.SystemConfig.SetLastUpdateCheckFailedAt(ctx, time.Now())
+			require.NoError(t, err)
+			configFilePath, err := config.SystemConfig.SetLastUpdateCheckFailedAt(ctx, tc.lastUpdateCheckFailedAt)
+			require.NoError(t, err)
+			configFile, err := afero.ReadFile(fs, configFilePath)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedKey, strings.Contains(string(configFile), "last_update_check_failed_at"))
+		})
+	}
 }
 
 func Test_Config_GetLastUpdateCheckedAt(t *testing.T) {
@@ -379,6 +438,74 @@ func Test_SystemConfig_GetSystemID(t *testing.T) {
 	})
 }
 
+func Test_SystemConfig_SetSurveyConfig(t *testing.T) {
+	tests := map[string]struct {
+		existingConfig    string
+		surveyName        string
+		surveyConfig      SurveyConfig
+		expectedSurveys   map[string]SurveyConfig
+		expectedSystemID  string
+		expectedErrorCode string
+	}{
+		"adds a new survey and keeps the other settings": {
+			existingConfig:   `{"system_id":"S123","surveys":{"older":{"asked_at":"2026-01-01T00:00:00Z","completed_at":""}}}`,
+			surveyName:       "newer",
+			surveyConfig:     SurveyConfig{AskedAt: "2026-02-01T00:00:00Z", CompletedAt: "2026-02-02T00:00:00Z"},
+			expectedSystemID: "S123",
+			expectedSurveys: map[string]SurveyConfig{
+				"older": {AskedAt: "2026-01-01T00:00:00Z"},
+				"newer": {AskedAt: "2026-02-01T00:00:00Z", CompletedAt: "2026-02-02T00:00:00Z"},
+			},
+		},
+		"replaces a survey that is already saved": {
+			existingConfig: `{"surveys":{"feedback":{"asked_at":"2026-01-01T00:00:00Z","completed_at":""}}}`,
+			surveyName:     "feedback",
+			surveyConfig:   SurveyConfig{AskedAt: "2026-03-01T00:00:00Z", CompletedAt: "2026-03-02T00:00:00Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"feedback": {AskedAt: "2026-03-01T00:00:00Z", CompletedAt: "2026-03-02T00:00:00Z"},
+			},
+		},
+		"adds a survey to an empty config file": {
+			existingConfig: "",
+			surveyName:     "feedback",
+			surveyConfig:   SurveyConfig{AskedAt: "2026-04-01T00:00:00Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"feedback": {AskedAt: "2026-04-01T00:00:00Z"},
+			},
+		},
+		"returns an error when the config file is not valid JSON": {
+			existingConfig:    "{",
+			surveyName:        "feedback",
+			surveyConfig:      SurveyConfig{AskedAt: "2026-05-01T00:00:00Z"},
+			expectedErrorCode: slackerror.ErrUnableToParseJSON,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fs := slackdeps.NewFsMock()
+			os := slackdeps.NewOsMock()
+			os.AddDefaultMocks()
+			configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
+			err := afero.WriteFile(fs, configFilePath, []byte(tc.existingConfig), 0600)
+			require.NoError(t, err)
+			config := NewConfig(fs, os)
+
+			err = config.SystemConfig.SetSurveyConfig(ctx, tc.surveyName, tc.surveyConfig)
+			if tc.expectedErrorCode != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedErrorCode, slackerror.ToSlackError(err).Code)
+				return
+			}
+			require.NoError(t, err)
+			userConfig, err := config.SystemConfig.UserConfig(ctx)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedSurveys, userConfig.Surveys)
+			assert.Equal(t, tc.expectedSystemID, userConfig.SystemID)
+		})
+	}
+}
+
 func Test_SystemConfig_SetSystemID(t *testing.T) {
 	t.Run("Should update the system_id", func(t *testing.T) {
 		ctx := slackcontext.MockContext(t.Context())
@@ -476,7 +603,7 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 		expectedConfigFileData := "{\"hello\":\"world\"}\n"
 
 		// Write a config file
@@ -485,7 +612,7 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		require.NoError(t, err)
 
 		// Assert reading the file
-		configFileBytes, err := config.SystemConfig.readConfigFile(configFilePath)
+		configFileBytes, err := systemConfig.readConfigFile(configFilePath)
 		require.NoError(t, err)
 		assert.Equal(t, expectedConfigFileData, string(configFileBytes))
 	})
@@ -498,12 +625,12 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
 		expectedConfigFileData := "{\"hello\":\"world\"}\n"
 
 		// Write a config file to be read later
-		err := config.SystemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
+		err := systemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
 		require.NoError(t, err)
 
 		// Setup the WaitGroup
@@ -511,11 +638,11 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 		wg.Add(2)
 
 		// Step 1) Lock the file; it will be unlocked in Step 4)
-		config.SystemConfig.lock()
+		systemConfig.configFileLock.Lock()
 
 		// Step 2) Try to read the file, which will block on the internal file locking
 		go func() {
-			configFileBytes, err := config.SystemConfig.readConfigFile(configFilePath)
+			configFileBytes, err := systemConfig.readConfigFile(configFilePath)
 			require.NoError(t, err)
 			require.Equal(t, expectedConfigFileData, string(configFileBytes))
 			wg.Done()
@@ -526,7 +653,7 @@ func Test_SystemConfig_readConfigFile(t *testing.T) {
 
 		// Step 4) Unlock the file so that Step 2) can stop waiting and read the config file
 		go func() {
-			config.SystemConfig.unlock()
+			systemConfig.configFileLock.Unlock()
 			wg.Done()
 		}()
 
@@ -543,11 +670,11 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 
 		// Write a config file that doesn't end with a newline
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
-		err := config.SystemConfig.writeConfigFile(configFilePath, []byte("{}"))
+		err := systemConfig.writeConfigFile(configFilePath, []byte("{}"))
 		require.NoError(t, err)
 
 		// Assert that a newline was appended to the end of the file
@@ -565,11 +692,11 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 
 		// Write a config file that doesn't end with a newline
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
-		err := config.SystemConfig.writeConfigFile(configFilePath, []byte("{}\n"))
+		err := systemConfig.writeConfigFile(configFilePath, []byte("{}\n"))
 		require.NoError(t, err)
 
 		// Assert that a newline was appended to the end of the file
@@ -588,7 +715,7 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		os.AddDefaultMocks()
 
 		// Setup config
-		config := NewConfig(fs, os)
+		systemConfig := NewSystemConfig(fs, os)
 		configFilePath := filepath.Join(slackdeps.MockHomeDirectory, configFolderName, configFileName)
 		expectedConfigFileData := "{\"hello\":\"world\"}\n"
 
@@ -597,11 +724,11 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 		wg.Add(2)
 
 		// Step 1) Lock the file; it will be unlocked in Step 4)
-		config.SystemConfig.lock()
+		systemConfig.configFileLock.Lock()
 
 		// Step 2) Try to write the file, which will block on the internal file locking
 		go func() {
-			err := config.SystemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
+			err := systemConfig.writeConfigFile(configFilePath, []byte(expectedConfigFileData))
 			require.NoError(t, err)
 			wg.Done()
 		}()
@@ -611,7 +738,7 @@ func Test_SystemConfig_writeConfigFile(t *testing.T) {
 
 		// Step 4) Unlock the file so that Step 2) can stop waiting and write the config file
 		go func() {
-			config.SystemConfig.unlock()
+			systemConfig.configFileLock.Unlock()
 			wg.Done()
 		}()
 

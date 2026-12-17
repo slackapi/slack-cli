@@ -25,6 +25,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
+	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
@@ -55,32 +56,25 @@ func Test_Project_InitCommand(t *testing.T) {
 		"init a project and do not link an existing app": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.IO.On("IsTTY").Return(true)
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
-				// Do not link an existing app
-				cm.IO.On("ConfirmPrompt", mock.Anything, linkAppConfirmPromptText, mock.Anything).Return(false, nil)
 			},
 			ExpectedStdoutOutputs: []string{
-				"Project Initialization", // Assert section header
-				"App Link",               // Assert section header
-				"Next Steps",             // Assert section header
+				"Project Initialization",
+				"Next Steps",
+				"Add an existing app to your project with",
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				// Assert installing project dependencies
 				output := cm.GetCombinedOutput()
 				require.Contains(t, output, "Project Dependencies")
 				require.Contains(t, output, "Added "+filepath.Join("project-name", ".slack"))
 				require.Contains(t, output, "Added "+filepath.Join("project-name", ".slack", ".gitignore"))
 				require.Contains(t, output, "Added "+filepath.Join("project-name", ".slack", "hooks.json"))
 				require.Contains(t, output, `Updated app manifest source to "project" (local)`)
-				// Assert prompt to add existing apps was called
-				cm.IO.AssertCalled(
-					t,
-					"ConfirmPrompt",
-					mock.Anything,
-					linkAppConfirmPromptText,
-					mock.Anything,
-				)
-				// Assert Trace
+				require.NotContains(t, output, "App Link")
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.IO.AssertNotCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.IO.AssertNotCalled(t, "SelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 				cm.IO.AssertCalled(
 					t,
 					"PrintTrace",
@@ -88,57 +82,25 @@ func Test_Project_InitCommand(t *testing.T) {
 					slacktrace.ProjectInitSuccess,
 					mock.Anything,
 				)
-				cm.IO.AssertNotCalled(
-					t,
-					"PrintTrace",
-					mock.Anything,
-					slacktrace.AppLinkStart,
-					mock.Anything,
-				)
 			},
 		},
-		"init a project and link an existing app": {
-			CmdArgs: []string{},
+		"init a project and link an existing app from flags": {
+			CmdArgs: []string{"--app", mockLinkAppID1, "--team", mockLinkSlackAuth2.TeamID, "--environment", "local"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
-				// Mocks auths to match against team and app
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-					mockLinkSlackAuth2,
-					mockLinkSlackAuth1,
-				}, nil)
-				// Default setup
 				setupProjectInitCommandMocks(t, ctx, cm, cf)
-				// Link an existing app
-				cm.IO.On("ConfirmPrompt", mock.Anything, linkAppConfirmPromptText, mock.Anything).Return(true, nil)
-				// Mock prompt for team
-				cm.IO.On("SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
-					Index:  1,
-					Option: mockLinkSlackAuth2.TeamDomain,
-				}, nil)
-				// Mock prompt for App ID
-				cm.IO.On("InputPrompt",
-					mock.Anything,
-					"Enter the existing app ID",
-					mock.Anything,
-				).Return(mockLinkAppID1, nil)
-				// Mock prompt for environment
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth2, nil)
 				cm.IO.On("SelectPrompt",
 					mock.Anything,
 					"Choose the app environment",
 					mock.Anything,
-					mock.Anything,
-					mock.Anything,
+					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "local"
+					}),
 				).Return(iostreams.SelectPromptResponse{
-					Prompt: true,
+					Flag:   true,
 					Option: "local",
 				}, nil)
-				// Mock status of app for footer
 				cm.API.On("GetAppStatus",
 					mock.Anything,
 					mockLinkSlackAuth2.Token,
@@ -147,40 +109,13 @@ func Test_Project_InitCommand(t *testing.T) {
 				).Return(api.GetAppStatusResult{}, nil)
 			},
 			ExpectedStdoutOutputs: []string{
-				"Project Initialization", // Assert section header
-				"App Link",               // Assert section header
-				"Next Steps",             // Assert section header
+				"Project Initialization",
+				"App Link",
+				"Next Steps",
 			},
 			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
-				// Assert prompt to add existing apps was called
-				cm.IO.AssertCalled(t, "ConfirmPrompt",
-					mock.Anything,
-					linkAppConfirmPromptText,
-					mock.Anything,
-				)
-				// Assert prompt for team
-				cm.IO.AssertCalled(t, "SelectPrompt",
-					mock.Anything,
-					"Select the existing app team",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				)
-				// Assert prompt for app
-				cm.IO.AssertCalled(t, "InputPrompt",
-					mock.Anything,
-					"Enter the existing app ID",
-					mock.Anything,
-				)
-				// Assert prompt for environment
-				cm.IO.AssertCalled(t, "SelectPrompt",
-					mock.Anything,
-					"Choose the app environment",
-					mock.Anything,
-					mock.Anything,
-					mock.Anything,
-				)
-				// Assert trace
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.IO.AssertNotCalled(t, "InputPrompt", mock.Anything, mock.Anything, mock.Anything)
 				cm.IO.AssertCalled(
 					t,
 					"PrintTrace",
@@ -188,7 +123,6 @@ func Test_Project_InitCommand(t *testing.T) {
 					slacktrace.ProjectInitSuccess,
 					mock.Anything,
 				)
-				// Assert app written to file
 				expectedApp := types.App{
 					AppID:      mockLinkAppID1,
 					TeamDomain: mockLinkSlackAuth2.TeamDomain,
@@ -202,6 +136,195 @@ func Test_Project_InitCommand(t *testing.T) {
 				)
 				require.NoError(t, err)
 				assert.Equal(t, expectedApp, actualApp)
+			},
+		},
+		"init a project and link an existing app from the environment flag in any case": {
+			CmdArgs: []string{"--environment", "Deployed"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
+				cm.IO.On("InputPrompt",
+					mock.Anything,
+					"Enter the existing app ID",
+					mock.Anything,
+				).Return(mockLinkAppID1, nil)
+				cm.IO.On("SelectPrompt",
+					mock.Anything,
+					"Choose the app environment",
+					mock.Anything,
+					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "Deployed"
+					}),
+				).Return(iostreams.SelectPromptResponse{
+					Flag:   true,
+					Option: "Deployed",
+				}, nil)
+				cm.API.On("GetAppStatus",
+					mock.Anything,
+					mockLinkSlackAuth1.Token,
+					[]string{mockLinkAppID1},
+					mockLinkSlackAuth1.TeamID,
+				).Return(api.GetAppStatusResult{}, nil)
+			},
+			ExpectedStdoutOutputs: []string{
+				"Project Initialization",
+				"App Link",
+				"Next Steps",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+				cm.IO.AssertCalled(
+					t,
+					"PrintTrace",
+					mock.Anything,
+					slacktrace.ProjectInitSuccess,
+					mock.Anything,
+				)
+				expectedApp := types.App{
+					AppID:        mockLinkAppID1,
+					EnterpriseID: mockLinkSlackAuth1.EnterpriseID,
+					TeamDomain:   mockLinkSlackAuth1.TeamDomain,
+					TeamID:       mockLinkSlackAuth1.TeamID,
+				}
+				actualApp, err := cm.AppClient.GetDeployed(
+					ctx,
+					mockLinkSlackAuth1.TeamID,
+				)
+				require.NoError(t, err)
+				assert.Equal(t, expectedApp, actualApp)
+			},
+		},
+		"init a project and return the error after failing to link an existing app": {
+			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "local"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
+				cm.IO.On("SelectPrompt",
+					mock.Anything,
+					"Choose the app environment",
+					mock.Anything,
+					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "local"
+					}),
+				).Return(iostreams.SelectPromptResponse{
+					Flag:   true,
+					Option: "local",
+				}, nil)
+				cm.API.On("GetAppStatus",
+					mock.Anything,
+					mockLinkSlackAuth1.Token,
+					[]string{mockLinkAppID1},
+					mockLinkSlackAuth1.TeamID,
+				).Return(api.GetAppStatusResult{}, slackerror.New(slackerror.ErrAppNotFound))
+			},
+			ExpectedErrorStrings: []string{
+				slackerror.ErrAppNotFound,
+				"The project is initialized. Add an existing app with",
+			},
+			ExpectedStdoutOutputs: []string{
+				"App Link",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(
+					t,
+					"PrintTrace",
+					mock.Anything,
+					slacktrace.ProjectInitSuccess,
+					mock.Anything,
+				)
+				actualApp, err := cm.AppClient.GetLocal(
+					ctx,
+					mockLinkSlackAuth1.TeamID,
+				)
+				require.NoError(t, err)
+				assert.True(t, actualApp.IsNew())
+			},
+		},
+		"init a project and keep the error suggestion after failing to save an existing app": {
+			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "local"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockLinkSlackAuth1, nil)
+				err := cm.AppClient.SaveLocal(ctx, types.App{
+					AppID:  "A002",
+					TeamID: mockLinkSlackAuth1.TeamID,
+					IsDev:  true,
+					UserID: mockLinkSlackAuth1.UserID,
+				})
+				require.NoError(t, err)
+				cm.IO.On("SelectPrompt",
+					mock.Anything,
+					"Choose the app environment",
+					mock.Anything,
+					mock.MatchedBy(func(cfg iostreams.SelectPromptConfig) bool {
+						return cfg.Flag != nil && cfg.Flag.Name == "environment" && cfg.Flag.Value.String() == "local"
+					}),
+				).Return(iostreams.SelectPromptResponse{
+					Flag:   true,
+					Option: "local",
+				}, nil)
+				cm.API.On("GetAppStatus",
+					mock.Anything,
+					mockLinkSlackAuth1.Token,
+					[]string{mockLinkAppID1},
+					mockLinkSlackAuth1.TeamID,
+				).Return(api.GetAppStatusResult{}, nil)
+			},
+			ExpectedErrorStrings: []string{
+				slackerror.ErrAppFound,
+				"Remove the app from this project or try again with --force",
+				"The project is initialized. Add an existing app with",
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(
+					t,
+					"PrintTrace",
+					mock.Anything,
+					slacktrace.ProjectInitSuccess,
+					mock.Anything,
+				)
+				actualApp, err := cm.AppClient.GetLocal(
+					ctx,
+					mockLinkSlackAuth1.TeamID,
+				)
+				require.NoError(t, err)
+				assert.Equal(t, "A002", actualApp.AppID)
+			},
+		},
+		"environment flag with an unknown environment returns error": {
+			CmdArgs: []string{"--app", mockLinkAppID1, "--environment", "prod"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{"The --environment flag must be either 'local' or 'deployed'"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Os.AssertNotCalled(t, "Getwd")
+				require.NotContains(t, cm.GetCombinedOutput(), "Project Initialization")
+			},
+		},
+		"environment flag with the deploy shorthand returns error": {
+			CmdArgs: []string{"--environment", "deploy"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{"The --environment flag must be either 'local' or 'deployed'"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Os.AssertNotCalled(t, "Getwd")
+				require.NotContains(t, cm.GetCombinedOutput(), "Project Initialization")
+			},
+		},
+		"app flag without an app ID returns error": {
+			CmdArgs: []string{"--app", "local"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				setupProjectInitCommandMocks(t, ctx, cm, cf)
+			},
+			ExpectedErrorStrings: []string{"The --app flag requires an app ID when used with init"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Os.AssertNotCalled(t, "Getwd")
+				require.NotContains(t, cm.GetCombinedOutput(), "Project Initialization")
 			},
 		},
 	}, func(cf *shared.ClientFactory) *cobra.Command {

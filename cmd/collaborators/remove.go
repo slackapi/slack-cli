@@ -20,15 +20,14 @@ import (
 	"net/mail"
 	"strings"
 
-	"github.com/opentracing/opentracing-go"
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
+	"github.com/slackapi/slack-cli/internal/tracer"
 	"github.com/spf13/cobra"
 )
 
@@ -56,10 +55,9 @@ func NewRemoveCommand(clients *shared.ClientFactory) *cobra.Command {
 
 // runRemoveCommandFunc removes a user as an app collaborator from an app
 func runRemoveCommandFunc(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, args []string) error {
-	var span opentracing.Span
-	span, ctx = opentracing.StartSpanFromContext(ctx, "cmd.Collaborators.Remove")
-	defer span.Finish()
-	selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps)
+	ctx, span := tracer.Start(ctx, "cmd.Collaborators.Remove")
+	defer span.End()
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowHostedOnly, types.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return err
 	}
@@ -85,7 +83,7 @@ func promptCollaboratorsRemoveSlackUser(
 	ctx context.Context,
 	clients *shared.ClientFactory,
 	args []string,
-	selection prompts.SelectedApp,
+	selection types.SelectedApp,
 ) (
 	types.SlackUser,
 	error,
@@ -115,7 +113,7 @@ func promptCollaboratorsRemoveSlackUserArguments(input string) (types.SlackUser,
 func promptCollaboratorsRemoveSlackUserPrompts(
 	ctx context.Context,
 	clients *shared.ClientFactory,
-	selection prompts.SelectedApp,
+	selection types.SelectedApp,
 ) (
 	slackUser types.SlackUser,
 	err error,
@@ -149,7 +147,10 @@ func promptCollaboratorsRemoveSlackUserPrompts(
 		confirm, err := clients.IO.ConfirmPrompt(
 			ctx,
 			"Are you sure you want to remove yourself?",
-			false,
+			iostreams.ConfirmPromptConfig{
+				Default: false,
+				Flag:    clients.Config.Flags.Lookup("force"),
+			},
 		)
 		if err != nil {
 			return types.SlackUser{}, err

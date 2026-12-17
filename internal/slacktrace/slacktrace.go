@@ -39,7 +39,6 @@ package slacktrace
 const (
 	AdminAppApprovalRequestPending         = "SLACK_TRACE_ADMIN_APPROVAL_REQUEST_PENDING"
 	AdminAppApprovalRequestReasonSubmitted = "SLACK_TRACE_ADMIN_APPROVAL_REQUEST_REASON_SUBMITTED"
-	AdminAppApprovalRequestSendError       = "SLACK_TRACE_ADMIN_APPROVAL_REQUEST_SEND_ERROR"
 	AdminAppApprovalRequestShouldSend      = "SLACK_TRACE_ADMIN_APPROVAL_REQUEST_SHOULD_SEND"
 	AdminAppApprovalRequestRequired        = "SLACK_TRACE_ADMIN_APPROVAL_REQUIRED"
 	AppLinkStart                           = "SLACK_TRACE_APP_LINK_START"
@@ -68,7 +67,6 @@ const (
 	CollaboratorRemoveSuccess              = "SLACK_TRACE_COLLABORATOR_REMOVE_SUCCESS"
 	CreateCategoryOptions                  = "SLACK_TRACE_CREATE_CATEGORY_OPTIONS"
 	CreateDependenciesSuccess              = "SLACK_TRACE_CREATE_DEPENDENCIES_SUCCESS"
-	CreateError                            = "SLACK_TRACE_CREATE_ERROR"
 	CreateProjectPath                      = "SLACK_TRACE_CREATE_PROJECT_PATH"
 	CreateStart                            = "SLACK_TRACE_CREATE_START"
 	CreateSuccess                          = "SLACK_TRACE_CREATE_SUCCESS"
@@ -76,6 +74,7 @@ const (
 	DatastoreCountDatastore                = "SLACK_TRACE_DATASTORE_COUNT_DATASTORE"
 	DatastoreCountSuccess                  = "SLACK_TRACE_DATASTORE_COUNT_SUCCESS"
 	DatastoreCountTotal                    = "SLACK_TRACE_DATASTORE_COUNT_TOTAL"
+	DocsGetSuccess                         = "SLACK_TRACE_DOCS_GET_SUCCESS"
 	DocsSearchSuccess                      = "SLACK_TRACE_DOCS_SEARCH_SUCCESS"
 	DocsSuccess                            = "SLACK_TRACE_DOCS_SUCCESS"
 	EnvInitSuccess                         = "SLACK_TRACE_ENV_INIT_SUCCESS"
