@@ -664,10 +664,12 @@ func Test_Python_HooksJSONTemplate(t *testing.T) {
 	tests := map[string]struct {
 		hooksJSONTemplate []byte
 		expectedErrorType error
+		expectedGetHooks  string
 	}{
 		"HooksJSONTemplate() should be valid JSON": {
 			hooksJSONTemplate: New().HooksJSONTemplate(),
 			expectedErrorType: nil,
+			expectedGetHooks:  "python -m slack_cli_hooks.hooks.get_hooks",
 		},
 		"Should fail on invalid JSON": {
 			hooksJSONTemplate: []byte(`}{`),
@@ -677,13 +679,16 @@ func Test_Python_HooksJSONTemplate(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			// Setup
-			var anyJSON map[string]interface{}
+			var hooksJSON struct {
+				Hooks map[string]string `json:"hooks"`
+			}
 
 			// Test
-			err := json.Unmarshal(tc.hooksJSONTemplate, &anyJSON)
+			err := json.Unmarshal(tc.hooksJSONTemplate, &hooksJSON)
 
 			// Assertions
 			require.IsType(t, tc.expectedErrorType, err)
+			require.Equal(t, tc.expectedGetHooks, hooksJSON.Hooks["get-hooks"])
 		})
 	}
 }
