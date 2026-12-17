@@ -915,7 +915,7 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 			server := LocalServer{clients: clients}
 			var installedToken string
 			originalInstallAppFunc := installAppFunc
-			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, auth types.SlackAuth, app types.App, _ string, _ bool) (apps.InstallResult, error) {
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, auth types.SlackAuth, app types.App, _ string, _ apps.InstallMode) (apps.InstallResult, error) {
 				installedToken = auth.Token
 				return apps.InstallResult{App: app, State: types.InstallSuccess}, nil
 			}

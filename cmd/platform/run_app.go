@@ -108,7 +108,7 @@ func Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (t
 	}
 
 	// Update local install
-	result, err := installAppFunc(ctx, clients, runArgs.Auth, runArgs.App, runArgs.OrgGrantWorkspaceID, true)
+	result, err := installAppFunc(ctx, clients, runArgs.Auth, runArgs.App, runArgs.OrgGrantWorkspaceID, apps.InstallLocal)
 	if err != nil {
 		return "", slackerror.Wrap(err, slackerror.ErrLocalAppRun)
 	}
