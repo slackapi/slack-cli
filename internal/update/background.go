@@ -27,6 +27,7 @@ import (
 
 	"github.com/gofrs/flock"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/spf13/afero"
 )
 
 const autoUpdateLockFileName = "autoupdate.lock"
@@ -95,20 +96,14 @@ func recordAutoUpdate(ctx context.Context, clients *shared.ClientFactory, curren
 }
 
 // clearAutoUpdateLog empties the autoupdate log in the logs folder so it holds only the output of
-// this update. A log that is missing or can't be emptied is left as it is.
+// this update. A log that can't be emptied is left as it is.
 func clearAutoUpdateLog(ctx context.Context, clients *shared.ClientFactory) {
 	logsDir, err := clients.Config.SystemConfig.LogsDir(ctx)
-	if err != nil {
-		clients.IO.PrintDebug(ctx, "Failed to find the update log: %s", err)
-		return
+	if err == nil {
+		err = afero.WriteFile(clients.Fs, filepath.Join(logsDir, autoUpdateLogFileName), nil, 0o600)
 	}
-	logFile, err := clients.Fs.OpenFile(filepath.Join(logsDir, autoUpdateLogFileName), os.O_TRUNC|os.O_WRONLY, 0o600)
 	if err != nil {
 		clients.IO.PrintDebug(ctx, "Failed to clear the update log: %s", err)
-		return
-	}
-	if err := logFile.Close(); err != nil {
-		clients.IO.PrintDebug(ctx, "Failed to close the update log: %s", err)
 	}
 }
 
