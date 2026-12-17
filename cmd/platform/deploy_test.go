@@ -53,8 +53,8 @@ type AppCmdMock struct {
 	mock.Mock
 }
 
-func (m *AppCmdMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *types.SelectedApp, orgGrant string) (context.Context, types.InstallState, types.App, error) {
-	m.Called()
+func (m *AppCmdMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *types.SelectedApp, orgGrant string, environment string) (context.Context, types.InstallState, types.App, error) {
+	m.Called(environment)
 	return ctx, "", types.App{}, nil
 }
 
@@ -94,7 +94,7 @@ func TestDeployCommand(t *testing.T) {
 
 	appCmdMock := new(AppCmdMock)
 	runAddCommandFunc = appCmdMock.RunAddCommand
-	appCmdMock.On("RunAddCommand").Return()
+	appCmdMock.On("RunAddCommand", "").Return()
 
 	err := cmd.ExecuteContext(ctx)
 	if err != nil {

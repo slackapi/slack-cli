@@ -29,6 +29,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -949,6 +950,40 @@ func TestAppAddCommand(t *testing.T) {
 		cf.Config.SetFlags(cmd)
 		return cmd
 	})
+}
+
+func Test_RunAddCommand(t *testing.T) {
+	tests := map[string]struct {
+		appFlag       string
+		selection     *types.SelectedApp
+		environment   string
+		expectedError string
+	}{
+		"reads the environment parameter when no app is selected": {
+			appFlag:       "A0123",
+			environment:   "local",
+			expectedError: slackerror.ErrMismatchedFlags,
+		},
+		"ignores the environment parameter when an app is selected": {
+			appFlag:       "A0123",
+			selection:     &types.SelectedApp{},
+			environment:   "local",
+			expectedError: slackerror.ErrCredentialsNotFound,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			clients.Config.AppFlag = tc.appFlag
+			addFlags.environmentFlag = ""
+
+			_, _, _, err := RunAddCommand(ctx, clients, tc.selection, "", tc.environment)
+			assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+		})
+	}
 }
 
 func prepareAddMocks(t *testing.T, clients *shared.ClientFactory, clientsMock *shared.ClientsMock, appEnvironment string) {
