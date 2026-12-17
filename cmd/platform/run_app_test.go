@@ -22,6 +22,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/app"
 	"github.com/slackapi/slack-cli/internal/hooks"
+	"github.com/slackapi/slack-cli/internal/pkg/apps"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -177,9 +178,9 @@ func Test_Run(t *testing.T) {
 			}
 			installed := false
 			originalInstallAppFunc := installAppFunc
-			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (apps.InstallResult, error) {
 				installed = true
-				return app, api.DeveloperAppInstallResult{}, tc.installState, tc.installErr
+				return apps.InstallResult{App: app, State: tc.installState}, tc.installErr
 			}
 			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
 
@@ -287,8 +288,8 @@ func Test_Run_localServer(t *testing.T) {
 				require.NoError(t, afero.WriteFile(clients.Fs, ".env", []byte(tc.dotenv), 0o600))
 			}
 			originalInstallAppFunc := installAppFunc
-			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
-				return app, api.DeveloperAppInstallResult{}, types.InstallSuccess, nil
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, _ types.SlackAuth, app types.App, _ string, _ bool) (apps.InstallResult, error) {
+				return apps.InstallResult{App: app, State: types.InstallSuccess}, nil
 			}
 			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
 			untilDone := func(args mock.Arguments) { <-args.Get(0).(context.Context).Done() }
