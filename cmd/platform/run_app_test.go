@@ -32,9 +32,10 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// unreadableFs fails to open any file, so reading the .env file errors
+// unreadableFs wraps a filesystem so reading the .env file errors with something other than a missing file
 type unreadableFs struct{ afero.Fs }
 
+// Open returns a permission error for every path, which slackdotenv.Read reports as a read failure
 func (unreadableFs) Open(string) (afero.File, error) { return nil, os.ErrPermission }
 
 func Test_Run(t *testing.T) {
