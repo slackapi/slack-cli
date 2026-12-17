@@ -19,7 +19,6 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -101,11 +100,9 @@ func TestCollaboratorsCommand(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
-			appSelectMock := prompts.NewAppSelectMock()
-			appSelectPromptFunc = appSelectMock.AppSelectPrompt
-			appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps).Return(prompts.SelectedApp{App: tc.app, Auth: types.SlackAuth{}}, nil)
 			clientsMock := shared.NewClientsMock()
 			clientsMock.AddDefaultMocks()
+			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowInstalledAndUninstalledApps).Return(types.SelectedApp{App: tc.app, Auth: types.SlackAuth{}}, nil)
 			clientsMock.API.On("ListCollaborators", mock.Anything, mock.Anything, mock.Anything).
 				Return(tc.collaborators, nil)
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(clients *shared.ClientFactory) {

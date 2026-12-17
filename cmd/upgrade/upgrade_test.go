@@ -19,6 +19,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/experiment"
@@ -135,8 +136,13 @@ func Test_checkForUpdates(t *testing.T) {
 			if tc.installScript {
 				homeDir := t.TempDir()
 				executablePath := filepath.Join(homeDir, ".slack", "bin", "slack")
+				script := "#!/bin/bash\necho Using slack v" + tc.release + "\n"
+				if runtime.GOOS == "windows" {
+					executablePath += ".bat"
+					script = "@echo off\r\necho Using slack v" + tc.release + "\r\n"
+				}
 				require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0o755))
-				require.NoError(t, os.WriteFile(executablePath, []byte("#!/bin/bash\necho Using slack v"+tc.release+"\n"), 0o755))
+				require.NoError(t, os.WriteFile(executablePath, []byte(script), 0o755))
 				clientsMock.Os.On("Executable").Return(executablePath, nil)
 				clientsMock.Os.On("UserHomeDir").Return(homeDir, nil)
 			}

@@ -91,7 +91,7 @@ func runDistributeCommand(cmd *cobra.Command, clients *shared.ClientFactory) err
 	ctx := cmd.Context()
 
 	// Get the app selection and accompanying auth from the prompt
-	selectedApp, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selectedApp, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

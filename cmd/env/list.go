@@ -22,8 +22,8 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackdotenv"
 	"github.com/slackapi/slack-cli/internal/slacktrace"
 	"github.com/slackapi/slack-cli/internal/style"
@@ -75,14 +75,14 @@ func runEnvListCommandFunc(
 
 	// Hosted apps require selecting an app before gathering variables.
 	hosted := isHostedRuntime(ctx, clients)
-	var selection prompts.SelectedApp
+	var selection types.SelectedApp
 	if hosted {
 		var err error
-		selection, err = appSelectPromptFunc(
+		selection, err = clients.Prompts.AppSelectPrompt(
 			ctx,
 			clients,
-			prompts.ShowAllEnvironments,
-			prompts.ShowInstalledAppsOnly,
+			types.ShowAllEnvironments,
+			types.ShowInstalledAppsOnly,
 		)
 		if err != nil {
 			return err

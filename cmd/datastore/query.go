@@ -28,7 +28,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/pkg/datastore"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -98,7 +97,7 @@ func NewQueryCommand(clients *shared.ClientFactory) *cobra.Command {
 			}
 
 			// Get the selection from the flag or prompt
-			selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+			selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 			if err != nil {
 				return err
 			}

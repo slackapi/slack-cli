@@ -17,7 +17,6 @@ package app
 import (
 	"context"
 
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/stretchr/testify/mock"
@@ -34,7 +33,7 @@ type AppMock struct {
 }
 
 // RunAddCommand mocks the app add (install) command
-func (m *AppMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *prompts.SelectedApp, orgGrant string) (context.Context, types.InstallState, types.App, error) {
+func (m *AppMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *types.SelectedApp, orgGrant string) (context.Context, types.InstallState, types.App, error) {
 	args := m.Called(ctx, clients, selectedApp, orgGrant)
 	return args.Get(0).(context.Context), args.Get(1).(types.InstallState), args.Get(2).(types.App), args.Error(3)
 }

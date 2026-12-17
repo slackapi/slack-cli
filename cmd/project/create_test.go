@@ -968,6 +968,17 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				createClientMock.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
+		"deploy shorthand environment flag returns error": {
+			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "deploy"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				createClientMock = new(CreateClientMock)
+				CreateFunc = createClientMock.Create
+			},
+			ExpectedErrorStrings: []string{"The --environment flag must be either 'local' or 'deployed'"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				createClientMock.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
 		"invalid environment flag returns error": {
 			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "invalid"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
@@ -979,24 +990,23 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				createClientMock.AssertNotCalled(t, "Create", mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
-		"app flag with template creates project and links a deployed app": {
-			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "deployed"},
+		"app flag with template creates project and links a deployed app in any case": {
+			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "Deployed"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				createClientMock = new(CreateClientMock)
 				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(t.TempDir(), nil)
 				CreateFunc = createClientMock.Create
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocks(t, ctx, cm, cf, nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Flag: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Flag: true, Option: "deployed"}, nil)
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: "Deployed"}, nil)
 				cm.API.On("GetAppStatus", mock.Anything, mockCreateLinkAuth.Token, []string{"A0123456789"}, mockCreateLinkAuth.TeamID).
 					Return(api.GetAppStatusResult{}, nil)
 			},
@@ -1007,6 +1017,10 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				assert.Equal(t, "A0123456789", saved.AppID)
 				assert.Equal(t, mockCreateLinkAuth.TeamID, saved.TeamID)
 				assert.False(t, saved.IsDev)
+				projectDir := createClientMock.Calls[0].ReturnArguments[0].(string)
+				cm.Os.AssertNumberOfCalls(t, "Chdir", 2)
+				cm.Os.AssertCalled(t, "Chdir", projectDir)
+				cm.Os.AssertCalled(t, "Chdir", slackdeps.MockWorkingDirectory)
 			},
 		},
 		"app flag without environment links a local app via prompt": {
@@ -1016,13 +1030,12 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(t.TempDir(), nil)
 				CreateFunc = createClientMock.Create
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocks(t, ctx, cm, cf, nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Prompt: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
@@ -1046,7 +1059,6 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(t.TempDir(), nil)
 				CreateFunc = createClientMock.Create
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocksWithOpts(t, ctx, cm, cf, createLinkMockOpts{
 					manifestSource:    config.ManifestSourceLocal,
@@ -1054,8 +1066,8 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				})
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Prompt: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
@@ -1084,7 +1096,6 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				original := []byte(`{"display_information": {"name": "Original"}}`)
 				require.NoError(t, afero.WriteFile(cm.Fs, filepath.Join(projectDir, "manifest.json"), original, 0644))
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocksWithOpts(t, ctx, cm, cf, createLinkMockOpts{
 					manifestSource: config.ManifestSourceRemote,
@@ -1096,8 +1107,8 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				})
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Prompt: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
@@ -1135,7 +1146,6 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				manifestJSON := []byte(`{"display_information": {"name": "Original"}}`)
 				require.NoError(t, afero.WriteFile(cm.Fs, filepath.Join(projectDir, "manifest.json"), manifestJSON, 0644))
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocksWithOpts(t, ctx, cm, cf, createLinkMockOpts{
 					manifestSource: config.ManifestSourceLocal,
@@ -1147,8 +1157,8 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				})
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Flag: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
@@ -1179,7 +1189,6 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				manifestJSON := []byte(`{"display_information": {"name": "My App"}}`)
 				require.NoError(t, afero.WriteFile(cm.Fs, filepath.Join(projectDir, "manifest.json"), manifestJSON, 0644))
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocksWithOpts(t, ctx, cm, cf, createLinkMockOpts{
 					manifestSource: config.ManifestSourceLocal,
@@ -1192,8 +1201,8 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				})
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Prompt: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
@@ -1236,7 +1245,6 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(t.TempDir(), nil)
 				CreateFunc = createClientMock.Create
 
-				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{mockCreateLinkAuth}, nil)
 				cm.AddDefaultMocks()
 				setupCreateLinkMocksWithOpts(t, ctx, cm, cf, createLinkMockOpts{
 					manifestSource: config.ManifestSourceLocal,
@@ -1248,8 +1256,8 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				})
 				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
 					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
-				cm.IO.On("SelectPrompt", mock.Anything, "Select the existing app team", mock.Anything, mock.Anything, mock.Anything).
-					Return(iostreams.SelectPromptResponse{Prompt: true, Option: mockCreateLinkAuth.TeamDomain}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select the existing app team", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&mockCreateLinkAuth, nil)
 				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
 					Return("A0123456789", nil)
 				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).

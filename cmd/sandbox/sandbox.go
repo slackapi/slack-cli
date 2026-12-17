@@ -19,7 +19,6 @@ import (
 	"time"
 
 	"github.com/slackapi/slack-cli/internal/api"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -75,7 +74,7 @@ func getSandboxAuth(ctx context.Context, clients *shared.ClientFactory) (*types.
 	}
 
 	// Prompt the user to select a team to use for authentication
-	auth, err := prompts.PromptTeamSlackAuth(ctx, clients, "Select a team for authentication", &prompts.PromptTeamSlackAuthConfig{HelpText: "Your email address on the selected team should match your Slack developer account"})
+	auth, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select a team for authentication", &types.PromptTeamSlackAuthConfig{HelpText: "Your email address on the selected team should match your Slack developer account"})
 	if err != nil {
 		return nil, err
 	}

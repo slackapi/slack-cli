@@ -41,6 +41,9 @@ type Os interface {
 	// Unsetenv defaults to `os.Unsetenv` and can be mocked to test
 	Unsetenv(key string) error
 
+	// Chdir defaults to `os.Chdir` and can be mocked to test
+	Chdir(dir string) error
+
 	// Getwd defaults to `os.Getwd` and can be mocked to test
 	Getwd() (dir string, err error)
 

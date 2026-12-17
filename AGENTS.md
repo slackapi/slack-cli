@@ -214,7 +214,7 @@ A comment that only repeats the name, like `// getAppName gets the app name`, ad
 
 ## Important Configuration Files
 
-- `.golangci.yml` - Linter configuration with custom initialisms (CLI, API, SDK, etc.) and staticcheck rules
+- `.golangci.yml` - Linter configuration with custom initialisms (CLI, API, SDK, etc.), staticcheck rules, and a depguard rule that keeps `internal` packages from importing `cmd` packages
 - `.goreleaser.yml` - Release build configuration for multi-platform binaries
 - `Makefile` - Common development tasks and build scripts
 - `go.mod` - Go module dependencies and minimum Go version (see `go.mod` for current version)
@@ -266,6 +266,8 @@ All Slack API interactions go through `internal/api/`:
 ### File System Operations
 
 Always use `clients.Fs` (afero.Fs) instead of direct `os` calls to enable testing and mocking.
+
+Use the CLI's own packages over the standard library where one exists. Operating system calls, like the working directory and environment variables, go through `clients.Os`. When it lacks a function, add it to the `Os` interface in `internal/shared/types/slackdeps.go`, with a mock in `internal/slackdeps/os_mock.go`, instead of calling `os` directly.
 
 ## Development Notes
 

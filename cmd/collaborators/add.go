@@ -22,7 +22,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -75,7 +74,7 @@ func runAddCommandFunc(ctx context.Context, clients *shared.ClientFactory, cmd *
 	defer span.End()
 
 	// Get the app auth selection from the flag or prompt
-	selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowHostedOnly, prompts.ShowInstalledAndUninstalledApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowHostedOnly, types.ShowInstalledAndUninstalledApps)
 	if err != nil {
 		return err
 	}
@@ -106,7 +105,7 @@ func promptCollaboratorsAdd(
 	ctx context.Context,
 	clients *shared.ClientFactory,
 	args []string,
-	selection prompts.SelectedApp,
+	selection types.SelectedApp,
 ) (
 	slackUser types.SlackUser,
 	err error,
@@ -159,7 +158,7 @@ func promptCollaboratorsAddSlackUserArguments(
 func promptCollaboratorsAddSlackUserPrompts(
 	ctx context.Context,
 	clients *shared.ClientFactory,
-	selection prompts.SelectedApp,
+	selection types.SelectedApp,
 ) (
 	slackUser types.SlackUser,
 	err error,

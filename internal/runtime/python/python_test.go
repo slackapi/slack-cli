@@ -77,7 +77,7 @@ func Test_getVenvPath(t *testing.T) {
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			result := getVenvPath(tc.projectDirPath)
-			require.Equal(t, tc.expectedPath, result)
+			require.Equal(t, filepath.FromSlash(tc.expectedPath), result)
 		})
 	}
 }

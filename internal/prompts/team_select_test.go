@@ -34,7 +34,7 @@ func TestPromptTeamSlackAuth(t *testing.T) {
 	tests := map[string]struct {
 		auths          []types.SlackAuth
 		authsErr       error
-		promptConfig   *PromptTeamSlackAuthConfig
+		promptConfig   *types.PromptTeamSlackAuthConfig
 		selectResponse iostreams.SelectPromptResponse
 		selectErr      error
 		expectedAuth   types.SlackAuth
@@ -52,7 +52,7 @@ func TestPromptTeamSlackAuth(t *testing.T) {
 		},
 		"selects the account chosen from a prompt sorted by team domain": {
 			auths:          []types.SlackAuth{team2Auth, team1Auth},
-			promptConfig:   &PromptTeamSlackAuthConfig{HelpText: "Choose a team"},
+			promptConfig:   &types.PromptTeamSlackAuthConfig{HelpText: "Choose a team"},
 			selectResponse: iostreams.SelectPromptResponse{Prompt: true, Index: 1},
 			expectedAuth:   team2Auth,
 			expectedHelp:   "Choose a team",

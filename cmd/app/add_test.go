@@ -24,7 +24,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -148,9 +147,7 @@ func TestAppAddCommand(t *testing.T) {
 				prepareAddMocks(t, cf, cm, "local")
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -221,9 +218,7 @@ func TestAppAddCommand(t *testing.T) {
 				prepareAddMocks(t, cf, cm, "deployed")
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -294,9 +289,7 @@ func TestAppAddCommand(t *testing.T) {
 				prepareAddMocks(t, cf, cm, "deployed")
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{App: mockAppTeam1, Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: mockAppTeam1, Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -375,9 +368,7 @@ func TestAppAddCommand(t *testing.T) {
 			ExpectedError: slackerror.New(slackerror.ErrCredentialsNotFound),
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareAddMocks(t, cf, cm, "deployed")
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{App: mockAppTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: mockAppTeam1}, nil)
 			},
 		},
 		"adds a new deployed app to an org with a workspace grant": {
@@ -386,9 +377,7 @@ func TestAppAddCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareAddMocks(t, cf, cm, "deployed")
 				// Select workspace
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
 				// Mock calls
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
 					UserID:   &mockOrgAuth.UserID,
@@ -456,9 +445,7 @@ func TestAppAddCommand(t *testing.T) {
 				}, nil)
 				cf.AppClient().Manifest = manifestMock
 				// Select workspace
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
 				// Mock calls
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
 					UserID:   &mockOrgAuth.UserID,
@@ -493,9 +480,7 @@ func TestAppAddCommand(t *testing.T) {
 				}, nil)
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -578,9 +563,7 @@ func TestAppAddCommand(t *testing.T) {
 				}, nil)
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -665,9 +648,7 @@ func TestAppAddCommand(t *testing.T) {
 				}, nil)
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -741,9 +722,7 @@ func TestAppAddCommand(t *testing.T) {
 				prepareAddMocks(t, cf, cm, "") // Do not set the environment flag
 
 				// Mock TeamSelector prompt to return "team1"
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(prompts.SelectedApp{Auth: mockAuthTeam1}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything).Return(types.SelectedApp{Auth: mockAuthTeam1}, nil)
 
 				// Mock valid session for team1
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
@@ -813,9 +792,7 @@ func TestAppAddCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareAddMocks(t, cf, cm, "deployed")
 				// Select workspace
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
 				// Mock calls
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
 					UserID:   &mockOrgAuth.UserID,
@@ -870,9 +847,7 @@ func TestAppAddCommand(t *testing.T) {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareAddMocks(t, cf, cm, "deployed")
 				// Select workspace
-				appSelectMock := prompts.NewAppSelectMock()
-				appSelectPromptFunc = appSelectMock.AppSelectPrompt
-				appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowHostedOnly, prompts.ShowAllApps).Return(prompts.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: types.NewApp(), Auth: mockOrgAuth}, nil)
 				// Mock calls
 				cm.API.On("ValidateSession", mock.Anything, mock.Anything).Return(api.AuthSession{
 					UserID:   &mockOrgAuth.UserID,

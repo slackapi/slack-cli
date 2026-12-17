@@ -15,7 +15,7 @@
 package externalauth
 
 import (
-	"github.com/slackapi/slack-cli/internal/prompts"
+	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/stretchr/testify/mock"
 )
@@ -32,17 +32,11 @@ var fakeApp = types.App{
 }
 
 var (
-	installedProdApp = prompts.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID}}
+	installedProdApp = types.SelectedApp{Auth: types.SlackAuth{}, App: types.App{AppID: fakeAppID}}
 )
 
-func setupMockAppSelection(selectedApp prompts.SelectedApp) func() {
-	appSelectMock := prompts.NewAppSelectMock()
-	var originalPromptFunc = appSelectPromptFunc
-	appSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
-	return func() {
-		appSelectPromptFunc = originalPromptFunc
-	}
+func setupMockAppSelection(clientsMock *shared.ClientsMock, selectedApp types.SelectedApp) {
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }
 
 func setupMockProviderSelection() func() {

@@ -388,6 +388,8 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team to send feedback from", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&types.SlackAuth{TeamID: "T001", Token: "xoxp-001"}, nil)
 				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				setupFeedbackCommandMocks(t, ctx, cm, cf)
 				cm.IO.On("SelectPrompt", mock.Anything, "Feedback options", []string{SurveyStore[GeneralFeedback].PromptDisplayText, SurveyStore[SlackCLIFeedback].PromptDisplayText, SurveyStore[SlackPlatformFeedback].PromptDisplayText}, mock.Anything).
@@ -421,6 +423,8 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--message", "  Deploys are fast!  "},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team to send feedback from", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&types.SlackAuth{TeamID: "T001", Token: "xoxp-001"}, nil)
 				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.API.On("SendFeedback", mock.Anything, "xoxp-001", api.FeedbackRequest{Message: "Deploys are fast!", Type: "comment", Fields: map[string]string{}}).Return(nil)
 			},
@@ -532,6 +536,8 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--message", "Hello"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team to send feedback from", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&types.SlackAuth{TeamID: "T001", Token: "xoxp-001"}, nil)
 				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.API.On("SendFeedback", mock.Anything, mock.Anything, mock.Anything).
 					Return(slackerror.NewAPIError(slackerror.ErrFeedbackNotSent, "", nil, "developer.feedback"))
@@ -542,6 +548,8 @@ func Test_Feedback_FeedbackCommand(t *testing.T) {
 			CmdArgs: []string{"--message", "Hello"},
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{{TeamID: "T001", Token: "xoxp-001"}}, nil)
+				cm.Prompts.On("PromptTeamSlackAuth", mock.Anything, mock.Anything, "Select a team to send feedback from", (*types.PromptTeamSlackAuthConfig)(nil)).
+					Return(&types.SlackAuth{TeamID: "T001", Token: "xoxp-001"}, nil)
 				enableFeedbackMessageExperiment(t, ctx, cm, cf)
 				cm.API.On("SendFeedback", mock.Anything, mock.Anything, mock.Anything).
 					Return(slackerror.NewAPIError(slackerror.ErrRatelimited, "", nil, "developer.feedback"))

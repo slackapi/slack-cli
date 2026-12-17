@@ -19,8 +19,8 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/config"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/slackapi/slack-cli/internal/tracer"
@@ -32,8 +32,6 @@ type infoCmdFlags struct {
 }
 
 var infoFlags infoCmdFlags
-
-var infoAppSelectPromptFunc = prompts.AppSelectPrompt
 
 func NewInfoCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{
@@ -65,7 +63,7 @@ func runInfoCommand(cmd *cobra.Command, clients *shared.ClientFactory) error {
 	defer span.End()
 
 	// Get the app from the flag or prompt
-	selection, err := infoAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

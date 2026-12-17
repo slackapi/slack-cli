@@ -20,8 +20,8 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
@@ -83,7 +83,7 @@ func runAddCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	// Get the app selection and accompanying auth from the prompt
 	// Note: Only installed apps will be shown in the prompt as installation is required for this command.
 	//       This is consistent with the experience for other commands that require installation.
-	selection, err := appSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAppsOnly)
 	if err != nil {
 		return err
 	}

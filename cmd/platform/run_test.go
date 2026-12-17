@@ -20,8 +20,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/pkg/platform"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -38,7 +36,7 @@ type RunPkgMock struct {
 	mock.Mock
 }
 
-func (m *RunPkgMock) Run(ctx context.Context, clients *shared.ClientFactory, runArgs platform.RunArgs) (types.InstallState, error) {
+func (m *RunPkgMock) Run(ctx context.Context, clients *shared.ClientFactory, runArgs RunArgs) (types.InstallState, error) {
 	args := m.Called(ctx, clients, runArgs)
 	return types.InstallSuccess, args.Error(0)
 }
@@ -49,18 +47,18 @@ func TestRunCommand_Flags(t *testing.T) {
 		cmdArgs         []string
 		appFlag         string
 		tokenFlag       string
-		selectedAppAuth prompts.SelectedApp
+		selectedAppAuth types.SelectedApp
 		selectedAppErr  error
-		expectedRunArgs platform.RunArgs
+		expectedRunArgs RunArgs
 		expectedErr     error
 	}{
 		"New app with org auth": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123", "--hide-triggers"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:            true,
 				ActivityLevel:       "info",
 				Auth:                types.SlackAuth{IsEnterpriseInstall: true},
@@ -73,11 +71,11 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Uninstalled org app": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.App{InstallStatus: types.AppStatusUninstalled, TeamID: "E123", EnterpriseID: "E123"},
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:            true,
 				ActivityLevel:       "info",
 				Auth:                types.SlackAuth{IsEnterpriseInstall: true},
@@ -90,7 +88,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Installed org app; can't set different workspace grant": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App: types.App{
 					AppID:            "A123",
 					InstallStatus:    types.AppStatusInstalled,
@@ -103,14 +101,14 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Installed org app; can pass same workspace grant": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App: types.App{
 					InstallStatus:    types.AppStatusInstalled,
 					TeamID:           "E123",
 					EnterpriseGrants: []types.EnterpriseGrant{{WorkspaceID: "T123"}}},
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:      true,
 				ActivityLevel: "info",
 				Auth:          types.SlackAuth{IsEnterpriseInstall: true},
@@ -125,7 +123,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Standalone workspace app": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App: types.App{
 					IsDev:         true,
 					InstallStatus: types.AppStatusUninstalled,
@@ -133,7 +131,7 @@ func TestRunCommand_Flags(t *testing.T) {
 				},
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:      true,
 				ActivityLevel: "info",
 				Auth:          types.SlackAuth{IsEnterpriseInstall: true},
@@ -151,12 +149,12 @@ func TestRunCommand_Flags(t *testing.T) {
 		"Set the selected app to development when selecting with flags": {
 			appFlag:   "A123",
 			tokenFlag: "T123",
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.App{AppID: "A123"},
 				Auth: types.SlackAuth{TeamID: "T123"},
 			},
 			selectedAppErr: slackerror.New(slackerror.ErrDeployedAppNotSupported),
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:      true,
 				ActivityLevel: "info",
 				Auth:          types.SlackAuth{TeamID: "T123"},
@@ -170,7 +168,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Error if interrupted during app selection": {
 			selectedAppErr: slackerror.New(slackerror.ErrProcessInterrupted),
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:      true,
 				ActivityLevel: "info",
 				Cleanup:       false,
@@ -183,11 +181,11 @@ func TestRunCommand_Flags(t *testing.T) {
 				_ = afero.WriteFile(cm.Fs, "./src/app.py", []byte(""), 0644)
 			},
 			cmdArgs: []string{"./src/app.py"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{},
 			},
-			expectedRunArgs: platform.RunArgs{
+			expectedRunArgs: RunArgs{
 				Activity:      true,
 				ActivityLevel: "info",
 				App:           types.NewApp(),
@@ -199,7 +197,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Error if app file path does not exist": {
 			cmdArgs: []string{"./nonexistent/app.py"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{},
 			},
@@ -239,9 +237,7 @@ func TestRunCommand_Flags(t *testing.T) {
 				tc.setup(clientsMock)
 			}
 
-			appSelectMock := prompts.NewAppSelectMock()
-			appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowLocalOnly, prompts.ShowAllApps).Return(tc.selectedAppAuth, tc.selectedAppErr)
-			runAppSelectPromptFunc = appSelectMock.AppSelectPrompt
+			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowLocalOnly, types.ShowAllApps).Return(tc.selectedAppAuth, tc.selectedAppErr)
 
 			runPkgMock := new(RunPkgMock)
 			runFunc = runPkgMock.Run

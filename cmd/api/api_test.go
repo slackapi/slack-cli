@@ -24,7 +24,6 @@ import (
 
 	internalapi "github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/app"
-	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -545,7 +544,7 @@ func Test_resolveToken_EnvOverridesAppPrompt(t *testing.T) {
 	token, err := resolveToken(ctx, clients)
 	assert.NoError(t, err)
 	assert.Equal(t, "xoxb-env-bot-token", token)
-	clientsMock.IO.AssertNotCalled(t, "SelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	clientsMock.Prompts.AssertNotCalled(t, "AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func Test_resolveToken_AppOverridesEnv(t *testing.T) {
@@ -557,23 +556,10 @@ func Test_resolveToken_AppOverridesEnv(t *testing.T) {
 	clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 	clientsMock.Config.AppFlag = "A111"
 
-	clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-		{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
+		Auth: types.SlackAuth{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+		App:  types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
 	}, nil)
-	clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-
-	appClientMock := &app.AppClientMock{}
-	appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{
-		{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
-	}, "", nil)
-	appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{}, nil)
-	appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"}, nil)
-	appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{}, nil)
-	clientsMock.AppClient.AppClientInterface = appClientMock
-
-	clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-		Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
-	clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(internalapi.AuthSession{}, nil)
 
 	manifestMock := clientsMock.AppClient.Manifest.(*app.ManifestMockObject)
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
@@ -604,23 +590,10 @@ func Test_resolveToken_AppFlag_ByID(t *testing.T) {
 	clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 	clientsMock.Config.AppFlag = "A111"
 
-	clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-		{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
+		Auth: types.SlackAuth{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+		App:  types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
 	}, nil)
-	clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-
-	appClientMock := &app.AppClientMock{}
-	appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{
-		{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
-	}, "", nil)
-	appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{}, nil)
-	appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"}, nil)
-	appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{}, nil)
-	clientsMock.AppClient.AppClientInterface = appClientMock
-
-	clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-		Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
-	clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-tooling").Return(internalapi.AuthSession{}, nil)
 
 	manifestMock := clientsMock.AppClient.Manifest.(*app.ManifestMockObject)
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
@@ -700,23 +673,10 @@ func Test_resolveToken_AppFlag_InstallErrors(t *testing.T) {
 			clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 			clientsMock.Config.AppFlag = "A111"
 
-			clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-				{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
+				Auth: types.SlackAuth{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+				App:  types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
 			}, nil)
-			clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-
-			appClientMock := &app.AppClientMock{}
-			appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{
-				{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
-			}, "", nil)
-			appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{}, nil)
-			appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"}, nil)
-			appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{}, nil)
-			clientsMock.AppClient.AppClientInterface = appClientMock
-
-			clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-				Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
-			clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-tooling").Return(internalapi.AuthSession{}, nil)
 
 			manifestMock := clientsMock.AppClient.Manifest.(*app.ManifestMockObject)
 			manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
@@ -748,25 +708,10 @@ func Test_resolveToken_AppFlag_LocalSlackHostedRuntime(t *testing.T) {
 	clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 	clientsMock.Config.AppFlag = "local"
 
-	clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-		{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
+		Auth: types.SlackAuth{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+		App:  types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a", IsDev: true},
 	}, nil)
-	clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-
-	appClientMock := &app.AppClientMock{}
-	appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{}, "", nil)
-	appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{
-		{AppID: "A111", TeamID: "T111", TeamDomain: "team-a", IsDev: true},
-	}, nil)
-	appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{}, nil)
-	appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a", IsDev: true}, nil)
-	clientsMock.AppClient.AppClientInterface = appClientMock
-
-	clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-		Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
-	clientsMock.API.On("ValidateSession", mock.Anything, mock.Anything).Return(internalapi.AuthSession{}, nil)
-	clientsMock.IO.On("SelectPrompt", mock.Anything, "Select an app", mock.Anything, mock.Anything).
-		Return(iostreams.SelectPromptResponse{Index: 0, Prompt: true}, nil)
 
 	manifestMock := clientsMock.AppClient.Manifest.(*app.ManifestMockObject)
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
@@ -803,7 +748,7 @@ func Test_resolveToken_AppFlag_NoProject(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, slackerror.ErrInvalidSlackProjectDirectory, slackerror.ToSlackError(err).Code)
 	assert.Empty(t, token)
-	clientsMock.IO.AssertNotCalled(t, "SelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+	clientsMock.Prompts.AssertNotCalled(t, "AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 }
 
 func Test_resolveToken_AppFlag_NotFound(t *testing.T) {
@@ -813,21 +758,8 @@ func Test_resolveToken_AppFlag_NotFound(t *testing.T) {
 	clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 	clientsMock.Config.AppFlag = "A999"
 
-	clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-		{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
-	}, nil)
-
-	appClientMock := &app.AppClientMock{}
-	appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{
-		{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
-	}, "", nil)
-	appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{}, nil)
-	appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"}, nil)
-	appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{}, nil)
-	clientsMock.AppClient.AppClientInterface = appClientMock
-
-	clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-		Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).
+		Return(types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound))
 
 	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 	clients.SDKConfig.WorkingDirectory = "/fake/project"
@@ -843,26 +775,10 @@ func Test_resolveToken_AppSelection(t *testing.T) {
 	clientsMock.Os.AddDefaultMocks()
 	clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 
-	clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-		{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
+		Auth: types.SlackAuth{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+		App:  types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
 	}, nil)
-	clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-
-	appClientMock := &app.AppClientMock{}
-	appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{
-		{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
-	}, "", nil)
-	appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{}, nil)
-	appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"}, nil)
-	appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{}, nil)
-	clientsMock.AppClient.AppClientInterface = appClientMock
-
-	clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-		Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
-	clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-tooling").Return(internalapi.AuthSession{}, nil)
-
-	clientsMock.IO.On("SelectPrompt", mock.Anything, "Select an app", mock.Anything, mock.Anything).
-		Return(iostreams.SelectPromptResponse{Index: 0, Prompt: true}, nil)
 
 	manifestMock := clientsMock.AppClient.Manifest.(*app.ManifestMockObject)
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{
@@ -892,26 +808,10 @@ func Test_resolveToken_AppSelection_InstallError(t *testing.T) {
 	clientsMock.Os.AddDefaultMocks()
 	clientsMock.IO.On("PrintDebug", mock.Anything, mock.Anything, mock.MatchedBy(func(args ...any) bool { return true }))
 
-	clientsMock.Auth.On("Auths", mock.Anything).Return([]types.SlackAuth{
-		{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+	clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(types.SelectedApp{
+		Auth: types.SlackAuth{Token: "xoxp-tooling", TeamID: "T111", TeamDomain: "team-a"},
+		App:  types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
 	}, nil)
-	clientsMock.Auth.On("SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
-
-	appClientMock := &app.AppClientMock{}
-	appClientMock.On("GetDeployedAll", mock.Anything).Return([]types.App{
-		{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"},
-	}, "", nil)
-	appClientMock.On("GetLocalAll", mock.Anything).Return([]types.App{}, nil)
-	appClientMock.On("GetDeployed", mock.Anything, "T111").Return(types.App{AppID: "A111", TeamID: "T111", TeamDomain: "team-a"}, nil)
-	appClientMock.On("GetLocal", mock.Anything, "T111").Return(types.App{}, nil)
-	clientsMock.AppClient.AppClientInterface = appClientMock
-
-	clientsMock.API.On("GetAppStatus", mock.Anything, "xoxp-tooling", []string{"A111"}, "T111").
-		Return(internalapi.GetAppStatusResult{Apps: []internalapi.AppStatusResultAppInfo{{AppID: "A111", Installed: true}}}, nil)
-	clientsMock.API.On("ValidateSession", mock.Anything, "xoxp-tooling").Return(internalapi.AuthSession{}, nil)
-
-	clientsMock.IO.On("SelectPrompt", mock.Anything, "Select an app", mock.Anything, mock.Anything).
-		Return(iostreams.SelectPromptResponse{Index: 0, Prompt: true}, nil)
 
 	manifestMock := clientsMock.AppClient.Manifest.(*app.ManifestMockObject)
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).Return(types.SlackYaml{

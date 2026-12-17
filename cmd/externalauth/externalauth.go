@@ -18,7 +18,6 @@ import (
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/pkg/externalauth"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/style"
 	"github.com/spf13/cobra"
@@ -27,7 +26,6 @@ import (
 var providerFlag string
 var providerSelectionFunc = externalauth.ProviderSelectPrompt
 var tokenSelectionFunc = externalauth.TokenSelectPrompt
-var appSelectPromptFunc = prompts.AppSelectPrompt
 
 func NewCommand(clients *shared.ClientFactory) *cobra.Command {
 	cmd := &cobra.Command{

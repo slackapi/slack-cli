@@ -15,6 +15,7 @@
 package icon
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/spf13/afero"
@@ -75,7 +76,7 @@ func Test_ResolveIconPath(t *testing.T) {
 				require.NoError(t, afero.WriteFile(fs, f, []byte("img"), 0o644))
 			}
 			result := ResolveIconPath(fs)
-			assert.Equal(t, tc.expected, result)
+			assert.Equal(t, filepath.FromSlash(tc.expected), result)
 		})
 	}
 }

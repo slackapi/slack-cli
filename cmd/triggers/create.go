@@ -30,7 +30,6 @@ import (
 	"github.com/slackapi/slack-cli/internal/goutils"
 	"github.com/slackapi/slack-cli/internal/hooks"
 	"github.com/slackapi/slack-cli/internal/iostreams"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackerror"
@@ -53,7 +52,6 @@ type createCmdFlags struct {
 
 var createFlags createCmdFlags
 
-var createAppSelectPromptFunc = prompts.AppSelectPrompt
 var workspaceInstallAppFunc = app.RunAddCommand
 var createPromptShouldRetryWithInteractivityFunc = promptShouldRetryCreateWithInteractivity
 
@@ -100,7 +98,7 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	defer span.End()
 
 	// Get the app selection and accompanying auth from the flag or prompt
-	selection, err := createAppSelectPromptFunc(ctx, clients, prompts.ShowAllEnvironments, prompts.ShowInstalledAndNewApps)
+	selection, err := clients.Prompts.AppSelectPrompt(ctx, clients, types.ShowAllEnvironments, types.ShowInstalledAndNewApps)
 	if err != nil {
 		return err
 	}
@@ -206,7 +204,7 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 }
 
 // promptShouldInstallAndRetry will prompt to re-install the app to apply any local code changes before attempting to create the trigger
-func promptShouldInstallAndRetry(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, selectedApp prompts.SelectedApp, token string, triggerArg api.TriggerRequest) (types.DeployedTrigger, bool, error) {
+func promptShouldInstallAndRetry(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command, selectedApp types.SelectedApp, token string, triggerArg api.TriggerRequest) (types.DeployedTrigger, bool, error) {
 	shouldRetry, err := clients.IO.ConfirmPrompt(ctx, "Re-install app to apply local file changes and try again?", iostreams.ConfirmPromptConfig{
 		Default: true,
 	})

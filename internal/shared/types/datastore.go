@@ -102,14 +102,14 @@ func (datastore *AppDatastorePut) AppID() string {
 }
 
 type AppDatastorePutResult struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 type AppDatastoreBulkPut struct {
-	Datastore string                   `json:"datastore,omitempty"`
-	App       string                   `json:"app,omitempty"`
-	Items     []map[string]interface{} `json:"items,omitempty"`
+	Datastore string           `json:"datastore,omitempty"`
+	App       string           `json:"app,omitempty"`
+	Items     []map[string]any `json:"items,omitempty"`
 }
 
 // Name returns the name of the datastore
@@ -128,14 +128,14 @@ func (datastore *AppDatastoreBulkPut) AppID() string {
 }
 
 type AppDatastoreBulkPutResult struct {
-	Datastore   string                   `json:"datastore,omitempty"`
-	FailedItems []map[string]interface{} `json:"failed_items,omitempty"`
+	Datastore   string           `json:"datastore,omitempty"`
+	FailedItems []map[string]any `json:"failed_items,omitempty"`
 }
 
 type AppDatastoreUpdate struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	App       string                 `json:"app,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	App       string         `json:"app,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 // Name returns the name of the datastore
@@ -154,8 +154,8 @@ func (datastore *AppDatastoreUpdate) AppID() string {
 }
 
 type AppDatastoreUpdateResult struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 type AppDatastoreDelete struct {
@@ -232,8 +232,8 @@ func (datastore *AppDatastoreGet) AppID() string {
 }
 
 type AppDatastoreGetResult struct {
-	Datastore string                 `json:"datastore,omitempty"`
-	Item      map[string]interface{} `json:"item,omitempty"`
+	Datastore string         `json:"datastore,omitempty"`
+	Item      map[string]any `json:"item,omitempty"`
 }
 
 type AppDatastoreBulkGet struct {

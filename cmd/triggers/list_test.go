@@ -23,7 +23,6 @@ import (
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/api"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -34,14 +33,12 @@ import (
 )
 
 func TestTriggersListCommand(t *testing.T) {
-	var appSelectTeardown func()
-
 	var triggerListRequestArgs api.TriggerListRequest
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"list no triggers": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -53,9 +50,6 @@ func TestTriggersListCommand(t *testing.T) {
 				clientsMock.API.On("WorkflowsTriggersList", mock.Anything, mock.Anything, triggerListRequestArgs).Return([]types.DeployedTrigger{}, "", nil)
 
 				clientsMock.AddDefaultMocks()
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedOutputs: []string{
 				"Listing triggers installed to the app...",
@@ -69,7 +63,7 @@ func TestTriggersListCommand(t *testing.T) {
 		"list one trigger for a workspace app": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -89,9 +83,6 @@ func TestTriggersListCommand(t *testing.T) {
 				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).Return(types.PermissionEveryone, []string{}, nil)
 
 				clientsMock.AddDefaultMocks()
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedOutputs: []string{
 				"Listing triggers installed to the app...",
@@ -106,7 +97,7 @@ func TestTriggersListCommand(t *testing.T) {
 		"list one trigger for an org app": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdOrgApp)
+				setupMockListAppSelection(clientsMock, installedProdOrgApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -127,9 +118,6 @@ func TestTriggersListCommand(t *testing.T) {
 
 				clientsMock.AddDefaultMocks()
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedOutputs: []string{
 				"Listing triggers installed to the app...",
 				fmt.Sprintf("%s %s (%s)", fakeTriggerName, fakeTriggerID, "shortcut"),
@@ -143,7 +131,7 @@ func TestTriggersListCommand(t *testing.T) {
 		"list multiple triggers": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -165,9 +153,6 @@ func TestTriggersListCommand(t *testing.T) {
 
 				clientsMock.AddDefaultMocks()
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedOutputs: []string{
 				"Listing triggers installed to the app...",
 				fmt.Sprintf("%s %s (%s)", fakeTriggerName, fakeTriggerID, "shortcut"),
@@ -181,7 +166,7 @@ func TestTriggersListCommand(t *testing.T) {
 		"list more triggers when confirmed": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -212,9 +197,6 @@ func TestTriggersListCommand(t *testing.T) {
 
 				clientsMock.AddDefaultMocks()
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedOutputs: []string{
 				fmt.Sprintf("%s %s (%s)", fakeTriggerName, fakeTriggerID, "shortcut"),
 				fmt.Sprintf("%s %s (%s)", "Next Page Trigger", "Ft0002", "shortcut"),
@@ -228,7 +210,7 @@ func TestTriggersListCommand(t *testing.T) {
 		"list no more triggers when declined": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -250,9 +232,6 @@ func TestTriggersListCommand(t *testing.T) {
 
 				clientsMock.AddDefaultMocks()
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedOutputs: []string{
 				fmt.Sprintf("%s %s (%s)", fakeTriggerName, fakeTriggerID, "shortcut"),
 			},
@@ -264,7 +243,7 @@ func TestTriggersListCommand(t *testing.T) {
 		"list returns the error from the show more prompt": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -286,16 +265,13 @@ func TestTriggersListCommand(t *testing.T) {
 
 				clientsMock.AddDefaultMocks()
 			},
-			Teardown: func() {
-				appSelectTeardown()
-			},
 			ExpectedErrorStrings: []string{"prompt error"},
 		},
 
 		"list returns the error from the next page of triggers": {
 			CmdArgs: []string{},
 			Setup: func(t *testing.T, ctx context.Context, clientsMock *shared.ClientsMock, clients *shared.ClientFactory) {
-				appSelectTeardown = setupMockListAppSelection(installedProdApp)
+				setupMockListAppSelection(clientsMock, installedProdApp)
 
 				// Mock API responses
 				triggerListRequestArgs = api.TriggerListRequest{
@@ -319,9 +295,6 @@ func TestTriggersListCommand(t *testing.T) {
 				clientsMock.API.On("TriggerPermissionsList", mock.Anything, mock.Anything, mock.Anything).Return(types.PermissionEveryone, []string{}, nil)
 
 				clientsMock.AddDefaultMocks()
-			},
-			Teardown: func() {
-				appSelectTeardown()
 			},
 			ExpectedErrorStrings: []string{"invalid_cursor"},
 		},
@@ -380,12 +353,6 @@ func Test_showMoreTriggers(t *testing.T) {
 	}
 }
 
-func setupMockListAppSelection(selectedApp prompts.SelectedApp) func() {
-	appSelectMock := prompts.NewAppSelectMock()
-	var originalPromptFunc = listAppSelectPromptFunc
-	listAppSelectPromptFunc = appSelectMock.AppSelectPrompt
-	appSelectMock.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowAllEnvironments, prompts.ShowInstalledAppsOnly).Return(selectedApp, nil)
-	return func() {
-		listAppSelectPromptFunc = originalPromptFunc
-	}
+func setupMockListAppSelection(cm *shared.ClientsMock, selectedApp types.SelectedApp) {
+	cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowInstalledAppsOnly).Return(selectedApp, nil)
 }

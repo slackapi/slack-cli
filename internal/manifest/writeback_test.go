@@ -15,6 +15,7 @@
 package manifest
 
 import (
+	"path/filepath"
 	"testing"
 
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -41,7 +42,7 @@ func Test_WriteManifestLocal(t *testing.T) {
 		result, err := WriteManifestLocal(fs, "/project", manifest)
 		require.NoError(t, err)
 		assert.True(t, result.Written)
-		assert.Equal(t, "/project/manifest.json", result.FilePath)
+		assert.Equal(t, filepath.FromSlash("/project/manifest.json"), result.FilePath)
 
 		content, err := afero.ReadFile(fs, "/project/manifest.json")
 		require.NoError(t, err)
