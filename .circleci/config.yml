@@ -131,6 +131,16 @@ jobs:
             - go-mod-v4-{{ checksum "go.sum" }}
       - retrieve-oidc-secrets
       - run:
+          name: Download Go modules
+          command: |
+            for attempt in 1 2 3; do
+              go mod download all && break
+              if [ "$attempt" -eq 3 ]; then
+                exit 1
+              fi
+              sleep 5
+            done
+      - run:
           name: Run Build
           command: |
             make build-ci
