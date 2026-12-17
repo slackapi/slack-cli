@@ -140,13 +140,13 @@ func Test_Deploy(t *testing.T) {
 			clientsMock.AddDefaultMocks()
 			manifestMock := &app.ManifestMockObject{}
 			manifestMock.On("GetManifestRemote", mock.Anything, "xoxp-123", "A123").Return(types.SlackYaml{}, tc.manifestErr)
+			appClientMock := &app.AppClientMock{}
+			appClientMock.On("SaveDeployed", mock.Anything, mock.Anything).Return(tc.saveErr)
+			appClientMock.On("GetDeployed", mock.Anything, "T123").Return(types.App{}, nil)
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
 				cf.AppClient().Manifest = manifestMock
 				cf.Runtime = deno.New()
 				if tc.saveErr != nil {
-					appClientMock := &app.AppClientMock{}
-					appClientMock.On("SaveDeployed", mock.Anything, mock.Anything).Return(tc.saveErr)
-					appClientMock.On("GetDeployed", mock.Anything, "T123").Return(types.App{}, nil)
 					cf.AppClient().AppClientInterface = appClientMock
 				}
 			})
@@ -172,6 +172,11 @@ func Test_Deploy(t *testing.T) {
 				manifestMock.AssertCalled(t, "GetManifestRemote", mock.Anything, "xoxp-123", "A123")
 			} else {
 				manifestMock.AssertNotCalled(t, "GetManifestRemote", mock.Anything, mock.Anything, mock.Anything)
+			}
+			if tc.saveErr != nil {
+				clientsMock.API.AssertCalled(t, "UploadApp", mock.Anything, "xoxp-123", "deno", "A123", "package.zip")
+				appClientMock.AssertCalled(t, "SaveDeployed", mock.Anything, tc.app)
+				assert.ErrorContains(t, err, tc.saveErr.Error())
 			}
 			if tc.showTriggers {
 				clientsMock.API.AssertCalled(t, "WorkflowsTriggersList", mock.Anything, "xoxp-123", api.TriggerListRequest{AppID: "A123", Limit: 4})
