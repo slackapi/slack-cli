@@ -937,7 +937,7 @@ func TestInstall(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, _, state, err := Install(
+			result, err := Install(
 				ctx,
 				clients,
 				tc.mockAuth,
@@ -945,6 +945,7 @@ func TestInstall(t *testing.T) {
 				tc.mockOrgGrantWorkspaceID,
 				false,
 			)
+			app, state := result.App, result.State
 			var installAttributes []attribute.KeyValue
 			for _, span := range recorder.Ended() {
 				if span.Name() == "pkg.apps.install" {
@@ -1837,7 +1838,7 @@ func TestInstallDev(t *testing.T) {
 			clientsMock.Config.ProjectConfig = mockProjectConfig
 
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
-			app, _, state, err := Install(
+			result, err := Install(
 				ctx,
 				clients,
 				tc.mockAuth,
@@ -1845,6 +1846,7 @@ func TestInstallDev(t *testing.T) {
 				tc.mockOrgGrantWorkspaceID,
 				true,
 			)
+			app, state := result.App, result.State
 			var installAttributes []attribute.KeyValue
 			for _, span := range recorder.Ended() {
 				if span.Name() == "pkg.apps.install" {
