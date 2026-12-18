@@ -112,7 +112,7 @@ func LinkCommandRunE(ctx context.Context, clients *shared.ClientFactory, app *ty
 		},
 	}))
 
-	err = LinkExistingApp(ctx, clients, app)
+	_, err = LinkExistingApp(ctx, clients, app)
 	if err != nil {
 		return err
 	}
@@ -149,34 +149,55 @@ func LinkAppHeaderSection(ctx context.Context, clients *shared.ClientFactory) {
 }
 
 // LinkExistingApp resolves app details, validates the app, and saves it to the
-// project. It produces no output — callers handle their own display.
-func LinkExistingApp(ctx context.Context, clients *shared.ClientFactory, app *types.App) (err error) {
+// project. It returns the login used for the app team, which can come from the
+// --token flag without a saved login, and produces no output — callers handle
+// their own display.
+func LinkExistingApp(ctx context.Context, clients *shared.ClientFactory, app *types.App) (auth *types.SlackAuth, err error) {
 	// Prompt to get app details
-	var auth *types.SlackAuth
 	*app, auth, err = promptExistingApp(ctx, clients)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	appIDs := []string{app.AppID}
 	_, err = clients.API().GetAppStatus(ctx, auth.Token, appIDs, app.TeamID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Save the app to the project
 	err = saveAppToJSON(ctx, clients, *app)
 	if err != nil {
 		clients.IO.PrintDebug(ctx, "Error saving app to file when linking existing app: %s", err)
-		return err
+		return nil, err
 	}
 
-	return nil
+	return auth, nil
+}
+
+// getExistingAppAuth returns the login for the existing app team from the
+// --token flag, which must match the --team flag if both are set, or a
+// selection prompt between logins
+func getExistingAppAuth(ctx context.Context, clients *shared.ClientFactory) (*types.SlackAuth, error) {
+	if clients.Config.TokenFlag != "" {
+		auth, err := clients.Auth().AuthWithToken(ctx, clients.Config.TokenFlag)
+		if err != nil {
+			return nil, err
+		}
+		switch clients.Config.TeamFlag {
+		case "", auth.TeamID, auth.TeamDomain:
+		default:
+			return nil, slackerror.New(slackerror.ErrTeamNotFound)
+		}
+		clients.Auth().SetSelectedAuth(ctx, auth, clients.Config, clients.Os)
+		return &auth, nil
+	}
+	return clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select the existing app team", nil)
 }
 
 // promptExistingApp gathers details to represent app information
 func promptExistingApp(ctx context.Context, clients *shared.ClientFactory) (types.App, *types.SlackAuth, error) {
-	slackAuth, err := clients.Prompts.PromptTeamSlackAuth(ctx, clients, "Select the existing app team", nil)
+	slackAuth, err := getExistingAppAuth(ctx, clients)
 	if err != nil {
 		return types.App{}, &types.SlackAuth{}, err
 	}
