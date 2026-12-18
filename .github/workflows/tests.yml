@@ -9,7 +9,7 @@ on:
 jobs:
   lint-test:
     name: Lints and Tests
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -18,13 +18,23 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
+          cache: false
           go-version: "1.27.5"
+      - name: Cache Go builds and lint results
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: go-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          path: |
+            ${{ steps.setup-go.outputs.GOCACHE }}
+            ${{ steps.setup-go.outputs.GOMODCACHE }}
+            ~/.cache/golangci-lint
+          restore-keys: |
+            go-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-
       - name: Lint
         run: go tool golangci-lint run --timeout=5m
-      - name: Unit Tests
-        run: make test
       - name: Check generated docs
         run: |
           make docs
@@ -33,12 +43,6 @@ jobs:
             echo "::error::Generated docs in docs/reference are out of date or hand-edited. Run 'make docs' and commit the result."
             exit 1
           fi
-      - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
-        with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: ./coverage.out
-          fail_ci_if_error: false
 
   unit-tests:
     name: Unit Tests
@@ -46,6 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         os:
+          - macos-latest
           - ubuntu-latest
           - windows-latest
     runs-on: ${{ matrix.os }}
@@ -56,11 +61,28 @@ jobs:
         with:
           persist-credentials: false
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
+          cache: false
           go-version: "1.27.5"
+      - name: Cache Go builds
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          key: go-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-${{ hashFiles('go.sum') }}
+          path: |
+            ${{ steps.setup-go.outputs.GOCACHE }}
+            ${{ steps.setup-go.outputs.GOMODCACHE }}
+          restore-keys: |
+            go-${{ github.job }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.setup-go.outputs.go-version }}-
       - name: Unit Tests
-        run: go test -v ./... -race
+        run: go test -v ./... -race -covermode atomic -coverprofile coverage.out
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ./coverage.out
+          fail_ci_if_error: false
 
   install-tests:
     name: Install Tests
@@ -118,8 +140,8 @@ jobs:
   # Monitor code coverage and TODO/FIXME-type comments
   health-score:
     name: Health Score
-    needs: lint-test
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
+    needs: unit-tests
     permissions:
       checks: write
       contents: read
@@ -127,10 +149,6 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: "1.27.5"
       - name: Report health score
         uses: slackapi/slack-health-score@f65a935b99ae0d5ca6778fe9256db08789c49e7b # v0.2.2
         with:
