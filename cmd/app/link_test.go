@@ -146,6 +146,71 @@ func Test_Apps_Link(t *testing.T) {
 				assert.Equal(t, expectedApp, actualApp)
 			},
 		},
+		"saves information about the app team of the token flag without a team prompt": {
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.AddDefaultMocks()
+				setupAppLinkCommandMocks(t, ctx, cm, cf)
+				cf.Config.TokenFlag = mockLinkSlackAuth1.Token
+				cm.Auth.On("AuthWithToken", mock.Anything, mockLinkSlackAuth1.Token).
+					Return(mockLinkSlackAuth1, nil)
+				cm.IO.On("InputPrompt",
+					mock.Anything,
+					"Enter the existing app ID",
+					mock.Anything,
+				).Return(mockLinkAppID1, nil)
+				cm.IO.On("SelectPrompt",
+					mock.Anything,
+					"Choose the app environment",
+					mock.Anything,
+					mock.Anything,
+					mock.Anything,
+				).Return(iostreams.SelectPromptResponse{
+					Flag:   true,
+					Option: "deployed",
+				}, nil)
+				cm.API.On(
+					"GetAppStatus",
+					mock.Anything,
+					mockLinkSlackAuth1.Token,
+					[]string{mockLinkAppID1},
+					mockLinkSlackAuth1.TeamID,
+				).Return(api.GetAppStatusResult{}, nil)
+			},
+			CmdArgs: []string{},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Auth.AssertCalled(t, "AuthWithToken", mock.Anything, mockLinkSlackAuth1.Token)
+				cm.Auth.AssertCalled(t, "SetSelectedAuth", mock.Anything, mockLinkSlackAuth1, mock.Anything, mock.Anything)
+				cm.Prompts.AssertNotCalled(t, "PromptTeamSlackAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				expectedApp := types.App{
+					AppID:        mockLinkAppID1,
+					TeamDomain:   mockLinkSlackAuth1.TeamDomain,
+					TeamID:       mockLinkSlackAuth1.TeamID,
+					EnterpriseID: mockLinkSlackAuth1.EnterpriseID,
+				}
+				actualApp, err := cm.AppClient.GetDeployed(
+					ctx,
+					mockLinkSlackAuth1.TeamID,
+				)
+				require.NoError(t, err)
+				assert.Equal(t, expectedApp, actualApp)
+			},
+		},
+		"errors when the team flag does not match the team of the token flag": {
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				cm.AddDefaultMocks()
+				setupAppLinkCommandMocks(t, ctx, cm, cf)
+				cf.Config.TokenFlag = mockLinkSlackAuth1.Token
+				cf.Config.TeamFlag = mockLinkSlackAuth2.TeamID
+				cm.Auth.On("AuthWithToken", mock.Anything, mockLinkSlackAuth1.Token).
+					Return(mockLinkSlackAuth1, nil)
+			},
+			CmdArgs:       []string{},
+			ExpectedError: slackerror.New(slackerror.ErrTeamNotFound),
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Auth.AssertNotCalled(t, "SetSelectedAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				cm.Prompts.AssertNotCalled(t, "PromptTeamSlackAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
 		"avoids overwriting an app saved in json without confirmation": {
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				cm.AddDefaultMocks()
