@@ -15,8 +15,10 @@
 package platform
 
 import (
+	"context"
 	"time"
 
+	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -63,4 +65,43 @@ func (m *WebSocketConnMock) WriteControl(messageType int, data []byte, deadline 
 func (m *WebSocketConnMock) Close() error {
 	args := m.Called()
 	return args.Error(0)
+}
+
+// localRunServerMock mocks the local server that Run starts
+type localRunServerMock struct {
+	mock.Mock
+}
+
+// Start mocks listening for events over the socket connection
+func (m *localRunServerMock) Start(ctx context.Context) error {
+	args := m.Called(ctx)
+	return args.Error(0)
+}
+
+// WatchActivityLogs mocks watching for activity logs
+func (m *localRunServerMock) WatchActivityLogs(ctx context.Context, minLevel string) error {
+	args := m.Called(ctx, minLevel)
+	return args.Error(0)
+}
+
+// WatchApp mocks starting and restarting the SDK-managed app
+func (m *localRunServerMock) WatchApp(ctx context.Context) error {
+	args := m.Called(ctx)
+	return args.Error(0)
+}
+
+// WatchManifest mocks watching for manifest changes
+func (m *localRunServerMock) WatchManifest(ctx context.Context, auth types.SlackAuth, app types.App) error {
+	args := m.Called(ctx, auth, app)
+	return args.Error(0)
+}
+
+// closeConnection mocks closing the socket connection
+func (m *localRunServerMock) closeConnection(ctx context.Context) {
+	m.Called(ctx)
+}
+
+// stopDelegateProcess mocks stopping the delegated process
+func (m *localRunServerMock) stopDelegateProcess(ctx context.Context) {
+	m.Called(ctx)
 }

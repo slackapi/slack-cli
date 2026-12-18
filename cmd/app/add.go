@@ -62,7 +62,7 @@ func NewAddCommand(clients *shared.ClientFactory) *cobra.Command {
 		},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
-			_, _, appInstance, err := runAddCommandFunc(ctx, clients, nil, addFlags.orgGrantWorkspaceID)
+			_, _, appInstance, err := runAddCommandFunc(ctx, clients, nil, addFlags.orgGrantWorkspaceID, addFlags.environmentFlag)
 			if err != nil {
 				return err
 			}
@@ -91,34 +91,39 @@ func preRunAddCommand(ctx context.Context, clients *shared.ClientFactory, cmd *c
 }
 
 // RunAddCommand executes the workspace install command, prints output, and returns any errors.
-func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string) (context.Context, types.InstallState, types.App, error) {
+//
+// The environment is the value of the --environment flag (local, deployed, or
+// empty when unset). It is only read when selection is nil, to decide which app
+// to install. Callers that pass a selection have already chosen the app.
+func RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string, environment string) (context.Context, types.InstallState, types.App, error) {
 	if selection == nil {
 		// TODO: Move to the promptIsProduction when the prompt is refactored and tested.
 		// Validate that the --app flag is not an app ID when the --environment flag is set.
-		if types.IsAppID(clients.Config.AppFlag) && addFlags.environmentFlag != "" {
+		if types.IsAppID(clients.Config.AppFlag) && environment != "" {
 			return ctx, "", types.App{}, slackerror.New(slackerror.ErrMismatchedFlags).WithRemediation("When '--app <app_id>' is set, please do not set the flag --environment.")
 		}
 
 		// TODO: Move to the promptIsProduction when the prompt is refactored and tested.
 		// Validate that the --environment flag matches the --app flag, when the value is `--app local` or `--app deployed`.
 		if types.IsAppFlagEnvironment(clients.Config.AppFlag) {
-			if addFlags.environmentFlag != "" && addFlags.environmentFlag != clients.Config.AppFlag {
+			if environment != "" && environment != clients.Config.AppFlag {
 				return ctx, "", types.App{}, slackerror.New(slackerror.ErrMismatchedFlags).WithRemediation("When '--app local' or '--app deployed' is set, please set the flag --environment to match the --app flag.")
 			}
 
-			if addFlags.environmentFlag == "" {
+			if environment == "" {
 				err := clients.Config.Flags.Lookup("environment").Value.Set(clients.Config.AppFlag)
 				if err != nil {
 					return ctx, "", types.App{}, err
 				}
 				clients.Config.Flags.Lookup("environment").Changed = true
+				environment = clients.Config.AppFlag
 			}
 		}
 
 		// Default to `--environment deployed` when there is no `--environment` flag and `--team <id>` is set.
 		// Skip when `--app <id>` flag is set, because the environment is looked up in the app selector prompt.
 		// TODO(semver:major): This is backwards compatibility for when `install` only supported deployed environments.
-		if !types.IsAppID(clients.Config.AppFlag) && (addFlags.environmentFlag == "" && clients.Config.TeamFlag != "") {
+		if !types.IsAppID(clients.Config.AppFlag) && (environment == "" && clients.Config.TeamFlag != "") {
 			err := clients.Config.Flags.Lookup("environment").Value.Set("deployed")
 			if err != nil {
 				return ctx, "", types.App{}, err
@@ -205,8 +210,8 @@ func printAddSuccess(clients *shared.ClientFactory, cmd *cobra.Command, appInsta
 func appInstall(ctx context.Context, clients *shared.ClientFactory, selection *types.SelectedApp, orgGrantWorkspaceID string) (types.App, types.InstallState, error) {
 	if selection != nil && selection.App.IsDev {
 		// Install local dev app to a team
-		installedApp, _, installState, err := appInstallDevAppFunc(ctx, clients, selection.Auth, selection.App, "", true)
-		return installedApp, installState, err
+		result, err := appInstallDevAppFunc(ctx, clients, selection.Auth, selection.App, "", apps.InstallLocal)
+		return result.App, result.State, err
 	} else {
 		installState, installedApp, err := appInstallProdAppFunc(ctx, clients, selection.Auth, selection.App, orgGrantWorkspaceID)
 		return installedApp, installState, err

@@ -33,7 +33,7 @@ type AppMock struct {
 }
 
 // RunAddCommand mocks the app add (install) command
-func (m *AppMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *types.SelectedApp, orgGrant string) (context.Context, types.InstallState, types.App, error) {
-	args := m.Called(ctx, clients, selectedApp, orgGrant)
+func (m *AppMock) RunAddCommand(ctx context.Context, clients *shared.ClientFactory, selectedApp *types.SelectedApp, orgGrant string, environment string) (context.Context, types.InstallState, types.App, error) {
+	args := m.Called(ctx, clients, selectedApp, orgGrant, environment)
 	return args.Get(0).(context.Context), args.Get(1).(types.InstallState), args.Get(2).(types.App), args.Error(3)
 }

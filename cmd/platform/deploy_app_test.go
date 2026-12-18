@@ -47,6 +47,9 @@ func Test_Deploy(t *testing.T) {
 		sessionErr          error
 		manifestErr         error
 		packageErr          error
+		saveErr             error
+		showTriggers        bool
+		triggersErr         error
 		skipLocalFs         bool
 		expectedCode        string
 		expectManifest      bool
@@ -74,6 +77,28 @@ func Test_Deploy(t *testing.T) {
 			manifestErr:    errors.New("app_not_found"),
 			expectedCode:   slackerror.ErrAppManifestAccess,
 			expectManifest: true,
+		},
+		"errors when the deployed app cannot be saved": {
+			token:          "xoxp-123",
+			app:            types.App{AppID: "A123", TeamID: "T123"},
+			saveErr:        errors.New("permission denied"),
+			expectedCode:   slackerror.ErrAppDeploy,
+			expectManifest: true,
+		},
+		"errors when the triggers cannot be listed": {
+			token:          "xoxp-123",
+			app:            types.App{AppID: "A123", TeamID: "T123"},
+			showTriggers:   true,
+			triggersErr:    errors.New("internal_error"),
+			expectedCode:   slackerror.ErrAppDeploy,
+			expectManifest: true,
+		},
+		"deploys the app after checking for triggers": {
+			token:          "xoxp-123",
+			app:            types.App{AppID: "A123", TeamID: "T123"},
+			showTriggers:   true,
+			expectManifest: true,
+			expectSaved:    true,
 		},
 		"errors when the app fails to deploy": {
 			token:          "xoxp-123",
@@ -109,13 +134,21 @@ func Test_Deploy(t *testing.T) {
 			clientsMock.API.On("GetPresignedS3PostParams", mock.Anything, "xoxp-123", "A123").Return(s3Params, nil)
 			clientsMock.API.On("UploadPackageToS3", mock.Anything, mock.Anything, "A123", s3Params, mock.Anything).Return("package.zip", nil)
 			clientsMock.API.On("UploadApp", mock.Anything, "xoxp-123", "deno", "A123", "package.zip").Return(nil)
+			clientsMock.API.On("WorkflowsTriggersList", mock.Anything, "xoxp-123", mock.Anything).Return([]types.DeployedTrigger{}, "", tc.triggersErr)
 			clientsMock.Auth.On("IsAPIHostSlackDev", mock.Anything).Return(false)
+			clientsMock.Os.On("Glob", mock.Anything).Return([]string{}, nil)
 			clientsMock.AddDefaultMocks()
 			manifestMock := &app.ManifestMockObject{}
 			manifestMock.On("GetManifestRemote", mock.Anything, "xoxp-123", "A123").Return(types.SlackYaml{}, tc.manifestErr)
+			appClientMock := &app.AppClientMock{}
+			appClientMock.On("SaveDeployed", mock.Anything, mock.Anything).Return(tc.saveErr)
+			appClientMock.On("GetDeployed", mock.Anything, "T123").Return(types.App{}, nil)
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory(), func(cf *shared.ClientFactory) {
 				cf.AppClient().Manifest = manifestMock
 				cf.Runtime = deno.New()
+				if tc.saveErr != nil {
+					cf.AppClient().AppClientInterface = appClientMock
+				}
 			})
 			if tc.skipLocalFs {
 				clients.Config.TokenFlag = "xoxp-123"
@@ -127,7 +160,7 @@ func Test_Deploy(t *testing.T) {
 			}
 			t.Cleanup(func() { packageArchiveFunc = originalPackageArchiveFunc })
 
-			err := Deploy(ctx, clients, false, tc.app)
+			err := Deploy(ctx, clients, tc.showTriggers, tc.app)
 
 			if tc.expectedCode != "" {
 				require.Error(t, err)
@@ -140,6 +173,20 @@ func Test_Deploy(t *testing.T) {
 			} else {
 				manifestMock.AssertNotCalled(t, "GetManifestRemote", mock.Anything, mock.Anything, mock.Anything)
 			}
+			if tc.saveErr != nil {
+				clientsMock.API.AssertCalled(t, "UploadApp", mock.Anything, "xoxp-123", "deno", "A123", "package.zip")
+				appClientMock.AssertCalled(t, "SaveDeployed", mock.Anything, tc.app)
+				assert.ErrorContains(t, err, tc.saveErr.Error())
+			}
+			if tc.triggersErr != nil {
+				clientsMock.API.AssertNotCalled(t, "UploadApp", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				assert.ErrorContains(t, err, tc.triggersErr.Error())
+			}
+			if tc.showTriggers {
+				clientsMock.API.AssertCalled(t, "WorkflowsTriggersList", mock.Anything, "xoxp-123", api.TriggerListRequest{AppID: "A123", Limit: 4})
+			} else {
+				clientsMock.API.AssertNotCalled(t, "WorkflowsTriggersList", mock.Anything, mock.Anything, mock.Anything)
+			}
 			if tc.expectEnterpriseIDs {
 				clientsMock.EventTracker.AssertCalled(t, "SetAuthEnterpriseID", enterpriseID)
 				clientsMock.EventTracker.AssertCalled(t, "SetAuthUserID", userID)
@@ -148,9 +195,11 @@ func Test_Deploy(t *testing.T) {
 			require.NoError(t, err)
 			if tc.expectSaved {
 				assert.Equal(t, "A123", saved.AppID)
-				assert.Equal(t, enterpriseID, saved.EnterpriseID)
 			} else {
 				assert.Empty(t, saved.AppID)
+			}
+			if tc.expectEnterpriseIDs {
+				assert.Equal(t, enterpriseID, saved.EnterpriseID)
 			}
 		})
 	}

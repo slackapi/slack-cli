@@ -1229,6 +1229,11 @@ Otherwise create the app on a workspace from app settings, then add it to this p
 		Message: "Couldn't run app locally",
 	},
 
+	ErrLocalAppRunCleanExit: {
+		Code:    ErrLocalAppRunCleanExit,
+		Message: "The local app run exited cleanly",
+	},
+
 	ErrMethodNotSupported: {
 		Code:    ErrMethodNotSupported,
 		Message: "This API method is not supported",
