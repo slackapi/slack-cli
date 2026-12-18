@@ -143,7 +143,7 @@ func linkAppFromFlags(ctx context.Context, clients *shared.ClientFactory) error 
 	}
 	app.LinkAppHeaderSection(ctx, clients)
 	linkedApp := &types.App{}
-	err := app.LinkExistingApp(ctx, clients, linkedApp)
+	_, err := app.LinkExistingApp(ctx, clients, linkedApp)
 	if err != nil {
 		linkErr := slackerror.ToSlackError(err)
 		remediation := "The project is initialized. Add an existing app with " + style.Commandf("app link", false)
