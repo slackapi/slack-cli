@@ -258,7 +258,7 @@ func (datastore *AppDatastoreBulkGet) AppID() string {
 }
 
 type AppDatastoreBulkGetResult struct {
-	Datastore   string                   `json:"datastore,omitempty"`
-	Items       []map[string]interface{} `json:"items,omitempty"`
-	FailedItems []string                 `json:"failed_items,omitempty"`
+	Datastore   string           `json:"datastore,omitempty"`
+	Items       []map[string]any `json:"items,omitempty"`
+	FailedItems []string         `json:"failed_items,omitempty"`
 }
