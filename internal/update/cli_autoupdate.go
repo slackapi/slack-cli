@@ -166,8 +166,8 @@ func UpgradeFromLocalFile(cliUpgradeData cliUpgrade) error {
 
 	cliUpgradeData.PrintDebug("Creating hardlink for updated %s binary to %s and placing it in %s",
 		cliUpgradeData.NewVersion, updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
-	if runtime.GOOS == "windows" {
-		err = os.Link(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
+	if isWindows {
+		err = linkFile(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
 	} else {
 		err = replaceFile(updatedBinaryPath, cliUpgradeData.ExistingBinaryPath)
 	}
@@ -252,8 +252,8 @@ func backupBinary(cliUpgradeData cliUpgrade, binaryFolderPath string) (string, e
 	cliUpgradeData.PrintDebug("Binary Name: %s", binaryName)
 
 	newPathToOldBinary := filepath.Join(backupFolderForOldBinaries, cliUpgradeData.CurrentVersion, binaryName)
-	if runtime.GOOS == "windows" {
-		err = os.Rename(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
+	if isWindows {
+		err = renameFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 	} else {
 		err = replaceFile(cliUpgradeData.ExistingBinaryPath, newPathToOldBinary)
 		if errors.Is(err, fs.ErrPermission) {
@@ -291,8 +291,14 @@ func replaceFileWithCopy(src string, dst string) error {
 	return os.Rename(tempPath, dst)
 }
 
-// linkFile creates hard links for replaceFile, and tests can replace it
+// linkFile creates hard links for replaceFile and Windows placement, and tests can replace it
 var linkFile = os.Link
+
+// renameFile moves the binary to its backup on Windows, and tests can replace it
+var renameFile = os.Rename
+
+// isWindows selects the Windows backup and placement branches, and tests can replace it
+var isWindows = runtime.GOOS == "windows"
 
 // replaceFile hard links src to a temporary name next to dst and then renames it over dst, so dst
 // always holds either its old file or src. A temporary file left from an interrupted swap is replaced.
