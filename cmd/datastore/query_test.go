@@ -16,6 +16,7 @@ package datastore
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -513,6 +514,82 @@ func Test_mapAttributeFlag(t *testing.T) {
 			} else {
 				assert.NoError(t, err)
 				assert.NotNil(t, result)
+			}
+		})
+	}
+}
+
+func Test_printQueryResult(t *testing.T) {
+	tests := map[string]struct {
+		output      string
+		result      types.AppDatastoreQueryResult
+		wantErr     bool
+		wantOutputs []string
+	}{
+		"text output prints the item count and each item as JSON": {
+			output: "text",
+			result: types.AppDatastoreQueryResult{
+				Datastore: "tasks",
+				Items: []map[string]any{
+					{"id": "1", "name": "first"},
+					{"id": "2", "name": "second"},
+				},
+			},
+			wantOutputs: []string{
+				"Retrieved 2 items from datastore: tasks",
+				`"name": "first"`,
+				`"name": "second"`,
+			},
+		},
+		"json output prints the whole result as JSON": {
+			output: "json",
+			result: types.AppDatastoreQueryResult{
+				Datastore:  "tasks",
+				Items:      []map[string]any{{"id": "1"}},
+				NextCursor: "abc",
+			},
+			wantOutputs: []string{
+				`"datastore": "tasks"`,
+				`"id": "1"`,
+				`"next_cursor": "abc"`,
+			},
+		},
+		"text output errors when an item cannot be marshaled": {
+			output: "text",
+			result: types.AppDatastoreQueryResult{
+				Datastore: "tasks",
+				Items:     []map[string]any{{"id": make(chan int)}},
+			},
+			wantErr: true,
+		},
+		"json output errors when the result cannot be marshaled": {
+			output: "json",
+			result: types.AppDatastoreQueryResult{
+				Datastore: "tasks",
+				Items:     []map[string]any{{"id": make(chan int)}},
+			},
+			wantErr: true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			original := outputFlag
+			t.Cleanup(func() { outputFlag = original })
+			outputFlag = tc.output
+			clientsMock := shared.NewClientsMock()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			stdout := &bytes.Buffer{}
+			cmd := &cobra.Command{}
+			cmd.SetOut(stdout)
+			err := printQueryResult(clients, cmd, tc.result)
+			if tc.wantErr {
+				assert.Error(t, err)
+				assert.Contains(t, err.Error(), "Error during output indentation")
+				return
+			}
+			assert.NoError(t, err)
+			for _, want := range tc.wantOutputs {
+				assert.Contains(t, stdout.String(), want)
 			}
 		})
 	}
