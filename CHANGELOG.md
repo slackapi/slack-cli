@@ -1,5 +1,20 @@
 # slack-cli
 
+## 4.17.0
+
+### Minor Changes
+
+- 1642699: The `slack feedback` command can now send your feedback straight to the Slack Platform team. Write a message with `--message`, add a `--type` of `comment`, `issue`, `idea`, or `praise`, and add details with `--field key=value`, like `slack feedback --message "The deploy error didn't say which manifest field was wrong" --type issue --field command=deploy`. Or run `slack feedback` and choose "Send feedback through the Slack CLI". You can send up to 20 messages a day. The `--name` and `--no-prompt` flags are deprecated: use `--force` to skip prompts.
+- 98bef75: The `slack init` command no longer asks "Do you want to add an existing app?". Pass `--app` with an app ID, or `--environment`, to link an existing app while initializing, and add `--team` and `--environment` to skip the remaining prompts: `slack init --app A0123456789 --team T0123456789 --environment local`. If the app can't be linked, the command exits with the error and suggests the `slack app link` command, since the project is already initialized. Without either flag, the next steps point to the `slack app link` command.
+
+### Patch Changes
+
+- 5b71a35: The `slack create` command now accepts the `--environment` flag in any case, like `slack app link`, and rejects `deploy` before creating the project, since only `local` and `deployed` can link an app.
+- a52b027: `slack create --subdir /` now creates the project from the root of the template on Windows, like it does on macOS and Linux, instead of returning an error that the path must be relative.
+- 6fb63c2: The `slack app link`, `slack create --app` and `slack init --app` commands now use the `--token` flag to find the app's team, instead of prompting to select a team from saved logins, so linking works in CI without a login, and `slack create --app` updates `manifest.json` from app settings with that token. Passing a `--team` that doesn't match the token's team now errors.
+- 19a601b: The `slack create` and `slack init` commands now add `python -m slack_cli_hooks.hooks.get_hooks` as the `get-hooks` hook of a new Python project's `.slack/hooks.json`, instead of `python3`, so the hook runs on Windows, where virtual environments don't include `python3`. Projects that already have a `.slack/hooks.json` keep their hooks.
+- c135a20: The `slack run` command now exits successfully when the connection to Slack closes cleanly, instead of exiting with a `local_app_run_clean_exit` error.
+
 ## 4.16.0
 
 ### Minor Changes
