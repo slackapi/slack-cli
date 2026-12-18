@@ -129,6 +129,7 @@ jobs:
       - restore_cache: # restores saved cache if no changes are detected since last run
           keys:
             - go-mod-v4-{{ checksum "go.mod" }}
+            - go-mod-v4-
       - retrieve-oidc-secrets
       - run:
           name: Download Go modules
