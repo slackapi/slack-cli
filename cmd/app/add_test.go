@@ -29,6 +29,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/slackerror"
 	"github.com/slackapi/slack-cli/test/testutil"
 	"github.com/spf13/cobra"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
 
@@ -138,6 +139,53 @@ func TestAppAddCommand(t *testing.T) {
 			ExpectedError: slackerror.New(slackerror.ErrMismatchedFlags),
 			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
 				prepareAddMocks(t, cf, cm, "") // Do not set the environment flag
+			},
+		},
+		"errors when the app select prompt fails for --app A0123": {
+			CmdArgs:       []string{"--app", "A0123"},
+			ExpectedError: slackerror.New(slackerror.ErrAppNotFound),
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				prepareAddMocks(t, cf, cm, "") // Do not set the environment flag
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowAllEnvironments, types.ShowAllApps).Return(types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound))
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.IO.AssertNotCalled(t, "SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything)
+			},
+		},
+		"errors when the app environment prompt fails": {
+			CmdArgs:       []string{},
+			ExpectedError: slackerror.New(slackerror.ErrPrompt),
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				prepareAddMocks(t, cf, cm, "") // Do not set the environment flag
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything).Return(iostreams.SelectPromptResponse{}, slackerror.New(slackerror.ErrPrompt))
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Prompts.AssertNotCalled(t, "AppSelectPrompt", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"errors when the app select prompt fails for the chosen environment": {
+			CmdArgs:       []string{"--environment", "local"},
+			ExpectedError: slackerror.New(slackerror.ErrAppNotFound),
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				prepareAddMocks(t, cf, cm, "local")
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowLocalOnly, types.ShowAllApps).Return(types.SelectedApp{}, slackerror.New(slackerror.ErrAppNotFound))
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNotCalled(t, "DeveloperAppInstall", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+			},
+		},
+		"errors when an installed org app has a different workspace grant": {
+			CmdArgs:              []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T456"},
+			ExpectedErrorStrings: []string{slackerror.ErrOrgGrantExists, "Workspace Grant: T123"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				prepareAddMocks(t, cf, cm, "deployed")
+				installedOrgApp := mockOrgApp
+				installedOrgApp.InstallStatus = types.AppStatusInstalled
+				installedOrgApp.EnterpriseGrants = []types.EnterpriseGrant{{WorkspaceID: "T123"}}
+				cm.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowHostedOnly, types.ShowAllApps).Return(types.SelectedApp{App: installedOrgApp, Auth: mockOrgAuth}, nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertNotCalled(t, "DeveloperAppInstall", mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything, mock.Anything)
 			},
 		},
 		"adds a new local app": {
@@ -902,6 +950,40 @@ func TestAppAddCommand(t *testing.T) {
 		cf.Config.SetFlags(cmd)
 		return cmd
 	})
+}
+
+func Test_RunAddCommand(t *testing.T) {
+	tests := map[string]struct {
+		appFlag       string
+		selection     *types.SelectedApp
+		environment   string
+		expectedError string
+	}{
+		"reads the environment parameter when no app is selected": {
+			appFlag:       "A0123",
+			environment:   "local",
+			expectedError: slackerror.ErrMismatchedFlags,
+		},
+		"ignores the environment parameter when an app is selected": {
+			appFlag:       "A0123",
+			selection:     &types.SelectedApp{},
+			environment:   "local",
+			expectedError: slackerror.ErrCredentialsNotFound,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := t.Context()
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			clients.Config.AppFlag = tc.appFlag
+			addFlags.environmentFlag = ""
+
+			_, _, _, err := RunAddCommand(ctx, clients, tc.selection, "", tc.environment)
+			assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+		})
+	}
 }
 
 func prepareAddMocks(t *testing.T, clients *shared.ClientFactory, clientsMock *shared.ClientsMock, appEnvironment string) {

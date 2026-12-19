@@ -18,6 +18,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -27,6 +28,8 @@ import (
 )
 
 func TestListCommand(t *testing.T) {
+	archivedAt := time.Date(2023, time.November, 14, 12, 0, 0, 0, time.Local)
+	expiresAt := time.Now().AddDate(0, 0, 30)
 	testutil.TableTestCommand(t, testutil.CommandTests{
 		"empty list": {
 			CmdArgs: []string{"--token", "xoxb-test-token"},
@@ -106,6 +109,65 @@ func TestListCommand(t *testing.T) {
 				cm.AddDefaultMocks()
 			},
 			ExpectedErrorStrings: []string{"api_error"},
+		},
+		"shows the owner email when users.info returns one": {
+			CmdArgs: []string{"--token", "xoxb-test-token"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				testToken := "xoxb-test-token"
+				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken, UserID: "U123"}, nil)
+				cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
+				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
+				cm.API.On("ListSandboxes", mock.Anything, testToken, "").Return([]types.Sandbox{}, nil)
+				cm.API.On("UsersInfo", mock.Anything, testToken, "U123").Return(&types.UserInfo{Profile: types.UserProfile{Email: "dev@example.com"}}, nil)
+
+				cm.AddDefaultMocks()
+			},
+			ExpectedStdoutOutputs: []string{"Owned by Slack developer account dev@example.com"},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.API.AssertCalled(t, "UsersInfo", mock.Anything, "xoxb-test-token", "U123")
+			},
+		},
+		"shows the archived date for a sandbox archived in the past": {
+			CmdArgs: []string{"--token", "xoxb-test-token"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				testToken := "xoxb-test-token"
+				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken}, nil)
+				cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
+				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
+				sandboxes := []types.Sandbox{
+					{
+						TeamID:       "T123",
+						Name:         "archived-sandbox",
+						Status:       "archived",
+						DateArchived: archivedAt.Unix(),
+					},
+				}
+				cm.API.On("ListSandboxes", mock.Anything, testToken, "").Return(sandboxes, nil)
+
+				cm.AddDefaultMocks()
+			},
+			ExpectedStdoutOutputs: []string{"Archived: 2023-11-14"},
+		},
+		"shows the expiry date for a sandbox archived in the future": {
+			CmdArgs: []string{"--token", "xoxb-test-token"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				testToken := "xoxb-test-token"
+				cm.Auth.On("AuthWithToken", mock.Anything, testToken).Return(types.SlackAuth{Token: testToken}, nil)
+				cm.Auth.On("ResolveAPIHost", mock.Anything, mock.Anything, mock.Anything).Return("https://api.slack.com")
+				cm.Auth.On("ResolveLogstashHost", mock.Anything, mock.Anything).Return("https://slackb.com/events/cli")
+				sandboxes := []types.Sandbox{
+					{
+						TeamID:       "T123",
+						Name:         "expiring-sandbox",
+						Status:       "active",
+						DateArchived: expiresAt.Unix(),
+					},
+				}
+				cm.API.On("ListSandboxes", mock.Anything, testToken, "").Return(sandboxes, nil)
+
+				cm.AddDefaultMocks()
+			},
+			ExpectedStdoutOutputs: []string{"Expires: " + expiresAt.Format("2006-01-02")},
 		},
 	}, func(cf *shared.ClientFactory) *cobra.Command {
 		return NewListCommand(cf)

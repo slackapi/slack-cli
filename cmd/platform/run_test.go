@@ -20,7 +20,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/cmdutil"
 	"github.com/slackapi/slack-cli/internal/hooks"
-	"github.com/slackapi/slack-cli/internal/prompts"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -48,14 +47,14 @@ func TestRunCommand_Flags(t *testing.T) {
 		cmdArgs         []string
 		appFlag         string
 		tokenFlag       string
-		selectedAppAuth prompts.SelectedApp
+		selectedAppAuth types.SelectedApp
 		selectedAppErr  error
 		expectedRunArgs RunArgs
 		expectedErr     error
 	}{
 		"New app with org auth": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123", "--hide-triggers"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -72,7 +71,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Uninstalled org app": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.App{InstallStatus: types.AppStatusUninstalled, TeamID: "E123", EnterpriseID: "E123"},
 				Auth: types.SlackAuth{IsEnterpriseInstall: true},
 			},
@@ -89,7 +88,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Installed org app; can't set different workspace grant": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App: types.App{
 					AppID:            "A123",
 					InstallStatus:    types.AppStatusInstalled,
@@ -102,7 +101,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Installed org app; can pass same workspace grant": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App: types.App{
 					InstallStatus:    types.AppStatusInstalled,
 					TeamID:           "E123",
@@ -124,7 +123,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Standalone workspace app": {
 			cmdArgs: []string{"--" + cmdutil.OrgGrantWorkspaceFlag, "T123"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App: types.App{
 					IsDev:         true,
 					InstallStatus: types.AppStatusUninstalled,
@@ -150,7 +149,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		"Set the selected app to development when selecting with flags": {
 			appFlag:   "A123",
 			tokenFlag: "T123",
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.App{AppID: "A123"},
 				Auth: types.SlackAuth{TeamID: "T123"},
 			},
@@ -182,7 +181,7 @@ func TestRunCommand_Flags(t *testing.T) {
 				_ = afero.WriteFile(cm.Fs, "./src/app.py", []byte(""), 0644)
 			},
 			cmdArgs: []string{"./src/app.py"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{},
 			},
@@ -198,7 +197,7 @@ func TestRunCommand_Flags(t *testing.T) {
 		},
 		"Error if app file path does not exist": {
 			cmdArgs: []string{"./nonexistent/app.py"},
-			selectedAppAuth: prompts.SelectedApp{
+			selectedAppAuth: types.SelectedApp{
 				App:  types.NewApp(),
 				Auth: types.SlackAuth{},
 			},
@@ -238,7 +237,7 @@ func TestRunCommand_Flags(t *testing.T) {
 				tc.setup(clientsMock)
 			}
 
-			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, prompts.ShowLocalOnly, prompts.ShowAllApps).Return(tc.selectedAppAuth, tc.selectedAppErr)
+			clientsMock.Prompts.On("AppSelectPrompt", mock.Anything, mock.Anything, types.ShowLocalOnly, types.ShowAllApps).Return(tc.selectedAppAuth, tc.selectedAppErr)
 
 			runPkgMock := new(RunPkgMock)
 			runFunc = runPkgMock.Run

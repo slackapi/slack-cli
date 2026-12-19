@@ -94,3 +94,96 @@ func TestFunction_ChooseFunctionPrompt(t *testing.T) {
 	}
 
 }
+
+func Test_chooseDistributionPrompt(t *testing.T) {
+	tests := map[string]struct {
+		changedFlags         []string
+		currentDistribution  types.Permission
+		selection            iostreams.SelectPromptResponse
+		selectErr            error
+		confirmErr           error
+		expectedDistribution types.Permission
+		expectedErr          error
+		expectedConfirm      bool
+	}{
+		"returns the current distribution when it is selected from the prompt": {
+			currentDistribution:  types.PermissionEveryone,
+			selection:            iostreams.SelectPromptResponse{Prompt: true, Index: 0},
+			expectedDistribution: types.PermissionEveryone,
+		},
+		"returns app collaborators when the app collaborators flag is set": {
+			changedFlags:         []string{"app-collaborators"},
+			currentDistribution:  types.PermissionEveryone,
+			selection:            iostreams.SelectPromptResponse{Flag: true},
+			expectedDistribution: types.PermissionAppCollaborators,
+		},
+		"returns everyone when the everyone flag is set": {
+			changedFlags:         []string{"everyone"},
+			currentDistribution:  types.PermissionAppCollaborators,
+			selection:            iostreams.SelectPromptResponse{Flag: true},
+			expectedDistribution: types.PermissionEveryone,
+		},
+		"returns named entities when the users flag is set": {
+			changedFlags:         []string{"users"},
+			currentDistribution:  types.PermissionNamedEntities,
+			selection:            iostreams.SelectPromptResponse{Flag: true},
+			expectedDistribution: types.PermissionNamedEntities,
+		},
+		"returns named entities when the users flag is mixed with the app collaborators flag": {
+			changedFlags:         []string{"app-collaborators", "users"},
+			currentDistribution:  types.PermissionNamedEntities,
+			selectErr:            slackerror.New(slackerror.ErrMismatchedFlags),
+			expectedDistribution: types.PermissionNamedEntities,
+		},
+		"returns the error when the everyone flag is mixed with the users flag": {
+			changedFlags:        []string{"everyone", "users"},
+			currentDistribution: types.PermissionNamedEntities,
+			selectErr:           slackerror.New(slackerror.ErrMismatchedFlags),
+			expectedErr:         slackerror.New(slackerror.ErrMismatchedFlags),
+		},
+		"asks to keep collaborator access when moving from app collaborators to named entities": {
+			changedFlags:         []string{"users"},
+			currentDistribution:  types.PermissionAppCollaborators,
+			selection:            iostreams.SelectPromptResponse{Flag: true},
+			expectedDistribution: types.PermissionNamedEntities,
+			expectedConfirm:      true,
+		},
+		"returns the error when the collaborator access prompt fails": {
+			changedFlags:        []string{"users"},
+			currentDistribution: types.PermissionEveryone,
+			selection:           iostreams.SelectPromptResponse{Flag: true},
+			confirmErr:          slackerror.New(slackerror.ErrPrompt),
+			expectedErr:         slackerror.New(slackerror.ErrPrompt),
+			expectedConfirm:     true,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.Config.Flags.String("users", "", "mock users flag")
+			clientsMock.Config.Flags.Bool("app-collaborators", false, "mock app-collaborators flag")
+			clientsMock.Config.Flags.Bool("everyone", false, "mock everyone flag")
+			for _, flag := range tc.changedFlags {
+				clientsMock.Config.Flags.Lookup(flag).Changed = true
+			}
+			clientsMock.API.On("FunctionDistributionList", mock.Anything, mock.Anything, "A123").
+				Return(tc.currentDistribution, []types.FunctionDistributionUser{}, nil)
+			clientsMock.IO.On("SelectPrompt", mock.Anything, "Who would you like to have access to your function?", mock.Anything, mock.Anything).
+				Return(tc.selection, tc.selectErr)
+			clientsMock.IO.On("ConfirmPrompt", mock.Anything, "Do you want your app collaborators to maintain their current access?", mock.Anything).
+				Return(false, tc.confirmErr)
+			clientsMock.AddDefaultMocks()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+
+			distribution, err := chooseDistributionPrompt(ctx, clients, types.App{AppID: "A123"}, "xoxp-example")
+			assert.Equal(t, tc.expectedErr, err)
+			assert.Equal(t, tc.expectedDistribution, distribution)
+			if tc.expectedConfirm {
+				clientsMock.IO.AssertCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				clientsMock.IO.AssertNotCalled(t, "ConfirmPrompt", mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}

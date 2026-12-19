@@ -22,6 +22,8 @@ make build-ci           # Build for CI (skips lint and tests)
 make test                                          # Run all unit tests
 make test testdir=cmd/auth testname=TestLoginCommand  # Run specific test
 make coverage                                      # View test coverage report
+bash scripts/upgrade-test.sh                       # Update a build below the latest release with auto-update, in an empty home
+pwsh scripts/upgrade-windows-test.ps1              # Same, on Windows
 ```
 
 ### Linting
@@ -266,6 +268,8 @@ All Slack API interactions go through `internal/api/`:
 ### File System Operations
 
 Always use `clients.Fs` (afero.Fs) instead of direct `os` calls to enable testing and mocking.
+
+Use the CLI's own packages over the standard library where one exists. Operating system calls, like the working directory and environment variables, go through `clients.Os`. When it lacks a function, add it to the `Os` interface in `internal/shared/types/slackdeps.go`, with a mock in `internal/slackdeps/os_mock.go`, instead of calling `os` directly.
 
 ## Development Notes
 

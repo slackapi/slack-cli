@@ -12,6 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+codecov:
+  notify:
+    after_n_builds: 3
 coverage:
   status:
     project:

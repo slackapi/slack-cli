@@ -159,8 +159,8 @@ func Test_startBackgroundUpdate(t *testing.T) {
 			assert.Equal(t, "true", report.DisableTelemetryEnv, "the binary sends no telemetry")
 			require.Eventually(t, func() bool {
 				logs, err := os.ReadFile(filepath.Join(logsDir, "autoupdate.log"))
-				return err == nil && string(logs) == "helper process output\n"
-			}, 10*time.Second, 10*time.Millisecond, "the log holds only the output of this update")
+				return err == nil && string(logs) == "output of an earlier update\nhelper process output\n"
+			}, 10*time.Second, 10*time.Millisecond, "the log keeps earlier output for the update to clear once it takes the lock")
 		})
 	}
 }

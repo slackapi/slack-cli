@@ -109,7 +109,7 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command) error {
 	clients.Config.ManifestEnv = internalapp.SetManifestEnvTeamVars(clients.Config.ManifestEnv, selection.App.TeamDomain, selection.App.IsDev)
 
 	if selection.App.IsNew() || selection.App.AppID == "" {
-		_ctx, installState, _app, err := workspaceInstallAppFunc(ctx, clients, &selection, createFlags.orgGrantWorkspaceID)
+		_ctx, installState, _app, err := workspaceInstallAppFunc(ctx, clients, &selection, createFlags.orgGrantWorkspaceID, "")
 		if err != nil {
 			return err
 		}
@@ -213,7 +213,7 @@ func promptShouldInstallAndRetry(ctx context.Context, clients *shared.ClientFact
 	}
 
 	if shouldRetry {
-		_, installState, _, err := workspaceInstallAppFunc(ctx, clients, &selectedApp, "")
+		_, installState, _, err := workspaceInstallAppFunc(ctx, clients, &selectedApp, "", "")
 		if err != nil {
 			return types.DeployedTrigger{}, false, slackerror.Wrap(err, slackerror.ErrInstallationFailed)
 		}

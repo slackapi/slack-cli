@@ -50,6 +50,7 @@ func (m *OsMock) AddDefaultMocks() {
 	m.On("LookupEnv", mock.Anything).Return("", false)
 	m.On("Setenv", mock.Anything, mock.Anything).Return(nil)
 	m.On("Unsetenv", mock.Anything).Return(nil)
+	m.On("Chdir", mock.Anything).Return(nil)
 	m.On("Getwd").Return(MockWorkingDirectory, nil)
 	m.On("UserHomeDir").Return(MockHomeDirectory, nil)
 	m.On("Executable").Return(MockExecutablePath, nil)
@@ -94,6 +95,12 @@ func (m *OsMock) Unsetenv(key string) error {
 	m.On("Getenv", key).Return("")
 	m.On("LookupEnv", key).Return("", false)
 	args := m.Called(key)
+	return args.Error(0)
+}
+
+// Chdir mocks changing the working directory.
+func (m *OsMock) Chdir(dir string) error {
+	args := m.Called(dir)
 	return args.Error(0)
 }
 

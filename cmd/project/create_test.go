@@ -1017,6 +1017,10 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				assert.Equal(t, "A0123456789", saved.AppID)
 				assert.Equal(t, mockCreateLinkAuth.TeamID, saved.TeamID)
 				assert.False(t, saved.IsDev)
+				projectDir := createClientMock.Calls[0].ReturnArguments[0].(string)
+				cm.Os.AssertNumberOfCalls(t, "Chdir", 2)
+				cm.Os.AssertCalled(t, "Chdir", projectDir)
+				cm.Os.AssertCalled(t, "Chdir", slackdeps.MockWorkingDirectory)
 			},
 		},
 		"app flag without environment links a local app via prompt": {
@@ -1277,6 +1281,50 @@ func TestCreateCommand_AppFlag(t *testing.T) {
 				assert.Empty(t, hash)
 			},
 		},
+		"app flag with token flag writes manifest from app settings without a saved login": {
+			CmdArgs: []string{"my-app", "--template", "slack-samples/bolt-js-starter-template", "--app", "A0123456789", "--environment", "deployed"},
+			Setup: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock, cf *shared.ClientFactory) {
+				projectDir := t.TempDir()
+				createClientMock = new(CreateClientMock)
+				createClientMock.On("Create", mock.Anything, mock.Anything, mock.Anything).Return(projectDir, nil)
+				CreateFunc = createClientMock.Create
+
+				manifestJSON := []byte(`{"display_information": {"name": "Template"}}`)
+				require.NoError(t, afero.WriteFile(cm.Fs, filepath.Join(projectDir, "manifest.json"), manifestJSON, 0644))
+
+				cm.AddDefaultMocks()
+				setupCreateLinkMocksWithOpts(t, ctx, cm, cf, createLinkMockOpts{
+					manifestSource: config.ManifestSourceLocal,
+					remoteManifest: types.SlackYaml{
+						AppManifest: types.AppManifest{
+							DisplayInformation: types.DisplayInformation{Name: "My App"},
+						},
+					},
+				})
+				cf.Config.TokenFlag = mockCreateLinkAuth.Token
+				cm.Auth.On("AuthWithToken", mock.Anything, mockCreateLinkAuth.Token).
+					Return(mockCreateLinkAuth, nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Select a category:", mock.Anything, mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: "slack-samples/bolt-js-starter-template"}, nil).Maybe()
+				cm.IO.On("InputPrompt", mock.Anything, "Enter the existing app ID", mock.Anything).
+					Return("A0123456789", nil)
+				cm.IO.On("SelectPrompt", mock.Anything, "Choose the app environment", mock.Anything, mock.Anything, mock.Anything).
+					Return(iostreams.SelectPromptResponse{Flag: true, Option: "deployed"}, nil)
+				cm.API.On("GetAppStatus", mock.Anything, mockCreateLinkAuth.Token, []string{"A0123456789"}, mockCreateLinkAuth.TeamID).
+					Return(api.GetAppStatusResult{}, nil)
+			},
+			ExpectedAsserts: func(t *testing.T, ctx context.Context, cm *shared.ClientsMock) {
+				cm.Auth.AssertNotCalled(t, "AuthWithTeamID", mock.Anything, mock.Anything)
+				cm.Prompts.AssertNotCalled(t, "PromptTeamSlackAuth", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+				createManifestMock.AssertCalled(t, "GetManifestRemote", mock.Anything, mockCreateLinkAuth.Token, "A0123456789")
+
+				projectDir := createClientMock.Calls[0].ReturnArguments[0].(string)
+				written, err := afero.ReadFile(cm.Fs, filepath.Join(projectDir, "manifest.json"))
+				require.NoError(t, err)
+				assert.Contains(t, string(written), `"My App"`)
+				assert.Contains(t, cm.GetCombinedOutput(), "Updated manifest.json from app settings")
+			},
+		},
 	}, func(cf *shared.ClientFactory) *cobra.Command {
 		return NewCreateCommand(cf)
 	})
@@ -1318,9 +1366,6 @@ func setupCreateLinkMocksWithOpts(t *testing.T, ctx context.Context, cm *shared.
 	if err := config.SetManifestSource(ctx, cm.Fs, cm.Os, opts.manifestSource); err != nil {
 		require.FailNow(t, fmt.Sprintf("Failed to set the manifest source: %s", err))
 	}
-
-	cm.Auth.On("AuthWithTeamID", mock.Anything, mock.Anything).
-		Return(mockCreateLinkAuth, nil)
 
 	manifestMock := &app.ManifestMockObject{}
 	manifestMock.On("GetManifestLocal", mock.Anything, mock.Anything, mock.Anything).

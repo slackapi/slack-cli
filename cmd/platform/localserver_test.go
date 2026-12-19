@@ -23,6 +23,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -33,6 +34,7 @@ import (
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/hooks"
+	"github.com/slackapi/slack-cli/internal/pkg/apps"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
@@ -546,6 +548,40 @@ func Test_sendWebSocketMessage(t *testing.T) {
 	})
 }
 
+func Test_LocalServer_closeConnection(t *testing.T) {
+	tests := map[string]struct {
+		connected bool
+	}{
+		"sends the close message when connected": {
+			connected: true,
+		},
+		"does nothing without a connection": {
+			connected: false,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			server := LocalServer{clients: shared.NewClientFactory(clientsMock.MockClientFactory())}
+			conn := NewWebSocketConnMock()
+			conn.AddDefaultMocks()
+			if tc.connected {
+				server.Connection = conn
+			}
+
+			server.closeConnection(ctx)
+
+			if tc.connected {
+				conn.AssertCalled(t, "WriteControl", websocket.CloseMessage, mock.Anything, mock.Anything)
+			} else {
+				conn.AssertNotCalled(t, "WriteControl", mock.Anything, mock.Anything, mock.Anything)
+			}
+		})
+	}
+}
+
 func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 	for name, tc := range map[string]struct {
 		delegateCmd   func(t *testing.T) hooks.ShellCommand
@@ -583,7 +619,11 @@ func Test_LocalServer_stopDelegateProcess(t *testing.T) {
 				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, tc.expectedDebug, mock.Anything)
 			}
 			if cmd != nil && cmd.GetProcess() != nil {
-				assert.ErrorIs(t, cmd.GetProcess().Signal(os.Kill), os.ErrProcessDone)
+				if runtime.GOOS == "windows" {
+					assert.Error(t, cmd.GetProcess().Signal(os.Kill), "the delegated process is no longer running")
+				} else {
+					assert.ErrorIs(t, cmd.GetProcess().Signal(os.Kill), os.ErrProcessDone)
+				}
 			}
 		})
 	}
@@ -875,9 +915,9 @@ func Test_LocalServer_watchManifestEvents(t *testing.T) {
 			server := LocalServer{clients: clients}
 			var installedToken string
 			originalInstallAppFunc := installAppFunc
-			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, auth types.SlackAuth, app types.App, _ string, _ bool) (types.App, api.DeveloperAppInstallResult, types.InstallState, error) {
+			installAppFunc = func(_ context.Context, _ *shared.ClientFactory, auth types.SlackAuth, app types.App, _ string, _ apps.InstallMode) (apps.InstallResult, error) {
 				installedToken = auth.Token
-				return app, api.DeveloperAppInstallResult{}, types.InstallSuccess, nil
+				return apps.InstallResult{App: app, State: types.InstallSuccess}, nil
 			}
 			t.Cleanup(func() { installAppFunc = originalInstallAppFunc })
 			if !tc.cancel {

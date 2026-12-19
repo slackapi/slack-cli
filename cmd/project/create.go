@@ -18,7 +18,6 @@ import (
 	"context"
 	"fmt"
 	"math/rand"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
@@ -227,14 +226,15 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 		if err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
-		if err := os.Chdir(absProjectPath); err != nil {
+		if err := clients.Os.Chdir(absProjectPath); err != nil {
 			return slackerror.Wrap(err, slackerror.ErrAppDirectoryAccess)
 		}
 		defer func() {
-			_ = os.Chdir(originalDir)
+			_ = clients.Os.Chdir(originalDir)
 		}()
 		linkedApp := &types.App{}
-		if err := app.LinkExistingApp(ctx, clients, linkedApp); err != nil {
+		linkedAuth, err := app.LinkExistingApp(ctx, clients, linkedApp)
+		if err != nil {
 			return err
 		}
 		clients.IO.PrintInfo(ctx, false, "%s", style.Sectionf(style.TextSection{
@@ -252,10 +252,7 @@ func runCreateCommand(clients *shared.ClientFactory, cmd *cobra.Command, args []
 		if manifestSource.Equals(config.ManifestSourceLocal) {
 			syncRemedy := "  Run %s to sync manually"
 			syncRemedyCmd := style.Commandf("manifest sync --manifest-source=remote", false)
-			if auth, err := clients.Auth().AuthWithTeamID(ctx, linkedApp.TeamID); err != nil {
-				clients.IO.PrintWarning(ctx, "Failed to resolve auth for manifest sync: %s", err)
-				clients.IO.PrintInfo(ctx, false, syncRemedy, syncRemedyCmd)
-			} else if remoteManifest, err := clients.AppClient().Manifest.GetManifestRemote(ctx, auth.Token, linkedApp.AppID); err != nil {
+			if remoteManifest, err := clients.AppClient().Manifest.GetManifestRemote(ctx, linkedAuth.Token, linkedApp.AppID); err != nil {
 				clients.IO.PrintWarning(ctx, "Failed to fetch manifest from app settings: %s", err)
 				clients.IO.PrintInfo(ctx, false, syncRemedy, syncRemedyCmd)
 			} else {

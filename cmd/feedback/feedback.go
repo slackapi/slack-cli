@@ -27,7 +27,6 @@ import (
 
 	"github.com/slackapi/slack-cli/internal/api"
 	"github.com/slackapi/slack-cli/internal/config"
-	"github.com/slackapi/slack-cli/internal/experiment"
 	"github.com/slackapi/slack-cli/internal/iostreams"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/shared/types"
@@ -113,8 +112,7 @@ type SlackSurvey struct {
 	// Run replaces opening the survey URL when the option is selected in `feedback`
 	// Info is printed instead when prompts are skipped, and completion isn't recorded
 	// Run is optional
-	Run        func(ctx context.Context, clients *shared.ClientFactory) error
-	Experiment experiment.Experiment
+	Run func(ctx context.Context, clients *shared.ClientFactory) error
 }
 
 // Frequency defines how often we want to ask the user to complete the survey
@@ -153,9 +151,8 @@ var SurveyStore = map[string]SlackSurvey{
 				style.Secondary(style.Commandf(`feedback --message "<text>" --type comment`, false)),
 			)
 		},
-		Run:        promptFeedbackMessage,
-		Experiment: experiment.FeedbackMessage,
-		Frequency:  Never,
+		Run:       promptFeedbackMessage,
+		Frequency: Never,
 		Config: func(clients *shared.ClientFactory) SurveyConfigInterface {
 			return clients.Config.SystemConfig
 		},
@@ -281,10 +278,24 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 		Use:     "feedback",
 		Aliases: []string{},
 		Short:   "Share feedback about your experience or project",
-		Long:    "Help us make Slack's platform better with your feedback!",
+		Long: strings.Join([]string{
+			"Help us make Slack's platform better with your feedback!",
+			"",
+			"Send a message to the Slack Platform team. Messages are read by the Slack team",
+			"but don't receive replies, and sending one requires a login. Write a message",
+			"with the --message flag, or select general feedback from the prompts. Add a",
+			"--type and extra details with --field flags.",
+			"",
+			"Open a GitHub issue for Slack CLI questions, issues, or feature requests:",
+			"https://github.com/slackapi/slack-cli/issues",
+			"",
+			"For help building with the Slack platform, contact developer support:",
+			"https://docs.slack.dev/developer-support",
+		}, "\n"),
 		Example: style.ExampleCommandsf([]style.ExampleCommand{
-			{Command: "feedback", Meaning: "Share feedback about Slack's developer tools"},
-			{Command: fmt.Sprintf("feedback --name %s", SlackCLIFeedback), Meaning: "Give feedback on the Slack CLI"},
+			{Command: `feedback --message "Deploys are fast!" --type praise`, Meaning: "Send a feedback message"},
+			{Command: `feedback --message "Run is slow" --type issue --field command=run`, Meaning: "Send a feedback message with extra details"},
+			{Command: "feedback", Meaning: "Select how to share feedback"},
 		}),
 		PreRun: func(cmd *cobra.Command, args []string) {
 			clients.Config.SetFlags(cmd)
@@ -299,9 +310,6 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 
 	surveyNames := []string{}
 	for _, s := range SurveyStore {
-		if s.Experiment != "" {
-			continue
-		}
 		surveyNames = append(surveyNames, s.Name)
 	}
 	sort.Strings(surveyNames)
@@ -310,30 +318,21 @@ func NewFeedbackCommand(clients *shared.ClientFactory) *cobra.Command {
 		Secondary: surveyNames,
 	})
 	cmd.Flags().StringVar(&surveyNameFlag, "name", "", nameFlagDescription)
+	_ = cmd.Flags().MarkHidden("name")
 
 	cmd.Flags().BoolVar(&noPromptFlag, "no-prompt", false, "run command without prompts")
+	_ = cmd.Flags().MarkHidden("no-prompt")
 
 	cmd.Flags().StringVar(&messageFlag, "message", "", fmt.Sprintf("send a feedback message of up to %d characters", feedbackMessageLenMax))
 	cmd.Flags().StringArrayVar(&fieldFlags, "field", []string{}, fmt.Sprintf("add a \"key=value\" detail to the message (up to %d)", feedbackFieldsMax))
 	cmd.Flags().StringVar(&typeFlag, "type", FeedbackTypeComment, fmt.Sprintf("type of the message: %s", strings.Join(feedbackTypes, ", ")))
-	_ = cmd.Flags().MarkHidden("message")
-	_ = cmd.Flags().MarkHidden("field")
-	_ = cmd.Flags().MarkHidden("type")
 
 	return cmd
 }
 
 // runFeedbackCommand will send a feedback message or open the user's browser to the feedback survey webpage.
 func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd *cobra.Command) error {
-	usesMessageFlags := cmd.Flags().Changed("message") || cmd.Flags().Changed("field") || cmd.Flags().Changed("type")
-	if usesMessageFlags && !clients.Config.WithExperimentOn(experiment.FeedbackMessage) {
-		return slackerror.New(slackerror.ErrExperimentRequired).
-			WithMessage("The --message, --type, and --field flags require an experiment to be enabled").
-			WithRemediation("Enable the %s experiment with %s",
-				style.Highlight(string(experiment.FeedbackMessage)),
-				style.CommandText("--experiment "+string(experiment.FeedbackMessage)),
-			)
-	}
+	printDeprecatedFlagWarnings(cmd)
 
 	if cmd.Flags().Changed("message") {
 		if cmd.Flags().Changed("name") {
@@ -349,16 +348,14 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 			WithRemediation("Include the feedback message with %s", style.Highlight(`--message "<text>"`))
 	}
 
-	surveys := availableSurveys(clients)
-
-	if len(surveys) == 0 {
+	if len(SurveyStore) == 0 {
 		clients.IO.PrintInfo(ctx, false, "No feedback options currently available; please try again later")
 		return nil
 	}
 
-	surveyNames, surveyPromptOptions, surveyPromptDescriptions := initSurveyOpts(ctx, clients, surveys)
+	surveyNames, surveyPromptOptions, surveyPromptDescriptions := initSurveyOpts(ctx, clients, SurveyStore)
 
-	if _, ok := surveys[surveyNameFlag]; !ok && surveyNameFlag != "" {
+	if _, ok := SurveyStore[surveyNameFlag]; !ok && surveyNameFlag != "" {
 		return slackerror.New(slackerror.ErrFeedbackNameInvalid).
 			WithMessage("Invalid feedback name provided: %s", surveyNameFlag)
 	}
@@ -381,7 +378,7 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 				if i > 0 {
 					clients.IO.PrintInfo(ctx, false, "")
 				}
-				if err := printSurvey(ctx, clients, surveys[name]); err != nil {
+				if err := printSurvey(ctx, clients, SurveyStore[name]); err != nil {
 					return err
 				}
 			}
@@ -394,7 +391,7 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 		}
 	}
 
-	err = executeSurvey(ctx, clients, surveys[surveyName])
+	err = executeSurvey(ctx, clients, SurveyStore[surveyName])
 	if err != nil {
 		return err
 	}
@@ -402,22 +399,35 @@ func runFeedbackCommand(ctx context.Context, clients *shared.ClientFactory, cmd 
 	return nil
 }
 
-// availableSurveys returns the surveys that can be chosen, leaving out any
-// survey that requires an experiment that isn't enabled
-func availableSurveys(clients *shared.ClientFactory) map[string]SlackSurvey {
-	surveys := map[string]SlackSurvey{}
-	for name, s := range SurveyStore {
-		if s.Experiment != "" && !clients.Config.WithExperimentOn(s.Experiment) {
-			continue
-		}
-		surveys[name] = s
-	}
-	return surveys
-}
-
 // skipPrompts returns true if the feedback command should run without prompts
 func skipPrompts(clients *shared.ClientFactory) bool {
 	return clients.Config.ForceFlag || noPromptFlag
+}
+
+// printDeprecatedFlagWarnings prints a warning for each deprecated flag that is used
+//
+// DEPRECATED(semver:major): Remove the --name and --no-prompt flags
+func printDeprecatedFlagWarnings(cmd *cobra.Command) {
+	if cmd.Flags().Changed("name") {
+		cmd.PrintErrf("%s", style.Sectionf(style.TextSection{
+			Emoji: "construction",
+			Text:  "Deprecation of --name",
+			Secondary: []string{
+				"The --name flag is deprecated and will be removed in a future release",
+				fmt.Sprintf("Send a message with %s or choose a feedback option with %s", style.Commandf(`feedback --message "<text>"`, false), style.Commandf("feedback", false)),
+			},
+		}))
+	}
+	if cmd.Flags().Changed("no-prompt") {
+		cmd.PrintErrf("%s", style.Sectionf(style.TextSection{
+			Emoji: "construction",
+			Text:  "Deprecation of --no-prompt",
+			Secondary: []string{
+				"The --no-prompt flag is deprecated and will be removed in a future release",
+				fmt.Sprintf("Run without prompts using %s", style.Highlight("--force")),
+			},
+		}))
+	}
 }
 
 // initSurveyOpts prepares prompt options based on the survey store

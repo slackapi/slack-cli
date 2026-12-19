@@ -121,6 +121,60 @@ func Test_AppClient_SaveLocalApps(t *testing.T) {
 	assert.Equal(t, "A123", myApp.AppID)
 }
 
+func Test_AppClient_NewDeployed(t *testing.T) {
+	tests := map[string]struct {
+		appsJSON      string
+		teamID        string
+		expectedError string
+	}{
+		"saves and returns a new app for a team without one": {
+			appsJSON: `{"apps":{}}`,
+			teamID:   "T123",
+		},
+		"returns an error when the team already has a deployed app": {
+			appsJSON:      `{"apps":{"T123":{"app_id":"A123","team_id":"T123"}}}`,
+			teamID:        "T123",
+			expectedError: slackerror.ErrAppFound,
+		},
+		"returns an error when the deployed apps file cannot be parsed": {
+			appsJSON:      `{`,
+			teamID:        "T123",
+			expectedError: slackerror.ErrUnableToParseJSON,
+		},
+		"returns an error when the team ID is missing": {
+			appsJSON:      `{"apps":{}}`,
+			teamID:        "",
+			expectedError: slackerror.ErrMissingAppTeamID,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ac, _, _, pathToAppsJSON, _, teardown := setup(t)
+			defer teardown(t)
+			ctx := slackcontext.MockContext(t.Context())
+			err := afero.WriteFile(ac.fs, pathToAppsJSON, []byte(tc.appsJSON), 0600)
+			require.NoError(t, err)
+
+			app, err := ac.NewDeployed(ctx, tc.teamID)
+
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+				assert.Equal(t, types.App{}, app)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.teamID, app.TeamID)
+			assert.True(t, app.IsNew())
+			f, err := afero.ReadFile(ac.fs, pathToAppsJSON)
+			require.NoError(t, err)
+			saved := types.Apps{}
+			require.NoError(t, json.Unmarshal(f, &saved))
+			assert.Contains(t, saved.DeployedApps, tc.teamID)
+		})
+	}
+}
+
 // Test that pre-existing deployed app details get read from apps.json
 func Test_AppClient_ReadDeployedApps_ExistingAppsJSON(t *testing.T) {
 	ac, _, _, pathToAppsJSON, _, teardown := setup(t)

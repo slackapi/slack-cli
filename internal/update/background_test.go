@@ -24,9 +24,13 @@ import (
 	"testing"
 
 	"github.com/gofrs/flock"
+	"github.com/slackapi/slack-cli/internal/config"
 	"github.com/slackapi/slack-cli/internal/shared"
 	"github.com/slackapi/slack-cli/internal/slackcontext"
+	"github.com/slackapi/slack-cli/internal/slackdeps"
+	"github.com/spf13/afero"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -41,6 +45,7 @@ func Test_AutoUpdate(t *testing.T) {
 		expectedCalls    int
 		expectedResult   *AutoUpdateResult
 		expectedErr      error
+		expectedLog      string
 	}{
 		"records the new version after installing": {
 			installedVersion: "v4.11.0",
@@ -70,6 +75,7 @@ func Test_AutoUpdate(t *testing.T) {
 			attempts:         1,
 			expectedCalls:    0,
 			expectedResult:   nil,
+			expectedLog:      "output of an earlier update\n",
 		},
 		"skips an update that starts after another one installed": {
 			installedVersion: "v4.11.0",
@@ -85,22 +91,24 @@ func Test_AutoUpdate(t *testing.T) {
 			expectedCalls:    0,
 			expectedResult:   nil,
 			expectedErr:      errors.New("the running binary is not in a folder that the installation scripts write to"),
+			expectedLog:      "output of an earlier update\n",
 		},
 		"skips when a newer version is installed": {
 			installedVersion: "v4.13.0",
 			attempts:         1,
 			expectedCalls:    0,
 			expectedResult:   nil,
+			expectedLog:      "output of an earlier update\n",
 		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
 			ctx := slackcontext.MockContext(t.Context())
 			homeDir := t.TempDir()
-			binaryPath := filepath.Join(homeDir, ".slack", "bin", "slack")
+			binaryPath := filepath.Join(homeDir, ".slack", "bin", testBinaryName)
 			executablePath := binaryPath
 			if tc.movedBinary {
-				executablePath = filepath.Join(homeDir, ".slack", "bin", "backups", "v4.11.0", "slack")
+				executablePath = filepath.Join(homeDir, ".slack", "bin", "backups", "v4.11.0", testBinaryName)
 			}
 			require.NoError(t, os.MkdirAll(filepath.Dir(executablePath), 0o755))
 			require.NoError(t, os.WriteFile(executablePath, fmt.Appendf(nil, scriptTemplate, "Using slack "+tc.installedVersion), 0o755))
@@ -118,6 +126,10 @@ func Test_AutoUpdate(t *testing.T) {
 			clientsMock.Os.On("UserHomeDir").Return(homeDir, nil)
 			clientsMock.AddDefaultMocks()
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			logsDir, err := clients.Config.SystemConfig.LogsDir(ctx)
+			require.NoError(t, err)
+			logPath := filepath.Join(logsDir, "autoupdate.log")
+			require.NoError(t, afero.WriteFile(clients.Fs, logPath, []byte("output of an earlier update\n"), 0o600))
 			holder := flock.New(lockPath)
 			if tc.lockHeld {
 				locked, err := holder.TryLock()
@@ -141,6 +153,9 @@ func Test_AutoUpdate(t *testing.T) {
 				locked, err := flock.New(lockPath).TryLock()
 				require.NoError(t, err)
 				assert.False(t, locked, "the lock is held while installing")
+				logs, err := afero.ReadFile(clients.Fs, logPath)
+				require.NoError(t, err)
+				assert.Empty(t, logs, "the log is cleared before installing")
 				if tc.installErr != nil {
 					return tc.installErr
 				}
@@ -156,6 +171,9 @@ func Test_AutoUpdate(t *testing.T) {
 				assert.NoError(t, updateErr)
 			}
 			assert.Equal(t, tc.expectedCalls, calls)
+			logs, err := afero.ReadFile(clients.Fs, logPath)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedLog, string(logs))
 			result, err := readAutoUpdateResult(ctx, clients)
 			require.NoError(t, err)
 			if tc.readOnlyFolder {
@@ -167,9 +185,37 @@ func Test_AutoUpdate(t *testing.T) {
 			assert.Equal(t, tc.expectedResult, result)
 			require.NoError(t, holder.Unlock())
 			assert.FileExists(t, lockPath, "the lock file stays after unlocking")
-			locked, err := flock.New(lockPath).TryLock()
+			releasedLock := flock.New(lockPath)
+			locked, err := releasedLock.TryLock()
 			require.NoError(t, err)
 			assert.True(t, locked, "the lock is released afterwards")
+			require.NoError(t, releasedLock.Unlock())
 		})
 	}
+}
+
+func Test_clearAutoUpdateLog(t *testing.T) {
+	ctx := slackcontext.MockContext(t.Context())
+	logsDir := t.TempDir()
+	logPath := filepath.Join(logsDir, "autoupdate.log")
+	logFile, err := os.OpenFile(logPath, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = logFile.Close() })
+	_, err = logFile.WriteString("output of an earlier update\n")
+	require.NoError(t, err)
+	clientsMock := shared.NewClientsMock()
+	clientsMock.AddDefaultMocks()
+	clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+	clients.Fs = slackdeps.NewFs()
+	systemConfigMock := &config.SystemConfigMock{}
+	systemConfigMock.On("LogsDir", mock.Anything).Return(logsDir, nil)
+	clients.Config.SystemConfig = systemConfigMock
+
+	clearAutoUpdateLog(ctx, clients)
+	_, err = logFile.WriteString("output of this update\n")
+	require.NoError(t, err)
+
+	logs, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.Equal(t, "output of this update\n", string(logs), "writes from the open append handle start the emptied log")
 }

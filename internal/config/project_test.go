@@ -181,6 +181,59 @@ func Test_ProjectConfig_GetProjectID(t *testing.T) {
 	})
 }
 
+func Test_ProjectConfig_GetSurveyConfig(t *testing.T) {
+	tests := map[string]struct {
+		projectExists  bool
+		surveys        map[string]SurveyConfig
+		name           string
+		expectedSurvey SurveyConfig
+		expectedError  string
+	}{
+		"returns an error when not in a project directory": {
+			projectExists: false,
+			name:          "survey-a",
+			expectedError: slackerror.ErrInvalidAppDirectory,
+		},
+		"returns an error when the survey is not saved": {
+			projectExists: true,
+			surveys:       map[string]SurveyConfig{"survey-b": {AskedAt: "2026-01-02T03:04:05Z"}},
+			name:          "survey-a",
+			expectedError: slackerror.ErrSurveyConfigNotFound,
+		},
+		"returns the saved survey": {
+			projectExists:  true,
+			surveys:        map[string]SurveyConfig{"survey-a": {AskedAt: "2026-01-02T03:04:05Z", CompletedAt: "2026-01-03T03:04:05Z"}},
+			name:           "survey-a",
+			expectedSurvey: SurveyConfig{AskedAt: "2026-01-02T03:04:05Z", CompletedAt: "2026-01-03T03:04:05Z"},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fs := slackdeps.NewFsMock()
+			os := slackdeps.NewOsMock()
+			os.AddDefaultMocks()
+			if tc.projectExists {
+				addProjectMocks(t, fs)
+				_, err := WriteProjectConfigFile(ctx, fs, os, ProjectConfig{Surveys: tc.surveys})
+				require.NoError(t, err)
+			}
+			projectConfig := NewProjectConfig(fs, os)
+
+			survey, err := projectConfig.GetSurveyConfig(ctx, tc.name)
+
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+				assert.Empty(t, survey)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedSurvey, survey)
+		})
+	}
+}
+
 func Test_ProjectConfig_SetProjectID(t *testing.T) {
 	t.Run("When not a project directory, should return an error", func(t *testing.T) {
 		ctx := slackcontext.MockContext(t.Context())
@@ -222,6 +275,76 @@ func Test_ProjectConfig_SetProjectID(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, expectedProjectID, projectID)
 	})
+}
+
+func Test_ProjectConfig_SetSurveyConfig(t *testing.T) {
+	tests := map[string]struct {
+		projectExists   bool
+		noConfigFile    bool
+		surveys         map[string]SurveyConfig
+		survey          SurveyConfig
+		expectedSurveys map[string]SurveyConfig
+		expectedError   string
+	}{
+		"returns an error when not in a project directory": {
+			projectExists: false,
+			survey:        SurveyConfig{AskedAt: "2026-01-02T03:04:05Z"},
+			expectedError: slackerror.ErrInvalidAppDirectory,
+		},
+		"saves a survey when the project has no config file": {
+			projectExists: true,
+			noConfigFile:  true,
+			survey:        SurveyConfig{AskedAt: "2026-01-02T03:04:05Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"survey-a": {AskedAt: "2026-01-02T03:04:05Z"},
+			},
+		},
+		"saves a new survey and keeps the other surveys": {
+			projectExists: true,
+			surveys:       map[string]SurveyConfig{"survey-b": {AskedAt: "2026-01-01T03:04:05Z"}},
+			survey:        SurveyConfig{AskedAt: "2026-01-02T03:04:05Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"survey-a": {AskedAt: "2026-01-02T03:04:05Z"},
+				"survey-b": {AskedAt: "2026-01-01T03:04:05Z"},
+			},
+		},
+		"replaces a saved survey": {
+			projectExists: true,
+			surveys:       map[string]SurveyConfig{"survey-a": {AskedAt: "2026-01-01T03:04:05Z"}},
+			survey:        SurveyConfig{AskedAt: "2026-01-02T03:04:05Z", CompletedAt: "2026-01-02T03:04:05Z"},
+			expectedSurveys: map[string]SurveyConfig{
+				"survey-a": {AskedAt: "2026-01-02T03:04:05Z", CompletedAt: "2026-01-02T03:04:05Z"},
+			},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			fs := slackdeps.NewFsMock()
+			os := slackdeps.NewOsMock()
+			os.AddDefaultMocks()
+			if tc.projectExists {
+				addProjectMocks(t, fs)
+			}
+			if tc.projectExists && !tc.noConfigFile {
+				_, err := WriteProjectConfigFile(ctx, fs, os, ProjectConfig{Surveys: tc.surveys})
+				require.NoError(t, err)
+			}
+			projectConfig := NewProjectConfig(fs, os)
+
+			err := projectConfig.SetSurveyConfig(ctx, "survey-a", tc.survey)
+
+			if tc.expectedError != "" {
+				require.Error(t, err)
+				assert.Equal(t, tc.expectedError, slackerror.ToSlackError(err).Code)
+				return
+			}
+			require.NoError(t, err)
+			saved, err := ReadProjectConfigFile(ctx, fs, os)
+			require.NoError(t, err)
+			assert.Equal(t, tc.expectedSurveys, saved.Surveys)
+		})
+	}
 }
 
 func Test_ProjectConfig_ManifestSource(t *testing.T) {
@@ -549,7 +672,7 @@ func Test_Config_GetProjectConfigDirPath(t *testing.T) {
 	}{
 		"Absolute project path": {
 			projectDirPath:        "/path/to/project-name",
-			expectedConfigDirPath: "/path/to/project-name/.slack",
+			expectedConfigDirPath: filepath.FromSlash("/path/to/project-name/.slack"),
 		},
 		"Empty project path": {
 			projectDirPath:        "",
@@ -573,13 +696,13 @@ func Test_Config_CreateProjectConfigDir(t *testing.T) {
 	}{
 		"Valid project path": {
 			projectDirPath:        "/path/to/project-name",
-			expectedConfigDirPath: "/path/to/project-name/.slack",
+			expectedConfigDirPath: filepath.FromSlash("/path/to/project-name/.slack"),
 			expectedError:         nil,
 		},
 		"Existing dotslack directory": {
 			projectDirPath:        "/path/to/project-name",
 			existingDir:           true,
-			expectedConfigDirPath: "/path/to/project-name/.slack",
+			expectedConfigDirPath: filepath.FromSlash("/path/to/project-name/.slack"),
 			expectedError:         os.ErrExist,
 		},
 	}
@@ -605,7 +728,7 @@ func Test_Config_GetProjectConfigJSONFilePath(t *testing.T) {
 	}{
 		"Valid project path": {
 			projectDirPath:             "/path/to/project-name",
-			expectedConfigJSONFilePath: "/path/to/project-name/.slack/config.json",
+			expectedConfigJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/config.json"),
 		},
 	}
 	for name, tc := range tests {
@@ -628,14 +751,14 @@ func Test_Config_CreateProjectConfigJSONFile(t *testing.T) {
 			projectDirPath:             "/path/to/project-name",
 			existingConfigJSONData:     "",
 			expectedError:              nil,
-			expectedConfigJSONFilePath: "/path/to/project-name/.slack/config.json",
+			expectedConfigJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/config.json"),
 			expectedConfigJSONFileData: `{}`,
 		},
 		"Existing slack/hooks.json": {
 			projectDirPath:             "/path/to/project-name",
 			existingConfigJSONData:     `{ "project_id": "abc123" }`,
 			expectedError:              os.ErrExist,
-			expectedConfigJSONFilePath: "/path/to/project-name/.slack/config.json",
+			expectedConfigJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/config.json"),
 			expectedConfigJSONFileData: `{ "project_id": "abc123" }`,
 		},
 	}
@@ -677,7 +800,7 @@ func Test_Config_GetProjectHooksJSONFilePath(t *testing.T) {
 	}{
 		"Valid project path": {
 			projectDirPath:            "/path/to/project-name",
-			expectedHooksJSONFilePath: "/path/to/project-name/.slack/hooks.json",
+			expectedHooksJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/hooks.json"),
 		},
 	}
 	for name, tc := range tests {
@@ -702,7 +825,7 @@ func Test_Config_CreateProjectHooksJSONFile(t *testing.T) {
 			hooksJSONData:             `{ "valid": "json" }`,
 			existingHooksJSONData:     "",
 			expectedError:             nil,
-			expectedHooksJSONFilePath: "/path/to/project-name/.slack/hooks.json",
+			expectedHooksJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/hooks.json"),
 			expectedHooksJSONFileData: `{ "valid": "json" }`,
 		},
 		"Existing slack/hooks.json": {
@@ -710,7 +833,7 @@ func Test_Config_CreateProjectHooksJSONFile(t *testing.T) {
 			hooksJSONData:             `{ "valid": "json" }`,
 			existingHooksJSONData:     `{ "existing": "file" }`,
 			expectedError:             os.ErrExist,
-			expectedHooksJSONFilePath: "/path/to/project-name/.slack/hooks.json",
+			expectedHooksJSONFilePath: filepath.FromSlash("/path/to/project-name/.slack/hooks.json"),
 			expectedHooksJSONFileData: `{ "existing": "file" }`,
 		},
 	}
@@ -746,7 +869,7 @@ func Test_Config_GetProjectConfigDirDotGitIgnoreFilePath(t *testing.T) {
 	}{
 		"Valid file path": {
 			projectDirPath:               "/path/to/project-name",
-			expectedDotGitignoreFilePath: "/path/to/project-name/.slack/.gitignore",
+			expectedDotGitignoreFilePath: filepath.FromSlash("/path/to/project-name/.slack/.gitignore"),
 		},
 	}
 	for name, tc := range tests {
@@ -769,14 +892,14 @@ func Test_Config_CreateProjectConfigDirDotGitIgnoreFile(t *testing.T) {
 			projectDirPath:               "/path/to/project-name",
 			existingDotGitIgnoreFileData: "",
 			expectedError:                nil,
-			expectedDotGitIgnoreFilePath: "/path/to/project-name/.slack/.gitignore",
+			expectedDotGitIgnoreFilePath: filepath.FromSlash("/path/to/project-name/.slack/.gitignore"),
 			expectedDotGitIgnoreFileData: "apps.dev.json\ncache/\n",
 		},
 		"Existing slack/hooks.json": {
 			projectDirPath:               "/path/to/project-name",
 			existingDotGitIgnoreFileData: `# existing .gitignore file data`,
 			expectedError:                os.ErrExist,
-			expectedDotGitIgnoreFilePath: "/path/to/project-name/.slack/.gitignore",
+			expectedDotGitIgnoreFilePath: filepath.FromSlash("/path/to/project-name/.slack/.gitignore"),
 			expectedDotGitIgnoreFileData: `# existing .gitignore file data`,
 		},
 	}

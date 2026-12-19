@@ -19,6 +19,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -114,7 +115,7 @@ func Test_PrintWarning(t *testing.T) {
 			format:    "hello %s - noon is %d",
 			arguments: []any{"world", 12},
 			expected: strings.Join([]string{
-				fmt.Sprintf("Check /Users/user.name/.slack/logs/%s for error logs", filename),
+				fmt.Sprintf("Check %s for error logs", filepath.FromSlash("/Users/user.name/.slack/logs/"+filename)),
 				"",
 				"hello world - noon is 12",
 				"",
@@ -123,7 +124,7 @@ func Test_PrintWarning(t *testing.T) {
 		"prints unformatted warning to stderr": {
 			format: "something strange happened",
 			expected: strings.Join([]string{
-				fmt.Sprintf("Check /Users/user.name/.slack/logs/%s for error logs", filename),
+				fmt.Sprintf("Check %s for error logs", filepath.FromSlash("/Users/user.name/.slack/logs/"+filename)),
 				"",
 				"something strange happened",
 				"",
