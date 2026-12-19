@@ -16,6 +16,7 @@ package feedback
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/url"
 	"strings"
@@ -320,6 +321,102 @@ func TestShowSurveyMessages(t *testing.T) {
 		clientsMock.Browser.AssertCalled(t, "OpenURL", "https://B.com?project_id=projectID&system_id=systemID&utm_medium=cli&utm_source=cli")
 		clientsMock.Browser.AssertCalled(t, "OpenURL", "https://C.com?project_id=projectID&system_id=systemID&utm_medium=cli&utm_source=cli")
 	})
+
+	tests := map[string]struct {
+		frequency        Frequency
+		surveyConfig     config.SurveyConfig
+		surveyConfigErr  error
+		askResult        bool
+		askErr           error
+		setSurveyErr     error
+		runErr           error
+		expectedErr      error
+		expectedDebug    string
+		expectedAskCalls int
+		expectedSetCalls int
+	}{
+		"skips a survey whose config cannot be read": {
+			frequency:       Always,
+			surveyConfigErr: errors.New("the config file is unreadable"),
+			expectedDebug:   "Error getting survey config for %s: %s",
+		},
+		"skips a survey whose asked at timestamp cannot be parsed": {
+			frequency:     Monthly,
+			surveyConfig:  config.SurveyConfig{AskedAt: "not-a-timestamp"},
+			expectedDebug: "Error checking survey config for %s: %s",
+		},
+		"returns the error when asking about the survey fails": {
+			frequency:        Always,
+			askErr:           slackerror.New(slackerror.ErrPrompt),
+			expectedErr:      slackerror.New(slackerror.ErrPrompt),
+			expectedAskCalls: 1,
+		},
+		"saves the asked at timestamp when the survey is declined": {
+			frequency:        Always,
+			askResult:        false,
+			expectedAskCalls: 1,
+			expectedSetCalls: 1,
+		},
+		"returns the error when saving the asked at timestamp fails": {
+			frequency:        Always,
+			askResult:        false,
+			setSurveyErr:     slackerror.New(slackerror.ErrCLIConfigInvalid),
+			expectedErr:      slackerror.New(slackerror.ErrCLIConfigInvalid),
+			expectedAskCalls: 1,
+			expectedSetCalls: 1,
+		},
+		"returns the error when the accepted survey fails to run": {
+			frequency:        Always,
+			askResult:        true,
+			runErr:           slackerror.New(slackerror.ErrPrompt),
+			expectedErr:      slackerror.New(slackerror.ErrPrompt),
+			expectedAskCalls: 1,
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clientsMock.AddDefaultMocks()
+			scm := &config.SystemConfigMock{}
+			scm.On("GetSurveyConfig", mock.Anything, "E").Return(tc.surveyConfig, tc.surveyConfigErr)
+			scm.On("SetSurveyConfig", mock.Anything, "E", mock.Anything).Return(tc.setSurveyErr)
+			clientsMock.Config.SystemConfig = scm
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			askCalls := 0
+			_surveys := SurveyStore
+			SurveyStore = map[string]SlackSurvey{
+				"E": {
+					Name:      "E",
+					Frequency: tc.frequency,
+					Config: func(clients *shared.ClientFactory) SurveyConfigInterface {
+						return clients.Config.SystemConfig
+					},
+					Ask: func(ctx context.Context, clients *shared.ClientFactory) (bool, error) {
+						askCalls++
+						return tc.askResult, tc.askErr
+					},
+					Run: func(ctx context.Context, clients *shared.ClientFactory) error {
+						return tc.runErr
+					},
+				},
+			}
+			defer func() { SurveyStore = _surveys }()
+
+			err := ShowSurveyMessages(ctx, clients)
+
+			if tc.expectedErr != nil {
+				assert.Equal(t, slackerror.ToSlackError(tc.expectedErr).Code, slackerror.ToSlackError(err).Code)
+			} else {
+				assert.NoError(t, err)
+			}
+			if tc.expectedDebug != "" {
+				clientsMock.IO.AssertCalled(t, "PrintDebug", mock.Anything, tc.expectedDebug, mock.Anything)
+			}
+			assert.Equal(t, tc.expectedAskCalls, askCalls)
+			scm.AssertNumberOfCalls(t, "SetSurveyConfig", tc.expectedSetCalls)
+		})
+	}
 }
 
 func Test_Feedback_FeedbackCommand(t *testing.T) {
