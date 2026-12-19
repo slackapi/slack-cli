@@ -380,7 +380,10 @@ func TestShowSurveyMessages(t *testing.T) {
 			clientsMock.AddDefaultMocks()
 			scm := &config.SystemConfigMock{}
 			scm.On("GetSurveyConfig", mock.Anything, "E").Return(tc.surveyConfig, tc.surveyConfigErr)
-			scm.On("SetSurveyConfig", mock.Anything, "E", mock.Anything).Return(tc.setSurveyErr)
+			scm.On("SetSurveyConfig", mock.Anything, "E", mock.MatchedBy(func(c config.SurveyConfig) bool {
+				_, err := time.Parse(time.RFC3339, c.AskedAt)
+				return err == nil && c.CompletedAt == ""
+			})).Return(tc.setSurveyErr)
 			clientsMock.Config.SystemConfig = scm
 			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
 			askCalls := 0
