@@ -383,6 +383,115 @@ func Test_SDK_PrintUpdateNotification(t *testing.T) {
 	}
 }
 
+func Test_SDK_PrintUpdateNotificationDetails(t *testing.T) {
+	tests := map[string]struct {
+		releaseInfo       SDKReleaseInfo
+		expectedOutputs   []string
+		unexpectedOutputs []string
+	}{
+		"prints the update heading with a warning for a breaking change": {
+			releaseInfo: SDKReleaseInfo{
+				Name:     "the Slack SDK",
+				Update:   true,
+				Breaking: true,
+			},
+			expectedOutputs: []string{
+				"An update from the Slack SDK is available:",
+				"Warning: this update contains a breaking change!",
+			},
+		},
+		"prints the current version when the latest version is unknown": {
+			releaseInfo: SDKReleaseInfo{
+				Releases: []SDKReleaseComponent{
+					{Name: "test_dependency", Current: "1.0.0"},
+				},
+			},
+			expectedOutputs: []string{
+				"test_dependency",
+				"Current version: 1.0.0",
+			},
+			unexpectedOutputs: []string{"Latest version:"},
+		},
+		"prints the latest version when the current version is unknown": {
+			releaseInfo: SDKReleaseInfo{
+				Releases: []SDKReleaseComponent{
+					{Name: "test_dependency", Latest: "2.0.0"},
+				},
+			},
+			expectedOutputs: []string{
+				"test_dependency",
+				"Latest version: 2.0.0",
+			},
+			unexpectedOutputs: []string{"Current version:"},
+		},
+		"prints only the dependency name when both versions are unknown": {
+			releaseInfo: SDKReleaseInfo{
+				Releases: []SDKReleaseComponent{
+					{Name: "test_dependency"},
+				},
+			},
+			expectedOutputs: []string{"test_dependency"},
+			unexpectedOutputs: []string{
+				"Current version:",
+				"Latest version:",
+			},
+		},
+		"prints the dependency message and a link to learn more": {
+			releaseInfo: SDKReleaseInfo{
+				Releases: []SDKReleaseComponent{
+					{
+						Name:    "test_dependency",
+						Current: "1.0.0",
+						Latest:  "1.0.1",
+						Update:  true,
+						Message: "This release adds new features",
+						URL:     "https://example.com/release",
+					},
+				},
+			},
+			expectedOutputs: []string{
+				"This release adds new features",
+				"Learn more at:",
+				"https://example.com/release",
+			},
+		},
+		"prints a link for more information about the update": {
+			releaseInfo: SDKReleaseInfo{
+				URL: "https://example.com/changelog",
+			},
+			expectedOutputs: []string{
+				"For more information about this update, visit:",
+				"https://example.com/changelog",
+			},
+		},
+	}
+	for name, tc := range tests {
+		t.Run(name, func(t *testing.T) {
+			ctx := slackcontext.MockContext(t.Context())
+			clientsMock := shared.NewClientsMock()
+			clients := shared.NewClientFactory(clientsMock.MockClientFactory())
+			clients.SDKConfig.Hooks.InstallUpdate = hooks.HookScript{}
+			cmd := &cobra.Command{}
+			cmd.SetContext(ctx)
+			testutil.MockCmdIO(clients.IO, cmd)
+			sdkDependency := SDKDependency{
+				clients:     clients,
+				releaseInfo: tc.releaseInfo,
+			}
+			selfUpdate, err := sdkDependency.PrintUpdateNotification(cmd)
+			require.NoError(t, err)
+			assert.False(t, selfUpdate)
+			output := clientsMock.GetCombinedOutput()
+			for _, expected := range tc.expectedOutputs {
+				assert.Contains(t, output, expected)
+			}
+			for _, unexpected := range tc.unexpectedOutputs {
+				assert.NotContains(t, output, unexpected)
+			}
+		})
+	}
+}
+
 func Test_SDK_PrintUpdateNotificationPrompt(t *testing.T) {
 	tests := map[string]struct {
 		isTTY              bool
