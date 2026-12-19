@@ -18,7 +18,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
-	"reflect"
 	"strings"
 
 	"github.com/slackapi/slack-cli/internal/style"
@@ -401,10 +400,10 @@ func getErrorIfKnown(searchTerm string) *Error {
 	return nil
 }
 
-// IsErrorType returns true if the given error is of the type represented by the given error code
+// IsErrorType returns true if the given error is a slack error with the given error code
 func IsErrorType(err error, code string) bool {
-	errFromCode := ErrorCodeMap[code]
-	return reflect.TypeOf(err) == reflect.TypeOf(&errFromCode)
+	slackErr, ok := err.(*Error)
+	return ok && slackErr != nil && slackErr.Code == code
 }
 
 // Is checks if errorCode is the code for an error, err
