@@ -141,6 +141,7 @@ type AppSettings struct {
 	AppLevelTokenRotationEnabled *bool                       `json:"app_level_token_rotation_enabled,omitempty" yaml:"app_level_token_rotation_enabled,omitempty"`
 	SiwsLinks                    *SiwsLinks                  `json:"siws_links,omitempty" yaml:"siws_links,flow,omitempty"`
 	IsMCPEnabled                 *bool                       `json:"is_mcp_enabled,omitempty" yaml:"is_mcp_enabled,omitempty"`
+	ManagedAppSettings           *ManagedAppSettings         `json:"managed_app_settings,omitempty" yaml:"managed_app_settings,flow,omitempty"`
 }
 
 type WorkflowStep struct {
@@ -155,6 +156,12 @@ type BotUser struct {
 
 type IncomingWebhooks struct {
 	IsEnabled *bool `json:"incoming_webhooks_enabled,omitempty" yaml:"incoming_webhooks_enabled,omitempty"`
+}
+
+// ManagedAppSettings defines how a managed app installs in the app manifest.
+type ManagedAppSettings struct {
+	ExternalAppManagementURL   string `json:"external_app_management_url,omitempty" yaml:"external_app_management_url,omitempty"`
+	IsInstallFromSlackDisabled *bool  `json:"is_install_from_slack_disabled,omitempty" yaml:"is_install_from_slack_disabled,omitempty"`
 }
 
 // ManifestDatastore defines the structure of a datastore in the app manifest.
