@@ -64,6 +64,18 @@ home_path() {
         echo "${input_string//$HOME/~}"
 }
 
+# Print the absolute path of a command without resolving the last symlink
+absolute_command_path() {
+        local command_path="$1"
+        local command_dir
+        command_dir="$(dirname "$command_path")"
+        if [ -d "$command_dir" ]; then
+                printf '%s/%s\n' "$(cd "$command_dir" && pwd)" "$(basename "$command_path")"
+        else
+                printf '%s\n' "$command_path"
+        fi
+}
+
 # Originally from https://gist.github.com/jonlabelle/6691d740f404b9736116c22195a8d706
 # Echos the inputs, breaks them into separate lines, then sort by semver descending,
 # then takes the first line. If that is not the first param, that means $1 < $2
@@ -81,6 +93,14 @@ install_slack_cli() {
         delay 0.1 "$(bold "   /_______ /|______/  \_\ ____/_| \__\    _____/______/_____/")"
         delay 0.2 ""
 
+        # The installer writes a symlink here; a same-named command elsewhere on PATH is left alone
+        if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
+                local_bin_path="/usr/local/bin"
+        else
+                local_bin_path="$HOME/.local/bin"
+        fi
+        slack_cli_link_path="$local_bin_path/$SLACK_CLI_NAME"
+
         # Check if slack binary is already in user's system
         if [ -x "$(command -v "$SLACK_CLI_NAME")" ]; then
                 delay 0.3 "🔍 Checking if \`$SLACK_CLI_NAME\` already exists on this system..."
@@ -92,13 +112,23 @@ install_slack_cli() {
 
                         # For Slack CLI with version < 1.18.0, we check with `slack --version` for backwards compatibility
                         if [[ ! $($SLACK_CLI_NAME --version) == *"Using $SLACK_CLI_NAME v"* ]]; then
-                                echo -e "🛑 Error: Your existing \`$SLACK_CLI_NAME\` command is different from this Slack CLI!"
-                                echo -e "🛑 Halting the install to avoid accidentally overwriting it.\n"
+                                existing_slack_cli_path="$(absolute_command_path "$(command -v "$SLACK_CLI_NAME")")"
+                                if [ "$existing_slack_cli_path" = "$slack_cli_link_path" ] || { [ -e "$existing_slack_cli_path" ] && [ -e "$slack_cli_link_path" ] && [ "$existing_slack_cli_path" -ef "$slack_cli_link_path" ]; }; then
+                                        echo -e "🛑 Error: Your existing \`$SLACK_CLI_NAME\` command is different from this Slack CLI!"
+                                        echo -e "🛑 Halting the install to avoid accidentally overwriting it.\n"
+
+                                        echo -e "🔖 Try using an alias when installing to avoid name conflicts:\n"
+
+                                        echo -e "curl -fsSL https://downloads.slack-edge.com/slack-cli/install.sh | bash -s your-preferred-alias"
+                                        return 1
+                                fi
+
+                                echo -e "⚠️  Warning: Your existing \`$SLACK_CLI_NAME\` command is different from this Slack CLI!"
+                                echo -e "⚠️  Continuing the install because that command is not at $(home_path "$slack_cli_link_path").\n"
 
                                 echo -e "🔖 Try using an alias when installing to avoid name conflicts:\n"
 
                                 echo -e "curl -fsSL https://downloads.slack-edge.com/slack-cli/install.sh | bash -s your-preferred-alias"
-                                return 1
                         fi
                 else
                         if [ -z "$SLACK_CLI_VERSION" ]; then
@@ -188,14 +218,11 @@ install_slack_cli() {
         delay 0.1 "📠 Removing packaged download files from $(home_path "$slack_cli_install_dir/slack-cli.tar.gz")"
         rm "$slack_cli_install_dir/slack-cli.tar.gz"
 
-        if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
-                local_bin_path="/usr/local/bin"
-        else
-                local_bin_path="$HOME/.local/bin"
+        if [ "$local_bin_path" != "/usr/local/bin" ]; then
                 mkdir -p "$local_bin_path"
         fi
-        delay 0.1 "🔗 Adding a symbolic link from $(home_path "$local_bin_path/$SLACK_CLI_NAME") to $(home_path "$slack_cli_bin_path")"
-        ln -sf "$slack_cli_bin_path" "$local_bin_path/$SLACK_CLI_NAME"
+        delay 0.1 "🔗 Adding a symbolic link from $(home_path "$slack_cli_link_path") to $(home_path "$slack_cli_bin_path")"
+        ln -sf "$slack_cli_bin_path" "$slack_cli_link_path"
 }
 
 terms_of_service() {
