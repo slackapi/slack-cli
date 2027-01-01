@@ -275,6 +275,41 @@ func Test_ProjectConfig_SetProjectID(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, expectedProjectID, projectID)
 	})
+
+	t.Run("When an existing config has a custom key order, should preserve key order and trailing newline", func(t *testing.T) {
+		ctx := slackcontext.MockContext(t.Context())
+		fs := slackdeps.NewFsMock()
+		os := slackdeps.NewOsMock()
+
+		os.AddDefaultMocks()
+		addProjectMocks(t, fs)
+
+		originalConfig := `{
+  "project_id": "original-id",
+  "manifest": {
+    "source": "local"
+  }
+}
+`
+		configPath := GetProjectConfigJSONFilePath(slackdeps.MockWorkingDirectory)
+		err := afero.WriteFile(fs, configPath, []byte(originalConfig), 0644)
+		require.NoError(t, err)
+
+		projectConfig := NewProjectConfig(fs, os)
+		projectID, err := projectConfig.SetProjectID(ctx, "updated-id")
+		require.NoError(t, err)
+		require.Equal(t, "updated-id", projectID)
+
+		got, err := afero.ReadFile(fs, configPath)
+		require.NoError(t, err)
+		require.Equal(t, `{
+  "project_id": "updated-id",
+  "manifest": {
+    "source": "local"
+  }
+}
+`, string(got))
+	})
 }
 
 func Test_ProjectConfig_SetSurveyConfig(t *testing.T) {

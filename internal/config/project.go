@@ -15,6 +15,7 @@
 package config
 
 import (
+	"bytes"
 	"context"
 	_ "embed"
 	"encoding/json"
@@ -285,23 +286,131 @@ func WriteProjectConfigFile(ctx context.Context, fs afero.Fs, os types.Os, proje
 	_, span := tracer.Start(ctx, "WriteProjectConfigFile")
 	defer span.End()
 
-	projectConfigBytes, err := json.MarshalIndent(projectConfig, "", "  ")
-	if err != nil {
-		return "", err
-	}
-
 	projectDirPath, err := GetProjectDirPath(fs, os)
 	if err != nil {
 		return "", err
 	}
 
 	projectConfigFilePath := GetProjectConfigJSONFilePath(projectDirPath)
+	existingConfigBytes, err := afero.ReadFile(fs, projectConfigFilePath)
+	if err != nil && !os.IsNotExist(err) {
+		return "", err
+	}
+
+	projectConfigBytes, err := marshalProjectConfigJSON(existingConfigBytes, projectConfig)
+	if err != nil {
+		return "", err
+	}
+
 	err = afero.WriteFile(fs, projectConfigFilePath, projectConfigBytes, 0644)
 	if err != nil {
 		return "", err
 	}
 
 	return projectConfigFilePath, nil
+}
+
+// marshalProjectConfigJSON serializes projectConfig as indented JSON that ends
+// with a newline. When original holds a JSON object, the result keeps that
+// object's top-level key order and appends any new keys after it.
+func marshalProjectConfigJSON(original []byte, projectConfig ProjectConfig) ([]byte, error) {
+	fresh, err := json.MarshalIndent(projectConfig, "", "  ")
+	if err != nil {
+		return nil, err
+	}
+	fresh = append(fresh, '\n')
+
+	if goutils.IsEmptyJSON(original) {
+		return fresh, nil
+	}
+
+	originalKeys, err := topLevelJSONKeyOrder(original)
+	if err != nil {
+		return fresh, nil
+	}
+
+	var newMap map[string]json.RawMessage
+	if err := json.Unmarshal(fresh, &newMap); err != nil {
+		return nil, err
+	}
+
+	type keyValue struct {
+		key   string
+		value json.RawMessage
+	}
+	ordered := make([]keyValue, 0, len(newMap))
+	seen := make(map[string]bool, len(newMap))
+	for _, key := range originalKeys {
+		if value, ok := newMap[key]; ok {
+			ordered = append(ordered, keyValue{key: key, value: value})
+			seen[key] = true
+		}
+	}
+	for _, key := range []string{"experiments", "manifest", "project_id", "surveys"} {
+		if value, ok := newMap[key]; ok && !seen[key] {
+			ordered = append(ordered, keyValue{key: key, value: value})
+			seen[key] = true
+		}
+	}
+
+	if len(ordered) == 0 {
+		return []byte("{}\n"), nil
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString("{\n")
+	for i, item := range ordered {
+		keyJSON, err := json.Marshal(item.key)
+		if err != nil {
+			return nil, err
+		}
+		indented, err := json.MarshalIndent(item.value, "  ", "  ")
+		if err != nil {
+			return nil, err
+		}
+		buf.WriteString("  ")
+		buf.Write(keyJSON)
+		buf.WriteString(": ")
+		buf.Write(indented)
+		if i < len(ordered)-1 {
+			buf.WriteByte(',')
+		}
+		buf.WriteByte('\n')
+	}
+	buf.WriteString("}\n")
+	return buf.Bytes(), nil
+}
+
+// topLevelJSONKeyOrder returns the keys of a JSON object in the order they
+// appear in data.
+func topLevelJSONKeyOrder(data []byte) ([]string, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
+	token, err := dec.Token()
+	if err != nil {
+		return nil, err
+	}
+	delim, ok := token.(json.Delim)
+	if !ok || delim != '{' {
+		return nil, slackerror.New(slackerror.ErrUnableToParseJSON)
+	}
+
+	var keys []string
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		key, ok := token.(string)
+		if !ok {
+			return nil, slackerror.New(slackerror.ErrUnableToParseJSON)
+		}
+		keys = append(keys, key)
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return nil, err
+		}
+	}
+	return keys, nil
 }
 
 // ProjectConfigJSONFileExists returns true if the .slack/config.json file exists
