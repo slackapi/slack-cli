@@ -52,3 +52,66 @@ if slack-test --version 2>/dev/null; then
         echo "Error: The slack-test command was not removed"
         exit 1
 fi
+
+# Match the symlink directory used by install.sh
+if [ -d "/usr/local/bin" ] && [ -w "/usr/local/bin" ]; then
+        slack_cli_link_dir="/usr/local/bin"
+else
+        slack_cli_link_dir="$HOME/.local/bin"
+        mkdir -p "$slack_cli_link_dir"
+fi
+
+# An unrelated slack elsewhere on PATH should install with a warning
+rm -rf ~/.slack
+rm -f "$slack_cli_link_dir/slack-test"
+fake_bin_dir=$(mktemp -d)
+cat >"$fake_bin_dir/slack-test" <<'EOF'
+#!/bin/bash
+echo "unrelated slack binary"
+EOF
+chmod +x "$fake_bin_dir/slack-test"
+set +e
+install_output=$(PATH="$fake_bin_dir:$PATH" bash "$(dirname "$0")/install.sh" slack-test)
+install_status=$?
+set -e
+echo "$install_output"
+if [ "$install_status" -ne 0 ]; then
+        echo "Error: Installer aborted when an unrelated slack was elsewhere on PATH"
+        exit 1
+fi
+if ! echo "$install_output" | grep -q "Continuing the install"; then
+        echo "Error: Expected a warning when an unrelated slack is elsewhere on PATH"
+        exit 1
+fi
+if [ "$("$fake_bin_dir/slack-test")" != "unrelated slack binary" ]; then
+        echo "Error: The unrelated slack binary on PATH was overwritten"
+        exit 1
+fi
+if ! "$slack_cli_link_dir/slack-test" --version | grep -q 'v[0-9]\+\.[0-9]\+\.[0-9]\+'; then
+        echo "Error: Slack CLI was not installed beside an unrelated slack on PATH"
+        exit 1
+fi
+rm -rf ~/.slack "$fake_bin_dir"
+rm -f "$slack_cli_link_dir/slack-test"
+
+# A collision at the install target should still abort
+rm -rf ~/.slack
+cat >"$slack_cli_link_dir/slack-test" <<'EOF'
+#!/bin/bash
+echo "unrelated slack binary at install target"
+EOF
+chmod +x "$slack_cli_link_dir/slack-test"
+set +e
+PATH="$slack_cli_link_dir:$PATH" bash "$(dirname "$0")/install.sh" slack-test
+install_status=$?
+set -e
+if [ "$install_status" -eq 0 ]; then
+        echo "Error: Installer should abort when an unrelated slack is at the install target"
+        exit 1
+fi
+if [ "$("$slack_cli_link_dir/slack-test")" != "unrelated slack binary at install target" ]; then
+        echo "Error: The unrelated slack binary at the install target was overwritten"
+        exit 1
+fi
+rm -f "$slack_cli_link_dir/slack-test"
+rm -rf ~/.slack
