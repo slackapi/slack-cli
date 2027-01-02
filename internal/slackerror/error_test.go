@@ -336,6 +336,16 @@ func Test_IsErrorType(t *testing.T) {
 			code:     ErrAuthToken,
 			expected: false,
 		},
+		"slack error with a different code returns false": {
+			err:      New(ErrUnableToParseJSON),
+			code:     ErrSurveyConfigNotFound,
+			expected: false,
+		},
+		"nil error returns false": {
+			err:      nil,
+			code:     ErrAuthToken,
+			expected: false,
+		},
 	}
 	for name, tc := range tests {
 		t.Run(name, func(t *testing.T) {
